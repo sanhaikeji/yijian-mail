@@ -5,9 +5,9 @@ set -euo pipefail
 REPO="${REPO:-https://origin.cursor.com/sanhaikeji/yijian-mail.git}"
 DIR="${1:-yijian-mail-deb}"
 
-git clone --depth 1 --filter=blob:none --sparse "$REPO" "$DIR"
+# 显式目标目录；不要用 clone --sparse（旧 Git 会把 URL 当成路径）。
+git clone --depth 1 "$REPO" "$DIR"
 cd "$DIR"
-git sparse-checkout set releases
 ls -lh releases/*.deb
 echo
 echo "安装："

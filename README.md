@@ -58,14 +58,20 @@ npm run build:deb
 ```bash
 origin auth login   # 已登录可跳过
 
-git clone --depth 1 --filter=blob:none --sparse \
-  https://origin.cursor.com/sanhaikeji/yijian-mail.git
+# 浅克隆即可（约数 MB）。不要加 --sparse：部分 Git 会把 URL 当成目录而失败。
+git clone --depth 1 https://origin.cursor.com/sanhaikeji/yijian-mail.git yijian-mail
 cd yijian-mail
-git sparse-checkout set releases
-
 sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
 # 缺依赖时：
 sudo apt-get install -f
+```
+
+若提示无法访问该地址，改用已登录的 Origin CLI：
+
+```bash
+origin repo clone sanhaikeji/yijian-mail
+cd yijian-mail
+sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
 ```
 
 本地重新打包后，安装包在 `src-tauri/target/release/bundle/deb/`。

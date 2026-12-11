@@ -11,13 +11,18 @@
 ```bash
 origin auth login   # 已登录可跳过
 
-git clone --depth 1 --filter=blob:none --sparse \
-  https://origin.cursor.com/sanhaikeji/yijian-mail.git
+git clone --depth 1 https://origin.cursor.com/sanhaikeji/yijian-mail.git yijian-mail
 cd yijian-mail
-git sparse-checkout set releases
-
 sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
 sudo apt-get install -f   # 仅当缺依赖时
+```
+
+HTTPS 拉不下来时：
+
+```bash
+origin repo clone sanhaikeji/yijian-mail
+cd yijian-mail
+sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
 ```
 
 自行从源码打包：
