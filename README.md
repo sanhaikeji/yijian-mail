@@ -51,10 +51,10 @@ npm install
 npm run build:deb
 ```
 
-仓库内已附带当前版本的 deb：`releases/yijian-mail_1.1.0_amd64.deb`
+仓库内已附带当前版本的 deb：`releases/yijian-mail_1.1.1_amd64.deb`
 
 ```bash
-sudo dpkg -i releases/yijian-mail_1.1.0_amd64.deb
+sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
 ```
 
 本地重新打包后，安装包在 `src-tauri/target/release/bundle/deb/`。

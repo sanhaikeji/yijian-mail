@@ -4,12 +4,12 @@
 
 | 文件 | 说明 |
 |------|------|
-| `yijian-mail_1.1.0_amd64.deb` | Ubuntu/Debian 64 位 |
+| `yijian-mail_1.1.1_amd64.deb` | Ubuntu/Debian 64 位（包名为 `yijian-mail`） |
 
 安装：
 
 ```bash
-sudo dpkg -i yijian-mail_1.1.0_amd64.deb
+sudo dpkg -i yijian-mail_1.1.1_amd64.deb
 # 若有依赖问题：
 sudo apt-get install -f
 ```
