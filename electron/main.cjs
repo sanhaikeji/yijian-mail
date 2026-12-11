@@ -1,8 +1,24 @@
 const { app, BrowserWindow, shell } = require("electron");
 const path = require("path");
+const { spawn } = require("child_process");
 
 const isDev = !app.isPackaged;
-const DEV_URL = process.env.YIJIAN_MAIL_DEV_URL || "http://127.0.0.1:4317";
+const WEB_URL = process.env.YIJIAN_MAIL_DEV_URL || "http://127.0.0.1:4317";
+let serverProc = null;
+
+function startProductionServer() {
+  if (serverProc) return;
+  const serverEntry = path.join(__dirname, "..", "server", "index.js");
+  serverProc = spawn(process.execPath, [serverEntry], {
+    env: {
+      ...process.env,
+      NODE_ENV: "production",
+      PORT: "4317",
+      ELECTRON_RUN_AS_NODE: "1",
+    },
+    stdio: "inherit",
+  });
+}
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -22,9 +38,10 @@ function createWindow() {
   win.setMenuBarVisibility(false);
 
   if (isDev) {
-    win.loadURL(DEV_URL);
+    win.loadURL(WEB_URL);
   } else {
-    win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
+    startProductionServer();
+    win.loadURL("http://127.0.0.1:4317");
   }
 
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -41,5 +58,6 @@ app.whenReady().then(() => {
 });
 
 app.on("window-all-closed", () => {
+  if (serverProc) serverProc.kill();
   if (process.platform !== "darwin") app.quit();
 });

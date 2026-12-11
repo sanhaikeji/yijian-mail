@@ -1,0 +1,168 @@
+import express from "express";
+import path from "path";
+import { fileURLToPath } from "url";
+import {
+  clearAccount,
+  loadAccount,
+  saveAccount,
+  PRESETS,
+} from "./config.js";
+import { rejectUntrustedWrite } from "./security.js";
+import * as mail from "./mail-service.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(__dirname, "..");
+const dist = path.join(root, "dist");
+const PORT = Number(
+  process.env.PORT || (process.env.NODE_ENV === "production" ? 4317 : 4319),
+);
+
+const app = express();
+app.use(express.json({ limit: "2mb" }));
+app.use(rejectUntrustedWrite);
+
+app.get("/api/health", (_req, res) => {
+  res.json({ ok: true });
+});
+
+app.get("/api/presets", (_req, res) => {
+  res.json(PRESETS);
+});
+
+app.get("/api/account/status", (_req, res) => {
+  res.json(mail.status());
+});
+
+app.post("/api/account", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const preset = body.preset || "custom";
+    const base = PRESETS[preset] || PRESETS.custom;
+    const account = {
+      preset,
+      email: String(body.email || "").trim(),
+      password: String(body.password || ""),
+      displayName: String(body.displayName || "").trim(),
+      imap: {
+        host: body.imap?.host || base.imap.host,
+        port: Number(body.imap?.port || base.imap.port),
+        secure: body.imap?.secure ?? base.imap.secure,
+      },
+      smtp: {
+        host: body.smtp?.host || base.smtp.host,
+        port: Number(body.smtp?.port || base.smtp.port),
+        secure: body.smtp?.secure ?? base.smtp.secure,
+      },
+    };
+    if (!account.email || !account.password) {
+      res.status(400).json({ error: "请填写邮箱与密码（或授权码）" });
+      return;
+    }
+    if (!account.imap.host || !account.smtp.host) {
+      res.status(400).json({ error: "请填写 IMAP 与 SMTP 服务器" });
+      return;
+    }
+    await mail.testConnection(account);
+    saveAccount(account);
+    const sync = await mail.syncAll();
+    res.json({ ok: true, ...mail.status(), sync });
+  } catch (err) {
+    res.status(400).json({ error: err.message || "连接失败" });
+  }
+});
+
+app.delete("/api/account", (_req, res) => {
+  clearAccount();
+  res.json({ ok: true, configured: false });
+});
+
+app.post("/api/sync", async (_req, res) => {
+  try {
+    const sync = await mail.syncAll();
+    res.json({ ok: true, ...sync, status: mail.status() });
+  } catch (err) {
+    const code = err.code === "NO_ACCOUNT" ? 401 : 502;
+    res.status(code).json({ error: err.message || "同步失败" });
+  }
+});
+
+app.get("/api/mail", (req, res) => {
+  if (!loadAccount()) {
+    res.status(401).json({ error: "尚未配置邮箱", mails: [] });
+    return;
+  }
+  const list = mail.getMails({
+    folder: req.query.folder || "inbox",
+    label: req.query.label || null,
+    filter: req.query.filter || "all",
+    query: req.query.query || "",
+    view: req.query.view || "mail",
+  });
+  res.json({ mails: list, status: mail.status() });
+});
+
+app.get("/api/mail/:id", (req, res) => {
+  const item = mail.getMailById(req.params.id);
+  if (!item) {
+    res.status(404).json({ error: "邮件不存在" });
+    return;
+  }
+  res.json({ mail: item });
+});
+
+app.post("/api/mail/send", async (req, res) => {
+  try {
+    const { to, subject, body } = req.body || {};
+    if (!to || !subject || !body) {
+      res.status(400).json({ error: "收件人、主题与正文不能为空" });
+      return;
+    }
+    await mail.sendMail({ to, subject, body });
+    res.json({ ok: true, status: mail.status() });
+  } catch (err) {
+    res.status(502).json({ error: err.message || "发送失败" });
+  }
+});
+
+app.post("/api/mail/:id/move", async (req, res) => {
+  try {
+    const target = req.body?.target;
+    if (!target) {
+      res.status(400).json({ error: "缺少目标文件夹" });
+      return;
+    }
+    const updated = await mail.moveMail(req.params.id, target);
+    res.json({ ok: true, mail: updated });
+  } catch (err) {
+    res.status(502).json({ error: err.message || "移动失败" });
+  }
+});
+
+app.patch("/api/mail/:id", async (req, res) => {
+  try {
+    const { starred, unread } = req.body || {};
+    let updated = null;
+    if (typeof starred === "boolean") updated = await mail.setStarred(req.params.id, starred);
+    if (typeof unread === "boolean") updated = await mail.setUnread(req.params.id, unread);
+    if (!updated) {
+      res.status(400).json({ error: "没有可更新的字段" });
+      return;
+    }
+    res.json({ ok: true, mail: updated });
+  } catch (err) {
+    res.status(502).json({ error: err.message || "更新失败" });
+  }
+});
+
+const isProd = process.env.NODE_ENV === "production";
+if (isProd) {
+  app.use(express.static(dist));
+  app.get(/^(?!\/api\/).*/, (_req, res) => {
+    res.sendFile(path.join(dist, "index.html"));
+  });
+}
+
+app.listen(PORT, "127.0.0.1", () => {
+  console.log(`驿简 Mail API 运行于 http://127.0.0.1:${PORT}`);
+  if (!isProd) console.log("开发模式：请同时运行 Vite，或将 NODE_ENV=production 以托管 dist");
+});

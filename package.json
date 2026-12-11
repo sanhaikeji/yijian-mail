@@ -1,15 +1,17 @@
 {
   "name": "yijian-mail",
-  "version": "1.0.0",
-  "description": "驿简 Mail — Linux 桌面邮件客户端（参照 index.html UI 框架）",
+  "version": "1.1.0",
+  "description": "驿简 Mail — Linux 邮件客户端（IMAP 收取 / SMTP 发送）",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
-    "dev": "vite --host 127.0.0.1 --port 4317",
+    "dev": "concurrently -k -n api,web -c blue,green \"node server/index.js\" \"vite --host 127.0.0.1 --port 4317\"",
+    "dev:api": "node server/index.js",
     "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1 --port 4318",
-    "electron:dev": "concurrently -k \"vite --host 127.0.0.1 --port 4317\" \"wait-on http://127.0.0.1:4317 && electron .\"",
+    "start": "NODE_ENV=production node server/index.js",
+    "preview": "npm run build && NODE_ENV=production PORT=4318 node server/index.js",
+    "electron:dev": "concurrently -k \"npm run dev\" \"wait-on http://127.0.0.1:4317 && electron .\"",
     "electron:pack": "npm run build && electron-builder --linux"
   },
   "build": {
@@ -20,6 +22,7 @@
     },
     "files": [
       "dist/**/*",
+      "server/**/*",
       "electron/**/*",
       "package.json"
     ],
@@ -31,6 +34,12 @@
       "category": "Network;Email",
       "maintainer": "sanhaikeji"
     }
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "imapflow": "^1.0.184",
+    "mailparser": "^3.7.2",
+    "nodemailer": "^6.10.0"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",

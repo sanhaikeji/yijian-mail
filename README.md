@@ -1,53 +1,56 @@
 # 驿简 Mail
 
-Linux 邮件客户端，界面与交互**完全参照**仓库根目录的 `index.html`（驿简 Mail 三栏 UI 框架）。
+Linux 邮件客户端，界面参照 `index.html` 三栏设计，支持 **IMAP 收信** 与 **SMTP 发信**。
 
-## 功能概览
+## 能力
 
-- **三栏布局**：功能栏（文件夹 / 标签）、邮件与对话列表、阅读线程
-- **双视图**：邮件列表 / 对话视图切换
-- **阅读**：线程展开、历史邮件、引用原文、附件下载提示
-- **写信**：浮动写信窗（最小化、草稿、附件与链接占位）
-- **命令面板**：`Ctrl+K` 搜索操作、文件夹与邮件
-- **外观**：深浅主题、强调色、密度 / 圆角 / 动效 / 列表宽度（`localStorage` 持久化）
-- **快捷键**：`/` 搜索、`J`/`K` 切换、`Enter` 打开、`C` 写信、`Esc` 关闭浮层
+- 连接 QQ / 163 / Gmail / Outlook 或自定义 IMAP/SMTP
+- 同步收件箱、已发送、草稿、归档、垃圾邮件、回收站
+- 阅读邮件、星标、归档/删除/垃圾、回复与写信（真实 SMTP）
+- 命令面板、主题与外观、键盘快捷键（与 UI 稿一致）
 
-当前版本使用内置演示邮件数据（与 `index.html` 一致），便于本地体验完整 UI；接入真实邮箱时可替换数据层为 IMAP/SMTP 或后端 API。
+账户密码保存在本机 `~/.config/yijian-mail/account.json`（权限 600），不会写入仓库或上传。
 
-## 浏览器开发
+## 快速开始
 
 ```bash
 npm install
 npm run dev
 ```
 
-在浏览器打开开发服务器地址即可。
+浏览器打开 **http://127.0.0.1:4317**，首次启动按引导填写邮箱与**客户端授权码**（多数服务商不能用网页登录密码）。
+
+### 常见邮箱
+
+| 类型 | 说明 |
+|------|------|
+| QQ 邮箱 | 设置 → 账户 → 开启 IMAP/SMTP，使用授权码 |
+| 网易 163 | 开启客户端授权密码 |
+| Gmail | 应用专用密码 |
+| Outlook | 确认 SMTP 已启用 |
+
+## 生产 / 单机运行
+
+```bash
+npm run build
+npm start
+```
+
+同一进程在 `http://127.0.0.1:4317` 提供 API 与静态页面。
 
 ## Linux 桌面（Electron）
 
-开发模式（Vite + Electron 窗口）：
-
 ```bash
-npm install
-npm run electron:dev
+npm run electron:dev    # 开发：API + Vite + 窗口
+npm run electron:pack   # 打包 AppImage / deb
 ```
 
-打包 Linux 安装包（AppImage / deb）：
-
-```bash
-npm run electron:pack
-```
-
-产物在 `release/` 目录。
-
-## 项目结构
+## 架构
 
 | 路径 | 说明 |
 |------|------|
-| `index.html` | 单页应用：样式、结构与全部前端逻辑 |
-| `vite.config.js` | 开发与静态构建 |
-| `electron/main.cjs` | Electron 主进程 |
+| `index.html` | UI 与前端逻辑 |
+| `server/` | Express API、`imapflow`、`nodemailer` |
+| `vite.config.js` | 开发时把 `/api` 代理到 `127.0.0.1:4319` |
 
-## 参考设计
-
-原始设计稿即 `index.html` 单文件，包含完整 CSS 与设计令牌、图标 sprite 与 `MailUI` 调试接口（浏览器控制台可访问 `window.MailUI`）。
+开发模式会同时启动 **API（4319）** 与 **Vite（4317）**；请始终通过 Vite 地址访问，以便前端调用 `/api`。

@@ -14,6 +14,12 @@ export default defineConfig({
     port: 4317,
     strictPort: true,
     host: "127.0.0.1",
+    proxy: {
+      "/api": {
+        target: "http://127.0.0.1:4319",
+        changeOrigin: true,
+      },
+    },
   },
   preview: {
     port: 4318,

@@ -951,6 +951,30 @@ kbd {
 .state-grid button[aria-pressed="true"] { background: var(--select); border-color: var(--select-line); color: var(--fg); font-weight: 600; }
 .reset-btn { width: 100%; margin-top: var(--sp-2); }
 
+.account-card {
+  width: min(460px, calc(100vw - 28px));
+  padding: var(--sp-5);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-md);
+}
+.account-card h2 { font-family: var(--font-display); font-size: 20px; margin-bottom: 6px; }
+.account-card p { color: var(--fg-2); font-size: 12.5px; margin-bottom: var(--sp-4); }
+.account-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: var(--sp-3); }
+.account-field label { font-size: 11px; font-weight: 650; color: var(--fg-3); }
+.account-field input, .account-field select {
+  height: 36px; padding: 0 10px; border-radius: var(--r-xs);
+  border: 1px solid var(--line); background: var(--surface);
+}
+.account-field input:focus, .account-field select:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+.account-hint { font-size: 11px; color: var(--fg-3); margin: -4px 0 var(--sp-3); line-height: 1.5; }
+.account-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.account-actions { display: flex; gap: 8px; margin-top: var(--sp-2); }
+.account-actions .grow { flex: 1; }
+.account-err { color: var(--danger); font-size: 11.5px; min-height: 18px; margin-bottom: 4px; }
+#accountOverlay { z-index: 120; }
+
 /* ---------------------------------------------------------------
    10. Toasts / wipe
 ---------------------------------------------------------------- */
@@ -1317,7 +1341,53 @@ html[data-theme="dark"] .icon-moon { display: none; }
       <button type="button" data-preview="error" aria-pressed="false">同步错误</button>
     </div>
   </div>
+  <button class="btn btn-ghost reset-btn" id="openAccountBtn" type="button">邮箱账户</button>
   <button class="btn btn-ghost reset-btn" id="resetPrefs" type="button">恢复默认外观</button>
+</div>
+
+<div class="overlay" id="accountOverlay" hidden>
+  <div class="account-card" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+    <h2 id="accountTitle">连接邮箱</h2>
+    <p>使用 IMAP 收取、SMTP 发送。密码保存在本机配置目录（<code>~/.config/yijian-mail</code>），不会上传。</p>
+    <div class="account-err" id="accountErr" hidden></div>
+    <div class="account-field">
+      <label for="acctPreset">邮箱类型</label>
+      <select id="acctPreset">
+        <option value="qq">QQ 邮箱</option>
+        <option value="netease163">网易 163</option>
+        <option value="gmail">Gmail</option>
+        <option value="outlook">Outlook / Microsoft 365</option>
+        <option value="custom">自定义</option>
+      </select>
+    </div>
+    <div class="account-field">
+      <label for="acctEmail">邮箱地址</label>
+      <input id="acctEmail" type="email" autocomplete="username" placeholder="you@example.com">
+    </div>
+    <div class="account-field">
+      <label for="acctPass">密码 / 授权码</label>
+      <input id="acctPass" type="password" autocomplete="current-password" placeholder="客户端授权密码">
+    </div>
+    <div class="account-field">
+      <label for="acctName">显示名称（可选）</label>
+      <input id="acctName" type="text" autocomplete="name" placeholder="周屿">
+    </div>
+    <p class="account-hint" id="acctHint">需在邮箱设置中开启 IMAP/SMTP，并使用授权码。</p>
+    <div class="account-row" id="acctCustomRow" hidden>
+      <div class="account-field">
+        <label for="acctImapHost">IMAP 服务器</label>
+        <input id="acctImapHost" type="text" placeholder="imap.example.com">
+      </div>
+      <div class="account-field">
+        <label for="acctSmtpHost">SMTP 服务器</label>
+        <input id="acctSmtpHost" type="text" placeholder="smtp.example.com">
+      </div>
+    </div>
+    <div class="account-actions">
+      <button class="btn btn-primary grow" id="acctSave" type="button">连接并同步</button>
+      <button class="btn btn-ghost" id="acctSkip" type="button" hidden>稍后</button>
+    </div>
+  </div>
 </div>
 
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
@@ -1348,384 +1418,47 @@ html[data-theme="dark"] .icon-moon { display: none; }
   ];
   const TAG_TONE = { 产品: 'product', 设计: 'design', 财务: 'finance', 系统: 'system', 招聘: 'info' };
 
-  const MAILS = [
-    {
-      id: 'm1', thread: 't1', folder: 'inbox', rank: 1,
-      name: '林舟', email: 'linzhou@yijian.design', avatar: '林', tone: 'info',
-      subject: '新版收件箱的信息密度需要再压一压',
-      snippet: '我把走查记录整理成了 PDF，第 3 页那组间距建议再收 4px。',
-      time: '10:24', dateLabel: '11月29日 10:24',
-      unread: true, starred: true, tags: ['产品'],
-      attachments: [{ name: '收件箱走查记录.pdf', size: '1.8 MB', kind: 'PDF', tone: 'danger' }],
-      messages: [
-        {
-          name: '林舟', email: 'linzhou@yijian.design', avatar: '林', tone: 'info', time: '11月29日 09:58', to: '我',
-          text: [
-            '早上好。昨天把新版收件箱在 1440 和 1280 两个宽度下都走了一遍，整体方向没问题，但列表区的呼吸感有点过头了。',
-            '具体是：邮件标题到摘要之间多了一层 8px 的间距，单封邮件的高度被推到 104px，一屏只能看到 6 封。我们处理邮件的场景是快速扫读，我倾向于回到 88 到 92px。',
-            '另外，左侧功能栏的折叠按钮建议放在底部，不要和品牌区挤在一起。'
-          ],
-          quote: '上一版走查记录：单封邮件 104px，一屏 6 封。'
-        },
-        meMsg('11月29日 10:12', [
-          '收到。我把行高收到 90px，摘要只保留一行，标签挪到第二行右侧。折叠按钮按你说的移到底部，加了一个 240ms 的宽度过渡。',
-          '还有一个取舍想确认：未读圆点要不要保留？现在标题加粗已经足够区分了。'
-        ], { to: '林舟' }),
-        {
-          name: '林舟', email: 'linzhou@yijian.design', avatar: '林', tone: 'info', time: '11月29日 10:24', to: '我',
-          text: [
-            '圆点保留，但缩小到 6px，放在时间左边。它在扫读时的作用比加粗更直接。',
-            'PDF 里第 3 页有具体的间距标注，辛苦对一下。'
-          ]
-        }
-      ]
-    },
-    {
-      id: 'm2', thread: 't2', folder: 'inbox', rank: 2,
-      name: '周予安', email: 'zhouyuan@yijian.design', avatar: '周', tone: 'design',
-      subject: '图标重绘完成，附 Figma 链接',
-      snippet: '20×20 画布、1.5px 描边，按 default / hover / active 三列整理好了。',
-      time: '09:41', dateLabel: '11月29日 09:41',
-      unread: false, starred: false, tags: ['设计'],
-      attachments: [{ name: 'rail-icons-v3.png', size: '640 KB', kind: 'PNG', tone: 'violet' }],
-      messages: [
-        {
-          name: '周予安', email: 'zhouyuan@yijian.design', avatar: '周', tone: 'design', time: '11月29日 09:41', to: '我',
-          text: [
-            '整套功能栏图标按 1.5px 描边重画完了，统一在 20×20 的画布里。',
-            '收件箱用了开口的信封，星标保留尖角，删除的垃圾桶盖和桶身断开 1px，缩小到 16px 也不会糊。',
-            'Figma 里按状态分了 default / hover / active 三列，命名是 icon-{name}-{state}。'
-          ]
-        },
-        meMsg('11月29日 10:02', [
-          '看完了，整体比上一版干净很多。归档图标稍微偏重，回头我再调一下描边。'
-        ], { to: '周予安' })
-      ]
-    },
-    {
-      id: 'm3', thread: 't3', folder: 'inbox', rank: 3,
-      name: 'GitHub', email: 'notifications@github.com', avatar: 'G', tone: 'system',
-      subject: '[yijian-mail] Pull request 128 修复侧栏折叠时的焦点丢失',
-      snippet: 'chenmo 提交了 3 个文件的改动：rail.tsx、focus-trap.ts、list.tsx',
-      time: '昨天', dateLabel: '11月28日 18:07',
-      unread: true, starred: false, tags: ['系统'],
-      attachments: [],
-      messages: [
-        {
-          name: 'GitHub', email: 'notifications@github.com', avatar: 'G', tone: 'system', time: '11月28日 18:07', to: '我',
-          html: '<p>chenmo 提交了新的合并请求，涉及 3 个文件：</p><pre class="diff"><code>rail.tsx       折叠后恢复焦点顺序\nfocus-trap.ts  新增 Escape 处理\nlist.tsx       移除重复的 keydown 监听</code></pre><p>评审意见请直接留在合并请求里，合并前需要至少一位维护者批准。</p>'
-        }
-      ]
-    },
-    {
-      id: 'm4', thread: 't4', folder: 'inbox', rank: 4,
-      name: '财务共享中心', email: 'finance@yijian.design', avatar: '财', tone: 'finance',
-      subject: '11 月报销单已通过初审',
-      snippet: '单号 BX-1128-07，金额与发票张数核对无误，预计 3 个工作日内进入打款流程。',
-      time: '昨天', dateLabel: '11月28日 16:30',
-      unread: false, starred: false, tags: ['财务'],
-      attachments: [{ name: '报销审核回执.pdf', size: '236 KB', kind: 'PDF', tone: 'danger' }],
-      messages: [
-        {
-          name: '财务共享中心', email: 'finance@yijian.design', avatar: '财', tone: 'finance', time: '11月28日 16:30', to: '我',
-          text: [
-            '你的 11 月差旅报销单（单号 BX-1128-07）已通过初审，金额与发票张数核对无误。',
-            '预计 3 个工作日内进入打款流程。如有疑问，请回复本邮件并保留原单号。'
-          ]
-        }
-      ]
-    },
-    {
-      id: 'm5', thread: 't5', folder: 'inbox', rank: 5,
-      name: '安全中心', email: 'security@yijian.design', avatar: '安', tone: 'system',
-      subject: '新设备登录提醒',
-      snippet: 'Windows · Chrome，杭州，11 月 29 日 08:41。如非本人操作请立即修改密码。',
-      time: '08:41', dateLabel: '11月29日 08:41',
-      unread: true, starred: false, tags: ['系统'],
-      attachments: [],
-      messages: [
-        {
-          name: '安全中心', email: 'security@yijian.design', avatar: '安', tone: 'system', time: '11月29日 08:41', to: '我',
-          text: [
-            '检测到你的账号在一台新设备上登录。',
-            '设备：Windows · Chrome；地点：杭州；时间：11 月 29 日 08:41。',
-            '如果这是你本人操作，可以忽略这封邮件；否则请立即修改密码并退出所有会话。'
-          ]
-        }
-      ]
-    },
-    {
-      id: 'm6', thread: 't6', folder: 'inbox', rank: 6,
-      name: '洛谷团队', email: 'team@luogu.com.cn', avatar: '洛', tone: 'system',
-      subject: '题库维护通知：11 月 30 日 02:00 至 04:00',
-      snippet: '维护期间提交与评测会短暂不可用，已保存的代码不会受影响。',
-      time: '昨天', dateLabel: '11月28日 20:15',
-      unread: false, starred: false, tags: ['系统'],
-      attachments: [],
-      messages: [
-        {
-          name: '洛谷团队', email: 'team@luogu.com.cn', avatar: '洛', tone: 'system', time: '11月28日 20:15', to: '我',
-          text: [
-            '为了提升评测稳定性，我们将在 11 月 30 日 02:00 至 04:00 进行题库维护。',
-            '维护期间提交与评测会短暂不可用，已保存的代码不会受影响。维护完成后如果遇到异常，可以在讨论区反馈。'
-          ]
-        }
-      ]
-    },
-    {
-      id: 'm7', thread: 't7', folder: 'inbox', rank: 7,
-      name: '陈默', email: 'chenmo@yijian.design', avatar: '陈', tone: 'product',
-      subject: '关于邮件归档规则的几点建议',
-      snippet: '现在归档只看时间，建议补一条「超过 90 天且无人回复」的自动规则。',
-      time: '11月27日', dateLabel: '11月27日 15:12',
-      unread: false, starred: true, tags: ['产品'],
-      attachments: [],
-      messages: [
-        {
-          name: '陈默', email: 'chenmo@yijian.design', avatar: '陈', tone: 'product', time: '11月27日 15:12', to: '我',
-          text: [
-            '现在归档只按时间，导致很多已经处理完的对话还留在收件箱里。建议补一条「超过 90 天且无人回复」的自动归档规则。',
-            '另外，自动归档前 3 天最好发一封提醒，让用户有机会把它留在收件箱。提醒本身不要再占一个未读数。'
-          ]
-        },
-        meMsg('11月27日 16:04', [
-          '规则可以。提醒邮件我倾向于做成每周摘要里的一行，而不是单独一封邮件。下周评审时把这个方案带上。'
-        ], { to: '陈默' })
-      ]
-    },
-    {
-      id: 'm8', thread: 't8', folder: 'inbox', rank: 8,
-      name: '产品设计周刊', email: 'weekly@designletter.cn', avatar: '刊', tone: 'design',
-      subject: 'Vol. 42：收件箱里的注意力设计',
-      snippet: '这一期聊了列表密度、未读状态，以及「一次只做一件事」的阅读布局。',
-      time: '11月27日', dateLabel: '11月27日 08:00',
-      unread: true, starred: false, tags: ['设计'],
-      attachments: [],
-      messages: [
-        {
-          name: '产品设计周刊', email: 'weekly@designletter.cn', avatar: '刊', tone: 'design', time: '11月27日 08:00', to: '我',
-          text: [
-            '这一期我们拆了六个主流邮箱的收件箱，重点看三件事：列表密度如何影响扫读速度，未读状态到底应该用颜色还是字重，以及阅读区为什么需要一条明确的视觉中轴。',
-            '如果你只读一段，建议看第二节「未读不是红色感叹号」。'
-          ]
-        }
-      ]
-    },
-    {
-      id: 'm9', thread: 't9', folder: 'inbox', rank: 9,
-      name: '行政服务', email: 'admin@yijian.design', avatar: '行', tone: 'system',
-      subject: '办公区网络升级安排',
-      snippet: '12 月 1 日 20:00 起，A 座 6 层将切换至新网关，预计中断 15 分钟。',
-      time: '11月26日', dateLabel: '11月26日 17:45',
-      unread: false, starred: false, tags: ['系统'],
-      attachments: [],
-      messages: [
-        {
-          name: '行政服务', email: 'admin@yijian.design', avatar: '行', tone: 'system', time: '11月26日 17:45', to: '我',
-          text: [
-            '12 月 1 日 20:00 起，A 座 6 层将切换至新网关，预计中断 15 分钟。',
-            '切换期间有线网络和门禁系统会短暂离线，电梯不受影响。如果你当晚有线上会议，建议提前切换到会议室网络。'
-          ]
-        }
-      ]
-    },
-    {
-      id: 'm10', thread: 't10', folder: 'inbox', rank: 10,
-      name: '招聘协作',  email: 'hiring@yijian.design', avatar: '招', tone: 'info',
-      subject: '面试反馈：前端工程师（三面）',
-      snippet: '候选人对状态管理和无障碍的理解都不错，附件是三位面试官的记录。',
-      time: '11月26日', dateLabel: '11月26日 14:20',
-      unread: false, starred: true, tags: ['招聘'],
-      attachments: [{ name: '三面反馈汇总.docx', size: '96 KB', kind: 'DOC', tone: 'info' }],
-      messages: [
-        {
-          name: '招聘协作', email: 'hiring@yijian.design', avatar: '招', tone: 'info', time: '11月26日 14:20', to: '我',
-          text: [
-            '候选人已完成三面，三位面试官的反馈都收在附件里。',
-            '共识是：工程基础扎实，对无障碍和键盘操作有实际经验，复杂交互的取舍讲得很清楚。分歧在偏工程还是偏体验，建议在定级时再讨论一次。'
-          ]
-        }
-      ]
-    },
-    {
-      id: 'm11', thread: 't11', folder: 'inbox', rank: 11,
-      name: '客户成功', email: 'success@yijian.design', avatar: '客', tone: 'finance',
-      subject: '启明科技续费合同已回签',
-      snippet: '合同扫描件已归档，服务周期从 12 月 1 日起算，交接清单见附件。',
-      time: '11月25日', dateLabel: '11月25日 11:08',
-      unread: false, starred: false, tags: ['财务'],
-      attachments: [{ name: '启明科技续费合同.pdf', size: '2.1 MB', kind: 'PDF', tone: 'danger' }],
-      messages: [
-        {
-          name: '客户成功', email: 'success@yijian.design', avatar: '客', tone: 'finance', time: '11月25日 11:08', to: '我',
-          text: [
-            '启明科技的续费合同已经回签，扫描件归到了客户档案。',
-            '服务周期从 12 月 1 日起算。交接清单里有三项待办，其中一项需要你在本月内确认管理员名单。'
-          ]
-        }
-      ]
-    },
-    {
-      id: 'm12', thread: 't12', folder: 'inbox', rank: 12,
-      name: '账单中心', email: 'billing@yijian.design', avatar: '账', tone: 'finance',
-      subject: '11 月账单已生成',
-      snippet: '本期账单已出，可在控制台查看明细并下载发票。',
-      time: '11月25日', dateLabel: '11月25日 09:00',
-      unread: true, starred: false, tags: ['财务'],
-      attachments: [],
-      messages: [
-        {
-          name: '账单中心', email: 'billing@yijian.design', avatar: '账', tone: 'finance', time: '11月25日 09:00', to: '我',
-          text: [
-            '11 月账单已生成，包含团队席位与存储扩容两项。',
-            '可以在控制台的账单页查看逐日明细并下载发票。如果开票信息有变化，请在 12 月 5 日前更新。'
-          ]
-        }
-      ]
-    },
-    {
-      id: 'm13', thread: 't13', folder: 'sent', rank: 13,
-      name: '我', email: 'zoe@yijian.design', avatar: '我', tone: 'product',
-      subject: 'Re: 新版收件箱的信息密度需要再压一压',
-      snippet: '行高收到 90px，摘要保留一行，折叠按钮移到功能栏底部了。',
-      time: '10:15', dateLabel: '11月29日 10:15',
-      unread: false, starred: false, tags: ['产品'],
-      attachments: [],
-      messages: [
-        meMsg('11月29日 10:15', [
-          '行高收到 90px，摘要保留一行，标签挪到第二行右侧。折叠按钮移到功能栏底部，加了一个 240ms 的宽度过渡。',
-          '未读圆点我也做了两个版本，等你确认。'
-        ], { to: '林舟' })
-      ]
-    },
-    {
-      id: 'm14', thread: 't14', folder: 'sent', rank: 14,
-      name: '我', email: 'zoe@yijian.design', avatar: '我', tone: 'product',
-      subject: 'Re: 图标重绘完成，附 Figma 链接',
-      snippet: '归档图标稍微偏重，我调完再同步一版。',
-      time: '11月28日', dateLabel: '11月28日 19:22',
-      unread: false, starred: false, tags: ['设计'],
-      attachments: [],
-      messages: [
-        meMsg('11月28日 19:22', [
-          '看完了，整体比上一版干净很多。归档图标稍微偏重，我把桶身描边降到 1.4px，调完再同步一版。'
-        ], { to: '周予安' })
-      ]
-    },
-    {
-      id: 'm15', thread: 't15', folder: 'drafts', rank: 15,
-      name: '我', email: 'zoe@yijian.design', avatar: '我', tone: 'product',
-      subject: '关于 Q1 设计系统排期的讨论（草稿）',
-      snippet: '草稿：先把 token 层收敛，再处理组件层的命名……',
-      time: '11月28日', dateLabel: '11月28日 21:10',
-      unread: false, starred: false, tags: ['设计'], draft: true,
-      attachments: [],
-      messages: [
-        meMsg('11月28日 21:10', [
-          '先把 token 层收敛，再处理组件层的命名。Q1 之前不打算动业务页面，避免同时改设计和实现。',
-          '排期上有两个选择：一是先补齐表单控件，二是先把邮件列表这一类高频界面打磨完。我倾向后者。'
-        ], { to: '设计系统小组' })
-      ]
-    },
-    {
-      id: 'm16', thread: 't16', folder: 'drafts', rank: 16,
-      name: '我', email: 'zoe@yijian.design', avatar: '我', tone: 'product',
-      subject: '回复：办公区网络升级安排（草稿）',
-      snippet: '草稿：6 层切换当晚我们有一个线上评审，能否……',
-      time: '11月26日', dateLabel: '11月26日 18:02',
-      unread: false, starred: false, tags: ['系统'], draft: true,
-      attachments: [],
-      messages: [
-        meMsg('11月26日 18:02', [
-          '6 层切换当晚我们有一个线上评审，能否把切网时间往后挪半小时？如果不行，我们就换到会议室。'
-        ], { to: '行政服务' })
-      ]
-    },
-    {
-      id: 'm17', thread: 't17', folder: 'drafts', rank: 17,
-      name: '我', email: 'zoe@yijian.design', avatar: '我', tone: 'product',
-      subject: '给新同学的邮箱使用说明（草稿）',
-      snippet: '草稿：先讲快捷键，再讲归档规则……',
-      time: '11月24日', dateLabel: '11月24日 10:40',
-      unread: false, starred: false, tags: ['产品'], draft: true,
-      attachments: [],
-      messages: [
-        meMsg('11月24日 10:40', [
-          '先讲快捷键，再讲归档规则。把「J / K 切换、Enter 打开、C 写信」放在最前面，比截图有用。',
-          '归档部分补一句：超过 90 天且无人回复的对话会自动归档，但会提前提醒。'
-        ], { to: '新同学' })
-      ]
-    },
-    {
-      id: 'm18', thread: 't18', folder: 'archive', rank: 18,
-      name: '陈默', email: 'chenmo@yijian.design', avatar: '陈', tone: 'product',
-      subject: '秋季复盘会纪要',
-      snippet: '三件事：收件箱改版、搜索重构、移动端补齐。',
-      time: '11月18日', dateLabel: '11月18日 17:30',
-      unread: false, starred: false, tags: ['产品'],
-      attachments: [],
-      messages: [
-        {
-          name: '陈默', email: 'chenmo@yijian.design', avatar: '陈', tone: 'product', time: '11月18日 17:30', to: '我',
-          text: [
-            '三件事：收件箱改版、搜索重构、移动端补齐。前两件在 Q4 内收口，移动端放到明年初。',
-            '风险是搜索重构会动到索引层，需要提前和基础设施团队约时间。'
-          ]
-        }
-      ]
-    },
-    {
-      id: 'm19', thread: 't19', folder: 'archive', rank: 19,
-      name: '产品设计周刊', email: 'weekly@designletter.cn', avatar: '刊', tone: 'design',
-      subject: 'Vol. 40：写给开发者的排版清单',
-      snippet: '行高、字重、数字对齐，以及什么时候不该用居中。',
-      time: '11月13日', dateLabel: '11月13日 08:00',
-      unread: false, starred: false, tags: ['设计'],
-      attachments: [],
-      messages: [
-        {
-          name: '产品设计周刊', email: 'weekly@designletter.cn', avatar: '刊', tone: 'design', time: '11月13日 08:00', to: '我',
-          text: [
-            '这一期是一份可以直接贴进项目文档的排版清单：行高怎么定、字重什么时候用 600、表格里的数字为什么要等宽、以及居中为什么经常是最差的选择。',
-            '结尾附了一份可打印的检查表。'
-          ]
-        }
-      ]
-    },
-    {
-      id: 'm20', thread: 't20', folder: 'spam', rank: 20,
-      name: '优惠活动', email: 'promo@refund-notice.top', avatar: '优', tone: 'danger',
-      subject: '您有一笔退款待领取',
-      snippet: '点击链接填写银行卡信息即可领取，24 小时内有效。',
-      time: '11月27日', dateLabel: '11月27日 03:12',
-      unread: false, starred: false, tags: ['系统'],
-      attachments: [],
-      messages: [
-        {
-          name: '优惠活动', email: 'promo@refund-notice.top', avatar: '优', tone: 'danger', time: '11月27日 03:12', to: '我',
-          text: [
-            '您有一笔退款待领取，点击链接填写银行卡信息即可到账，24 小时内有效。',
-            '这是一封典型的钓鱼邮件，保留在这里用于演示垃圾邮件的视觉状态。'
-          ]
-        }
-      ]
-    },
-    {
-      id: 'm21', thread: 't21', folder: 'trash', rank: 21,
-      name: '旧同事', email: 'old.friend@example.com', avatar: '旧', tone: 'product',
-      subject: '周末聚餐报名',
-      snippet: '老地方，周六晚上六点，看到回个话。',
-      time: '11月20日', dateLabel: '11月20日 12:00',
-      unread: false, starred: false, tags: ['产品'],
-      attachments: [],
-      messages: [
-        {
-          name: '旧同事', email: 'old.friend@example.com', avatar: '旧', tone: 'product', time: '11月20日 12:00', to: '我',
-          text: ['老地方，周六晚上六点，看到回个话。']
-        }
-      ]
+  let MAILS = [];
+  let mailLive = { configured: false, apiBase: '/api' };
+
+  async function apiJson(path, opts) {
+    const res = await fetch(mailLive.apiBase + path, Object.assign({
+      headers: { 'Content-Type': 'application/json' }
+    }, opts || {}));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ('请求失败 ' + res.status));
+    return data;
+  }
+
+  function applyMailsFromServer(mails) {
+    MAILS.length = 0;
+    (mails || []).forEach(m => MAILS.push(m));
+  }
+
+  async function pullMailboxList() {
+    const params = new URLSearchParams({
+      folder: state.folder,
+      filter: state.filter,
+      view: state.view,
+      query: state.query
+    });
+    if (state.label) params.set('label', state.label);
+    const data = await apiJson('/mail?' + params.toString());
+    applyMailsFromServer(data.mails);
+    if (data.status) mailLive.configured = !!data.status.configured;
+    return data;
+  }
+
+  async function syncMailboxRemote() {
+    const data = await apiJson('/sync', { method: 'POST', body: '{}' });
+    await pullMailboxList();
+    if (data.status && data.status.syncedAt) {
+      const t = new Date(data.status.syncedAt);
+      const pad = n => String(n).padStart(2, '0');
+      els.syncLabel.textContent = pad(t.getHours()) + ':' + pad(t.getMinutes()) + ' 同步';
     }
-  ];
+    return data;
+  }
 
   const $ = (sel, scope) => (scope || document).querySelector(sel);
   const $$ = (sel, scope) => Array.from((scope || document).querySelectorAll(sel));
@@ -2127,12 +1860,31 @@ html[data-theme="dark"] .icon-moon { display: none; }
       if (item) item.dataset.unread = 'false';
       refreshCounts();
       syncChrome();
+      if (mailLive.configured) {
+        apiJson('/mail/' + encodeURIComponent(id), {
+          method: 'PATCH',
+          body: JSON.stringify({ unread: false })
+        }).catch(() => {});
+      }
     }
     markSelected(id);
     renderReading(mail, options);
     if (isNarrow() && options.open !== false) {
       els.app.classList.add('reading-open');
     }
+  }
+
+  function finishListTransition(seq) {
+    if (seq !== loadSeq) return;
+    state.loading = false;
+    renderList();
+    const list = visibleMails();
+    if (!list.length) {
+      clearReading();
+    } else if (!list.some(m => m.id === state.selectedId)) {
+      selectMail(list[0].id, { markRead: false, animate: false });
+    }
+    if (isNarrow()) els.app.classList.remove('reading-open');
   }
 
   function currentMail() {
@@ -2184,18 +1936,14 @@ html[data-theme="dark"] .icon-moon { display: none; }
     syncPreviewUI();
     showLoading();
     refreshCounts();
-    setTimeout(() => {
-      if (seq !== loadSeq) return;
-      state.loading = false;
-      renderList();
-      const list = visibleMails();
-      if (!list.length) {
-        clearReading();
-      } else if (!list.some(m => m.id === state.selectedId)) {
-        selectMail(list[0].id, { markRead: false, animate: false });
-      }
-      if (isNarrow()) els.app.classList.remove('reading-open');
-    }, 250);
+    const load = mailLive.configured ? pullMailboxList() : Promise.resolve();
+    load
+      .catch(err => {
+        state.preview = 'error';
+        syncPreviewUI();
+        toast(err.message || '加载失败', { tone: 'alert' });
+      })
+      .finally(() => finishListTransition(seq));
   }
 
   function switchLabel(label) {
@@ -2208,16 +1956,19 @@ html[data-theme="dark"] .icon-moon { display: none; }
     els.search.value = '';
     syncPreviewUI();
     showLoading();
-    setTimeout(() => {
-      if (seq !== loadSeq) return;
-      state.loading = false;
-      renderList();
-      const list = visibleMails();
-      if (!list.length) clearReading();
-      else if (!list.some(m => m.id === state.selectedId)) {
-        selectMail(list[0].id, { markRead: false, animate: false });
-      }
-    }, 250);
+  const load = mailLive.configured ? pullMailboxList() : Promise.resolve();
+    load
+      .catch(err => toast(err.message || '加载失败', { tone: 'alert' }))
+      .finally(() => {
+        if (seq !== loadSeq) return;
+        state.loading = false;
+        renderList();
+        const list = visibleMails();
+        if (!list.length) clearReading();
+        else if (!list.some(m => m.id === state.selectedId)) {
+          selectMail(list[0].id, { markRead: false, animate: false });
+        }
+      });
   }
 
   function renderListNow() {
@@ -2226,34 +1977,43 @@ html[data-theme="dark"] .icon-moon { display: none; }
     requestAnimationFrame(() => els.list.classList.remove('no-anim'));
   }
 
-  function toggleStar(id) {
+  function applyStarUi(id, starred) {
     const mail = MAILS.find(m => m.id === id);
-    if (!mail) return;
-    mail.starred = !mail.starred;
+    if (mail) mail.starred = starred;
     const btn = document.querySelector('.mi-star[data-star="' + id + '"]');
     if (btn) {
-      btn.classList.toggle('is-on', mail.starred);
-      btn.setAttribute('aria-pressed', String(mail.starred));
-      btn.setAttribute('aria-label', mail.starred ? '取消星标' : '加星标');
+      btn.classList.toggle('is-on', starred);
+      btn.setAttribute('aria-pressed', String(starred));
+      btn.setAttribute('aria-label', starred ? '取消星标' : '加星标');
     }
     if (state.selectedId === id) {
-      els.starBtn.setAttribute('aria-pressed', String(mail.starred));
-      els.starBtn.setAttribute('aria-label', mail.starred ? '取消星标' : '加星标');
+      els.starBtn.setAttribute('aria-pressed', String(starred));
+      els.starBtn.setAttribute('aria-label', starred ? '取消星标' : '加星标');
     }
     refreshCounts();
     if (state.folder === 'starred' || state.filter === 'starred') renderListNow();
   }
 
-  function moveMail(id, target) {
+  function toggleStar(id) {
     const mail = MAILS.find(m => m.id === id);
     if (!mail) return;
-    if (mail.folder === target) {
-      toast(target === 'trash' ? '这封邮件已经在回收站' : '邮件已经在该文件夹');
-      return;
-    }
+    const next = !mail.starred;
+    applyStarUi(id, next);
+    if (!mailLive.configured) return;
+    apiJson('/mail/' + encodeURIComponent(id), {
+      method: 'PATCH',
+      body: JSON.stringify({ starred: next })
+    }).catch(err => {
+      applyStarUi(id, !next);
+      toast(err.message || '星标失败', { tone: 'alert' });
+    });
+  }
+
+  function moveMailLocal(id, target, previous) {
+    const mail = MAILS.find(m => m.id === id);
+    if (!mail) return;
     const before = visibleMails().map(m => m.id);
     const index = before.indexOf(id);
-    const previous = mail.folder;
     mail.folder = target;
     const after = visibleMails().map(m => m.id);
     if (state.selectedId === id) {
@@ -2265,43 +2025,82 @@ html[data-theme="dark"] .icon-moon { display: none; }
     refreshCounts();
     const labels = { archive: '已归档', trash: '已移到回收站', spam: '已标为垃圾邮件', inbox: '已移回收件箱' };
     toast(labels[target] || '已移动', {
-      action: {
+      action: previous ? {
         label: '撤销',
         run: () => {
-          mail.folder = previous;
-          state.folder = previous;
-          state.label = null;
-          renderList();
-          refreshCounts();
-          selectMail(mail.id, { markRead: false });
-          toast('已恢复');
+          if (mailLive.configured) {
+            apiJson('/mail/' + encodeURIComponent(id), {
+              method: 'POST',
+              body: JSON.stringify({ target: previous })
+            }).then(() => syncMailboxRemote()).then(() => {
+              selectMail(id, { markRead: false });
+              toast('已恢复');
+            }).catch(err => toast(err.message, { tone: 'alert' }));
+          } else {
+            mail.folder = previous;
+            renderList();
+            refreshCounts();
+            selectMail(id, { markRead: false });
+            toast('已恢复');
+          }
         }
-      }
+      } : null
     });
+  }
+
+  function moveMail(id, target) {
+    const mail = MAILS.find(m => m.id === id);
+    if (!mail) return;
+    if (mail.folder === target) {
+      toast(target === 'trash' ? '这封邮件已经在回收站' : '邮件已经在该文件夹');
+      return;
+    }
+    const previous = mail.folder;
+    if (!mailLive.configured) {
+      moveMailLocal(id, target, previous);
+      return;
+    }
+    apiJson('/mail/' + encodeURIComponent(id), {
+      method: 'POST',
+      body: JSON.stringify({ target })
+    })
+      .then(() => moveMailLocal(id, target, previous))
+      .catch(err => toast(err.message || '移动失败', { tone: 'alert' }));
   }
 
   function markUnread(id) {
     const mail = MAILS.find(m => m.id === id);
     if (!mail) return;
-    mail.unread = true;
-    const item = document.getElementById('mail-opt-' + id);
-    if (item) item.dataset.unread = 'true';
-    refreshCounts();
-    syncChrome();
-    if (state.filter === 'unread') renderListNow();
-    toast('已标为未读', {
-      action: {
-        label: '撤销',
-        run: () => {
-          mail.unread = false;
-          const row = document.getElementById('mail-opt-' + id);
-          if (row) row.dataset.unread = 'false';
-          refreshCounts();
-          syncChrome();
-          if (state.filter === 'unread') renderListNow();
-        }
+    const mark = () => {
+      mail.unread = true;
+      const item = document.getElementById('mail-opt-' + id);
+      if (item) item.dataset.unread = 'true';
+      refreshCounts();
+      syncChrome();
+      if (state.filter === 'unread') renderListNow();
+    };
+    mark();
+    const undoUnread = () => {
+      mail.unread = false;
+      const row = document.getElementById('mail-opt-' + id);
+      if (row) row.dataset.unread = 'false';
+      refreshCounts();
+      syncChrome();
+      if (state.filter === 'unread') renderListNow();
+      if (mailLive.configured) {
+        apiJson('/mail/' + encodeURIComponent(id), {
+          method: 'PATCH',
+          body: JSON.stringify({ unread: false })
+        }).catch(() => {});
       }
-    });
+    };
+    if (mailLive.configured) {
+      apiJson('/mail/' + encodeURIComponent(id), {
+        method: 'PATCH',
+        body: JSON.stringify({ unread: true })
+      }).catch(err => toast(err.message, { tone: 'alert' }));
+    }
+    toast('已标为未读', { action: { label: '撤销', run: undoUnread } });
   }
 
   function markAllRead() {
@@ -2329,21 +2128,33 @@ html[data-theme="dark"] .icon-moon { display: none; }
   function refreshMail() {
     const btn = $('#refreshBtn');
     if (btn.dataset.busy) return;
+    if (!mailLive.configured) {
+      toast('请先连接邮箱账户', { tone: 'alert' });
+      openAccountOverlay(false);
+      return;
+    }
     btn.dataset.busy = 'true';
     const glyph = btn.querySelector('svg');
     glyph.classList.add('is-spinning');
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(() => {
-      glyph.classList.remove('is-spinning');
-      delete btn.dataset.busy;
-      els.syncLabel.textContent = '刚刚同步';
-      if (state.preview === 'error') {
-        state.preview = null;
+    syncMailboxRemote()
+      .then(() => {
+        if (state.preview === 'error') {
+          state.preview = null;
+          syncPreviewUI();
+        }
+        renderListNow();
+        toast('已同步 · 刚刚');
+      })
+      .catch(err => {
+        state.preview = 'error';
         syncPreviewUI();
-      }
-      renderListNow();
-      toast('已同步 · 刚刚');
-    }, 640);
+        toast(err.message || '同步失败', { tone: 'alert' });
+      })
+      .finally(() => {
+        glyph.classList.remove('is-spinning');
+        delete btn.dataset.busy;
+      });
   }
 
   function toggleDensity() {
@@ -2390,32 +2201,51 @@ html[data-theme="dark"] .icon-moon { display: none; }
       toast('写点内容再发送', { tone: 'alert' });
       return;
     }
-    const to = mail.name === '我' ? (mail.messages[0].to || '') : mail.name;
-    const origin = mail.messages[mail.messages.length - 1];
-    const replyMsg = meMsg('刚刚', [text], { to });
-    if (origin) {
-      replyMsg.quoted = {
-        subject: mail.subject,
-        name: origin.name,
-        email: origin.email,
-        time: origin.time,
-        text: (origin.text || []).slice(),
-        quote: origin.quote || ''
-      };
+    const replyTo = mail.email || (mail.messages[0] && mail.messages[0].email) || '';
+    const subject = /^re:/i.test(mail.subject) ? mail.subject : 'Re: ' + mail.subject;
+    const sendLocal = () => {
+      const to = mail.name;
+      const origin = mail.messages[mail.messages.length - 1];
+      const replyMsg = meMsg('刚刚', [text], { to });
+      if (origin) {
+        replyMsg.quoted = {
+          subject: mail.subject,
+          name: origin.name,
+          email: origin.email,
+          time: origin.time,
+          text: (origin.text || []).slice(),
+          quote: origin.quote || ''
+        };
+      }
+      mail.messages.push(replyMsg);
+      mail.snippet = text;
+      mail.time = '刚刚';
+      mail.unread = false;
+      els.reply.dataset.open = 'false';
+      els.replyArea.value = '';
+      renderListNow();
+      markSelected(mail.id);
+      renderReading(mail, { animate: false });
+      requestAnimationFrame(() => {
+        els.thread.scrollTop = els.thread.scrollHeight;
+      });
+      toast('已回复 ' + (to || '对方'));
+    };
+    if (!mailLive.configured || !replyTo) {
+      sendLocal();
+      return;
     }
-    mail.messages.push(replyMsg);
-    mail.snippet = text;
-    mail.time = '刚刚';
-    mail.unread = false;
-    els.reply.dataset.open = 'false';
-    els.replyArea.value = '';
-    renderListNow();
-    markSelected(mail.id);
-    renderReading(mail, { animate: false });
-    requestAnimationFrame(() => {
-      els.thread.scrollTop = els.thread.scrollHeight;
-    });
-    toast('已回复 ' + (to || '对方'));
+    apiJson('/mail/send', {
+      method: 'POST',
+      body: JSON.stringify({ to: replyTo, subject, body: text })
+    })
+      .then(() => syncMailboxRemote())
+      .then(() => {
+        els.reply.dataset.open = 'false';
+        els.replyArea.value = '';
+        toast('已回复 ' + replyTo);
+      })
+      .catch(err => toast(err.message || '发送失败', { tone: 'alert' }));
   }
 
   function openCompose(prefill) {
@@ -2446,11 +2276,111 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (!to) { toast('请先填写收件人', { tone: 'alert' }); els.cmpTo.focus(); return; }
     if (!subject) { toast('给邮件写个主题', { tone: 'alert' }); els.cmpSub.focus(); return; }
     if (!body) { toast('正文还是空的', { tone: 'alert' }); els.cmpBody.focus(); return; }
-    closeCompose();
-    els.cmpTo.value = '';
-    els.cmpSub.value = '';
-    els.cmpBody.value = '';
-    toast('邮件已发送给 ' + to);
+    if (!mailLive.configured) {
+      toast('请先连接邮箱账户', { tone: 'alert' });
+      openAccountOverlay(false);
+      return;
+    }
+    apiJson('/mail/send', {
+      method: 'POST',
+      body: JSON.stringify({ to, subject, body })
+    })
+      .then(() => syncMailboxRemote())
+      .then(() => {
+        closeCompose();
+        els.cmpTo.value = '';
+        els.cmpSub.value = '';
+        els.cmpBody.value = '';
+        renderListNow();
+        toast('邮件已发送给 ' + to);
+      })
+      .catch(err => toast(err.message || '发送失败', { tone: 'alert' }));
+  }
+
+  const ACCT_HINTS = {
+    qq: '需在 QQ 邮箱设置中开启 IMAP/SMTP，并使用授权码作为密码。',
+    netease163: '请使用网易邮箱的客户端授权密码。',
+    gmail: '需开启两步验证并使用 Google 应用专用密码。',
+    outlook: 'Microsoft 账户请确认已允许 SMTP 发送。',
+    custom: '填写你的 IMAP/SMTP 服务器地址。'
+  };
+
+  function applyAccountChrome(st) {
+    const nameEl = document.querySelector('.user-name');
+    const mailEl = document.querySelector('.user-mail');
+    if (st && st.configured) {
+      if (nameEl) nameEl.textContent = st.displayName || st.email.split('@')[0];
+      if (mailEl) mailEl.textContent = st.email;
+    }
+  }
+
+  function openAccountOverlay(force) {
+    const overlay = $('#accountOverlay');
+    overlay.hidden = false;
+    requestAnimationFrame(() => overlay.classList.add('is-open'));
+    $('#acctSkip').hidden = !!force;
+    $('#acctEmail').focus();
+  }
+
+  function closeAccountOverlay() {
+    const overlay = $('#accountOverlay');
+    overlay.classList.remove('is-open');
+    setTimeout(() => { overlay.hidden = true; }, reduceMotion() ? 0 : 200);
+  }
+
+  function bindAccountUi() {
+    const preset = $('#acctPreset');
+    const customRow = $('#acctCustomRow');
+    const hint = $('#acctHint');
+    const syncPreset = () => {
+      const key = preset.value;
+      hint.textContent = ACCT_HINTS[key] || ACCT_HINTS.custom;
+      customRow.hidden = key !== 'custom';
+    };
+    preset.addEventListener('change', syncPreset);
+    syncPreset();
+
+    $('#acctSave').addEventListener('click', () => {
+      const errEl = $('#accountErr');
+      errEl.hidden = true;
+      const payload = {
+        preset: preset.value,
+        email: $('#acctEmail').value.trim(),
+        password: $('#acctPass').value,
+        displayName: $('#acctName').value.trim()
+      };
+      if (preset.value === 'custom') {
+        payload.imap = { host: $('#acctImapHost').value.trim() };
+        payload.smtp = { host: $('#acctSmtpHost').value.trim() };
+      }
+      $('#acctSave').disabled = true;
+      apiJson('/account', { method: 'POST', body: JSON.stringify(payload) })
+        .then(st => {
+          mailLive.configured = true;
+          applyAccountChrome(st);
+          closeAccountOverlay();
+          return syncMailboxRemote();
+        })
+        .then(() => {
+          renderFolders();
+          refreshCounts();
+          renderListNow();
+          const list = visibleMails();
+          if (list.length) selectMail(list[0].id, { markRead: false, animate: false });
+          toast('邮箱已连接');
+        })
+        .catch(err => {
+          errEl.textContent = err.message || '连接失败';
+          errEl.hidden = false;
+        })
+        .finally(() => { $('#acctSave').disabled = false; });
+    });
+
+    $('#acctSkip').addEventListener('click', closeAccountOverlay);
+    $('#accountOverlay').addEventListener('click', e => {
+      if (e.target.id === 'accountOverlay' && !mailLive.configured) return;
+      if (e.target.id === 'accountOverlay') closeAccountOverlay();
+    });
   }
 
   /* ---------- preferences ---------- */
@@ -2756,6 +2686,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
   /* ---------- escape & shortcuts ---------- */
   function handleEscape() {
+    const acct = $('#accountOverlay');
+    if (acct && !acct.hidden && mailLive.configured) { closeAccountOverlay(); return; }
     if (!els.cmdk.hidden) { closePalette(); return; }
     if (!els.settingsPop.hidden) { closeSettings(); return; }
     if (!els.mailMenu.hidden) { closeMenu(); return; }
@@ -2784,7 +2716,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
     els.search.addEventListener('input', () => {
       state.query = els.search.value.trim();
       els.clearSearch.hidden = !state.query;
-      renderListNow();
+      if (mailLive.configured) {
+        pullMailboxList().then(renderListNow).catch(() => renderListNow());
+      } else {
+        renderListNow();
+      }
       els.search.scrollLeft = 0;
     });
     els.clearSearch.addEventListener('click', () => {
@@ -2801,7 +2737,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
       state.filter = chip.dataset.filter;
       state.preview = null;
       syncPreviewUI();
-      renderListNow();
+      if (mailLive.configured) {
+        pullMailboxList().then(renderListNow).catch(() => renderListNow());
+      } else {
+        renderListNow();
+      }
     });
 
     els.viewSwitch.addEventListener('click', e => {
@@ -2964,6 +2904,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     $('#settingsClose').addEventListener('click', closeSettings);
     $('#userBtn').addEventListener('click', e => { e.stopPropagation(); toggleSettings(); });
     $('#resetPrefs').addEventListener('click', resetPrefs);
+    $('#openAccountBtn').addEventListener('click', () => { closeSettings(); openAccountOverlay(false); });
     $('#themePicker').addEventListener('click', e => {
       const btn = e.target.closest('[data-theme-set]');
       if (btn) setTheme(btn.dataset.themeSet, e);
@@ -3052,17 +2993,30 @@ html[data-theme="dark"] .icon-moon { display: none; }
     });
 
     window.addEventListener('resize', () => { applyRail(); });
+    bindAccountUi();
   }
 
-  function init() {
+  async function init() {
     loadPrefs();
     applyPrefs();
     renderFolders();
     syncChrome();
     syncPreviewUI();
-    renderList();
     applyRail();
     bindEvents();
+    try {
+      const st = await apiJson('/account/status');
+      mailLive.configured = !!st.configured;
+      applyAccountChrome(st);
+      if (st.configured) {
+        await syncMailboxRemote();
+      } else {
+        openAccountOverlay(true);
+      }
+    } catch (err) {
+      toast('邮件服务未启动：请运行 npm run dev', { tone: 'alert' });
+    }
+    renderList();
     const list = visibleMails();
     if (list.length) selectMail(list[0].id, { markRead: false, animate: false });
     else clearReading();
