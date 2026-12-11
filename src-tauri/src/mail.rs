@@ -1,0 +1,592 @@
+use crate::config::{load_account, Account};
+use chrono::{Datelike, Local, TimeZone, Timelike};
+use imap::types::Flag;
+use imap::Session;
+use lettre::message::SinglePart;
+use lettre::transport::smtp::authentication::Credentials;
+use lettre::{Message, SmtpTransport, Transport};
+use mailparse::MailHeaderMap;
+use native_tls::TlsConnector;
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::net::TcpStream;
+use std::sync::Mutex;
+
+#[derive(Clone, Serialize)]
+pub struct UiMessage {
+    pub name: String,
+    pub email: String,
+    pub avatar: String,
+    pub tone: String,
+    pub time: String,
+    pub to: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub html: Option<String>,
+}
+
+#[derive(Clone, Serialize)]
+pub struct UiAttachment {
+    pub name: String,
+    pub size: String,
+    pub kind: String,
+    pub tone: String,
+}
+
+#[derive(Clone, Serialize)]
+pub struct UiMail {
+    pub id: String,
+    pub thread: String,
+    pub folder: String,
+    pub rank: u32,
+    pub uid: u32,
+    pub mailbox: String,
+    pub name: String,
+    pub email: String,
+    pub avatar: String,
+    pub tone: String,
+    pub subject: String,
+    pub snippet: String,
+    pub time: String,
+    #[serde(rename = "dateLabel")]
+    pub date_label: String,
+    pub unread: bool,
+    pub starred: bool,
+    pub tags: Vec<String>,
+    pub attachments: Vec<UiAttachment>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub draft: bool,
+    pub messages: Vec<UiMessage>,
+}
+
+pub struct AppState {
+    pub account: Option<Account>,
+    pub mails: Vec<UiMail>,
+    pub mailbox_map: HashMap<String, String>,
+    pub synced_at: Option<String>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self {
+            account: load_account(),
+            mails: Vec::new(),
+            mailbox_map: HashMap::new(),
+            synced_at: None,
+        }
+    }
+}
+
+pub type SharedState = Mutex<AppState>;
+
+const FOLDER_CANDIDATES: &[(&str, &[&str])] = &[
+    ("inbox", &["INBOX"]),
+    (
+        "sent",
+        &["Sent", "Sent Items", "Sent Messages", "[Gmail]/Sent Mail", "已发送"],
+    ),
+    ("drafts", &["Drafts", "[Gmail]/Drafts", "草稿箱"]),
+    ("trash", &["Trash", "Deleted", "[Gmail]/Trash", "已删除邮件"]),
+    ("archive", &["Archive", "[Gmail]/All Mail", "归档"]),
+    ("spam", &["Spam", "Junk", "[Gmail]/Spam", "垃圾邮件"]),
+];
+
+fn avatar_char(name: &str, email: &str) -> String {
+    let src = if !name.is_empty() {
+        name
+    } else if !email.is_empty() {
+        email
+    } else {
+        "?"
+    };
+    src.chars().next().unwrap_or('?').to_uppercase().to_string()
+}
+
+fn format_time(date: chrono::DateTime<Local>) -> String {
+    let now = Local::now();
+    if date.date_naive() == now.date_naive() {
+        return date.format("%H:%M").to_string();
+    }
+    let yesterday = now.date_naive() - chrono::Days::new(1);
+    if date.date_naive() == yesterday {
+        return "昨天".into();
+    }
+    format!("{}月{}日", date.month(), date.day())
+}
+
+fn format_date_label(date: chrono::DateTime<Local>) -> String {
+    format!(
+        "{}年{}月{}日 {:02}:{:02}",
+        date.year(),
+        date.month(),
+        date.day(),
+        date.hour(),
+        date.minute()
+    )
+}
+
+fn split_paragraphs(text: &str) -> Vec<String> {
+    text.split("\n\n")
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(|p| p.to_string())
+        .collect()
+}
+
+fn connect_imap(account: &Account) -> Result<Session<native_tls::TlsStream<TcpStream>>, String> {
+    let tls = TlsConnector::builder()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let domain = account.imap.host.as_str();
+    let client = imap::connect(
+        (domain, account.imap.port),
+        domain,
+        &tls,
+    )
+    .map_err(|e| format!("IMAP 连接失败: {e}"))?;
+    client
+        .login(&account.email, &account.password)
+        .map_err(|e| format!("IMAP 登录失败: {}", e.0))
+}
+
+fn list_mailboxes(session: &mut Session<native_tls::TlsStream<TcpStream>>) -> Vec<String> {
+    session
+        .list(None, Some("*"))
+        .map(|names| names.iter().map(|n| n.name().to_string()).collect())
+        .unwrap_or_default()
+}
+
+fn resolve_mailbox(paths: &[String], folder_key: &str, cache: &mut HashMap<String, String>) -> Option<String> {
+    if let Some(p) = cache.get(folder_key) {
+        return Some(p.clone());
+    }
+    let candidates = FOLDER_CANDIDATES
+        .iter()
+        .find(|(k, _)| *k == folder_key)
+        .map(|(_, c)| *c)
+        .unwrap_or(&[]);
+    for c in candidates {
+        if paths.iter().any(|p| p == c) {
+            cache.insert(folder_key.to_string(), c.to_string());
+            return Some(c.to_string());
+        }
+    }
+    for c in candidates {
+        let cl = c.to_lowercase();
+        if let Some(hit) = paths.iter().find(|p| p.to_lowercase() == cl || p.to_lowercase().ends_with(&cl)) {
+            cache.insert(folder_key.to_string(), hit.clone());
+            return Some(hit.clone());
+        }
+    }
+    None
+}
+
+fn parse_mail(
+    folder_key: &str,
+    mailbox: &str,
+    uid: u32,
+    rank: u32,
+    raw: &[u8],
+    flags: &[Flag],
+) -> UiMail {
+    let parsed = mailparse::parse_mail(raw).unwrap_or_else(|_| mailparse::parse_mail(b"").unwrap());
+    let subject = parsed
+        .headers
+        .get_first_header("Subject")
+        .map(|h| h.get_value())
+        .unwrap_or_else(|| "(无主题)".into());
+    let from_raw = parsed
+        .headers
+        .get_first_header("From")
+        .map(|h| h.get_value())
+        .unwrap_or_default();
+    let (name, email) = parse_address(&from_raw);
+    let to_raw = parsed
+        .headers
+        .get_first_header("To")
+        .map(|h| h.get_value())
+        .unwrap_or_default();
+    let date_raw = parsed
+        .headers
+        .get_first_header("Date")
+        .map(|h| h.get_value())
+        .unwrap_or_default();
+    let date = mailparse::dateparse(&date_raw)
+        .ok()
+        .and_then(|ts| Local.timestamp_opt(ts, 0).single())
+        .unwrap_or_else(Local::now);
+
+    let text = extract_text(&parsed);
+    let html = extract_html(&parsed);
+    let snippet = text
+        .lines()
+        .next()
+        .unwrap_or(&subject)
+        .chars()
+        .take(120)
+        .collect::<String>();
+    let unread = !flags.iter().any(|f| matches!(f, Flag::Seen));
+    let starred = flags.iter().any(|f| matches!(f, Flag::Flagged));
+    let draft = flags.iter().any(|f| matches!(f, Flag::Draft));
+    let id = format!("{folder_key}:{uid}");
+    let msg_id = parsed
+        .headers
+        .get_first_header("Message-ID")
+        .map(|h| h.get_value())
+        .unwrap_or_else(|| id.clone());
+
+    let body = if !text.is_empty() {
+        split_paragraphs(&text)
+    } else if html.is_some() {
+        vec!["(HTML 邮件)".into()]
+    } else {
+        vec![snippet.clone()]
+    };
+
+    let ui_msg = UiMessage {
+        name: name.clone(),
+        email: email.clone(),
+        avatar: avatar_char(&name, &email),
+        tone: "system".into(),
+        time: format_date_label(date),
+        to: parse_address(&to_raw).0,
+        text: if html.is_none() { Some(body) } else { None },
+        html,
+    };
+
+    UiMail {
+        id,
+        thread: msg_id,
+        folder: folder_key.into(),
+        rank,
+        uid,
+        mailbox: mailbox.into(),
+        name: name.clone(),
+        email: email.clone(),
+        avatar: avatar_char(&name, &email),
+        tone: "info".into(),
+        subject,
+        snippet,
+        time: format_time(date),
+        date_label: format_date_label(date),
+        unread,
+        starred,
+        tags: vec![],
+        attachments: vec![],
+        draft,
+        messages: vec![ui_msg],
+    }
+}
+
+fn parse_address(raw: &str) -> (String, String) {
+    if let Ok(addrs) = mailparse::addrparse(raw) {
+        for addr in addrs.iter() {
+            if let mailparse::MailAddr::Single(s) = addr {
+                let email = s.addr.clone();
+                if let Some(name) = &s.display_name {
+                    if !name.is_empty() {
+                        return (name.clone(), email);
+                    }
+                }
+                let local = email.split('@').next().unwrap_or("未知").to_string();
+                return (local, email);
+            }
+        }
+    }
+    ("未知发件人".into(), String::new())
+}
+
+fn extract_text(mail: &mailparse::ParsedMail<'_>) -> String {
+    if mail.ctype.mimetype == "text/plain" {
+        return mail.get_body().unwrap_or_default();
+    }
+    for part in &mail.subparts {
+        let t = extract_text(part);
+        if !t.is_empty() {
+            return t;
+        }
+    }
+    String::new()
+}
+
+fn extract_html(mail: &mailparse::ParsedMail<'_>) -> Option<String> {
+    if mail.ctype.mimetype == "text/html" {
+        return mail.get_body().ok();
+    }
+    for part in &mail.subparts {
+        if let Some(h) = extract_html(part) {
+            return Some(h);
+        }
+    }
+    None
+}
+
+fn fetch_folder(
+    session: &mut Session<native_tls::TlsStream<TcpStream>>,
+    folder_key: &str,
+    mailbox: &str,
+) -> Result<Vec<UiMail>, String> {
+    let mb = session
+        .select(mailbox)
+        .map_err(|e| format!("无法打开 {mailbox}: {e}"))?;
+    let exists = mb.exists;
+    if exists == 0 {
+        return Ok(vec![]);
+    }
+    let start = exists.saturating_sub(59);
+    let seq = format!("{start}:{exists}");
+    let fetches = session
+        .fetch(seq, "(UID FLAGS BODY.PEEK[])")
+        .map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    let mut rank = 0;
+    for msg in fetches.iter() {
+        let uid = msg.uid.ok_or("缺少 UID")?;
+        rank += 1;
+        let flags: Vec<Flag> = msg.flags().iter().cloned().collect();
+        let body = msg
+            .body()
+            .ok_or("无法读取邮件正文")?;
+        out.push(parse_mail(folder_key, mailbox, uid, rank, body, &flags));
+    }
+    out.reverse();
+    Ok(out)
+}
+
+pub fn sync_all(state: &mut AppState) -> Result<Value, String> {
+    let account = state.account.clone().ok_or("尚未配置邮箱账户")?;
+    let mut session = connect_imap(&account)?;
+    let paths = list_mailboxes(&mut session);
+    state.mailbox_map.clear();
+    let keys = ["inbox", "sent", "drafts", "archive", "spam", "trash"];
+    let mut merged = Vec::new();
+    let mut rank = 0u32;
+    for key in keys {
+        let Some(mb) = resolve_mailbox(&paths, key, &mut state.mailbox_map) else {
+            continue;
+        };
+        let batch = fetch_folder(&mut session, key, &mb)?;
+        for mut m in batch {
+            rank += 1;
+            m.rank = rank;
+            merged.push(m);
+        }
+    }
+  let _ = session.logout();
+    state.mails = merged;
+    state.synced_at = Some(Local::now().to_rfc3339());
+    Ok(json!({ "count": state.mails.len(), "syncedAt": state.synced_at }))
+}
+
+pub fn status(state: &AppState) -> Value {
+    json!({
+        "configured": state.account.is_some(),
+        "email": state.account.as_ref().map(|a| a.email.clone()),
+        "displayName": state.account.as_ref().map(|a| a.display_name.clone()).filter(|s| !s.is_empty()),
+        "syncedAt": state.synced_at,
+        "mailCount": state.mails.len()
+    })
+}
+
+pub fn filter_mails(
+    state: &AppState,
+    folder: &str,
+    label: Option<&str>,
+    filter: &str,
+    query: &str,
+) -> Vec<UiMail> {
+    let mut list: Vec<UiMail> = state.mails.clone();
+    if let Some(l) = label {
+        list.retain(|m| m.tags.iter().any(|t| t == l) && m.folder != "trash");
+    } else if folder == "starred" {
+        list.retain(|m| m.starred && m.folder != "trash" && m.folder != "spam");
+    } else {
+        list.retain(|m| m.folder == folder);
+    }
+    if filter == "unread" {
+        list.retain(|m| m.unread);
+    } else if filter == "starred" {
+        list.retain(|m| m.starred);
+    } else if filter == "attach" {
+        list.retain(|m| !m.attachments.is_empty());
+    }
+    let q = query.trim().to_lowercase();
+    if !q.is_empty() {
+        list.retain(|m| {
+            let hay = format!(
+                "{} {} {} {} {}",
+                m.name, m.email, m.subject, m.snippet, m.tags.join(" ")
+            )
+            .to_lowercase();
+            hay.contains(&q)
+        });
+    }
+    list.sort_by_key(|m| m.rank);
+    list
+}
+
+fn find_mail_mut<'a>(state: &'a mut AppState, id: &str) -> Option<&'a mut UiMail> {
+    state.mails.iter_mut().find(|m| m.id == id)
+}
+
+fn with_imap<F, T>(account: &Account, f: F) -> Result<T, String>
+where
+    F: FnOnce(&mut Session<native_tls::TlsStream<TcpStream>>) -> Result<T, String>,
+{
+    let mut session = connect_imap(account)?;
+    let out = f(&mut session)?;
+    let _ = session.logout();
+    Ok(out)
+}
+
+pub fn move_mail(state: &mut AppState, id: &str, target: &str) -> Result<(), String> {
+    let account = state.account.clone().ok_or("尚未配置邮箱")?;
+    let mail = state.mails.iter().find(|m| m.id == id).cloned().ok_or("邮件不存在")?;
+    let mut session = connect_imap(&account)?;
+    let paths = list_mailboxes(&mut session);
+    let dest = resolve_mailbox(&paths, target, &mut state.mailbox_map)
+        .ok_or("找不到目标文件夹")?;
+    drop(session);
+
+    with_imap(&account, |session| {
+        session.select(&mail.mailbox).map_err(|e| e.to_string())?;
+        let uid_set = mail.uid.to_string();
+        session
+            .uid_mv(&uid_set, &dest)
+            .map_err(|e| format!("移动失败: {e}"))?;
+        Ok(())
+    })?;
+
+    if let Some(m) = find_mail_mut(state, id) {
+        m.folder = target.into();
+    }
+    if target == "trash" {
+        state.mails.retain(|m| m.id != id);
+    }
+    Ok(())
+}
+
+pub fn patch_mail(state: &mut AppState, id: &str, starred: Option<bool>, unread: Option<bool>) -> Result<(), String> {
+    let account = state.account.clone().ok_or("尚未配置邮箱")?;
+    let mail = state.mails.iter().find(|m| m.id == id).cloned().ok_or("邮件不存在")?;
+    with_imap(&account, |session| {
+        session.select(&mail.mailbox).map_err(|e| e.to_string())?;
+        let uid_set = mail.uid.to_string();
+        if let Some(s) = starred {
+            if s {
+                session.uid_store(&uid_set, "+FLAGS (\\Flagged)").map_err(|e| e.to_string())?;
+            } else {
+                session.uid_store(&uid_set, "-FLAGS (\\Flagged)").map_err(|e| e.to_string())?;
+            }
+        }
+        if let Some(u) = unread {
+            if u {
+                session.uid_store(&uid_set, "-FLAGS (\\Seen)").map_err(|e| e.to_string())?;
+            } else {
+                session.uid_store(&uid_set, "+FLAGS (\\Seen)").map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    })?;
+    if let Some(m) = find_mail_mut(state, id) {
+        if let Some(s) = starred {
+            m.starred = s;
+        }
+        if let Some(u) = unread {
+            m.unread = u;
+        }
+    }
+    Ok(())
+}
+
+pub fn send_mail(state: &mut AppState, to: &str, subject: &str, body: &str) -> Result<(), String> {
+    let account = state.account.clone().ok_or("尚未配置邮箱")?;
+    let from = if account.display_name.is_empty() {
+        account.email.clone()
+    } else {
+        format!("{} <{}>", account.display_name, account.email)
+    };
+    let email = Message::builder()
+        .from(from.parse().map_err(|e: lettre::address::AddressError| e.to_string())?)
+        .to(to.parse().map_err(|e: lettre::address::AddressError| e.to_string())?)
+        .subject(subject)
+        .singlepart(SinglePart::plain(body.to_string()))
+        .map_err(|e| e.to_string())?;
+
+    let creds = Credentials::new(account.email.clone(), account.password.clone());
+    let mailer = if account.smtp.secure {
+        SmtpTransport::relay(&account.smtp.host)
+            .map_err(|e| e.to_string())?
+            .credentials(creds)
+            .port(account.smtp.port)
+            .build()
+    } else {
+        SmtpTransport::starttls_relay(&account.smtp.host)
+            .map_err(|e| e.to_string())?
+            .credentials(creds)
+            .port(account.smtp.port)
+            .build()
+    };
+    mailer.send(&email).map_err(|e| format!("发送失败: {e}"))?;
+    sync_all(state)?;
+    Ok(())
+}
+
+pub fn test_connection(account: &Account) -> Result<(), String> {
+    let mut session = connect_imap(account)?;
+    session.logout().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn save_account_from_json(body: &Value, state: &mut AppState) -> Result<Value, String> {
+    use crate::config::{preset_servers, save_account, Account};
+    let preset = body["preset"].as_str().unwrap_or("custom");
+    let (mut imap, mut smtp) = preset_servers(preset);
+    if let Some(h) = body["imap"]["host"].as_str() {
+        imap.host = h.into();
+    }
+    if let Some(p) = body["imap"]["port"].as_u64() {
+        imap.port = p as u16;
+    }
+    if let Some(h) = body["smtp"]["host"].as_str() {
+        smtp.host = h.into();
+    }
+    if let Some(p) = body["smtp"]["port"].as_u64() {
+        smtp.port = p as u16;
+    }
+    let account = Account {
+        preset: preset.into(),
+        email: body["email"].as_str().unwrap_or("").trim().to_string(),
+        password: body["password"].as_str().unwrap_or("").to_string(),
+        display_name: body["displayName"].as_str().unwrap_or("").trim().to_string(),
+        imap,
+        smtp,
+    };
+    if account.email.is_empty() || account.password.is_empty() {
+        return Err("请填写邮箱与密码（授权码）".into());
+    }
+    if account.imap.host.is_empty() || account.smtp.host.is_empty() {
+        return Err("请填写 IMAP 与 SMTP 服务器".into());
+    }
+    test_connection(&account)?;
+    save_account(&account)?;
+    state.account = Some(account);
+    let sync = sync_all(state)?;
+    Ok(json!({
+        "ok": true,
+        "configured": true,
+        "email": state.account.as_ref().map(|a| a.email.clone()),
+        "displayName": state.account.as_ref().map(|a| a.display_name.clone()),
+        "sync": sync
+    }))
+}
+
+pub fn clear_account_state(state: &mut AppState) -> Result<(), String> {
+    crate::config::clear_account()?;
+    state.account = None;
+    state.mails.clear();
+    state.synced_at = None;
+    Ok(())
+}

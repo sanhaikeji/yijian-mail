@@ -12,7 +12,10 @@
     "start": "NODE_ENV=production node server/index.js",
     "preview": "npm run build && NODE_ENV=production PORT=4318 node server/index.js",
     "electron:dev": "concurrently -k \"npm run dev\" \"wait-on http://127.0.0.1:4317 && electron .\"",
-    "electron:pack": "npm run build && electron-builder --linux"
+    "electron:pack": "npm run build && electron-builder --linux",
+    "tauri": "tauri",
+    "build:deb": "npm run tauri build -- --bundles deb",
+    "tauri:dev": "tauri dev"
   },
   "build": {
     "appId": "design.yijian.mail",
@@ -42,6 +45,7 @@
     "nodemailer": "^6.10.0"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
     "concurrently": "^9.2.1",
     "electron": "^35.0.0",
     "electron-builder": "^25.1.8",

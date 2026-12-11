@@ -1,0 +1,30 @@
+[package]
+name = "yijian-mail"
+version = "1.1.0"
+description = "驿简 Mail — Linux IMAP/SMTP 邮件客户端"
+authors = ["sanhaikeji"]
+edition = "2021"
+
+[lib]
+name = "yijian_mail_lib"
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+imap = "2.4"
+native-tls = "0.2"
+lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "native-tls", "builder"] }
+mailparse = "0.15"
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "6"
+base64 = "0.22"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

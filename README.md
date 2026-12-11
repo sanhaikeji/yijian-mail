@@ -38,11 +38,36 @@ npm start
 
 同一进程在 `http://127.0.0.1:4317` 提供 API 与静态页面。
 
-## Linux 桌面（Electron）
+## Linux 桌面（Rust / Tauri，推荐）
+
+邮件引擎由 **Rust**（`imap` + `lettre`）实现，打包为原生 **deb**：
 
 ```bash
-npm run electron:dev    # 开发：API + Vite + 窗口
-npm run electron:pack   # 打包 AppImage / deb
+# 构建依赖（Ubuntu/Debian）
+sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev \
+  libayatana-appindicator3-dev librsvg2-dev libssl-dev pkg-config
+
+npm install
+npm run build:deb
+```
+
+安装包位于 `src-tauri/target/release/bundle/deb/`，例如：
+
+```bash
+sudo dpkg -i src-tauri/target/release/bundle/deb/*.deb
+```
+
+开发：
+
+```bash
+npm run tauri:dev   # Rust 后端 + Vite 前端
+```
+
+## Linux 桌面（Electron，可选）
+
+```bash
+npm run electron:dev
+npm run electron:pack
 ```
 
 ## 架构

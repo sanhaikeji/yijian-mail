@@ -1422,6 +1422,15 @@ html[data-theme="dark"] .icon-moon { display: none; }
   let mailLive = { configured: false, apiBase: '/api' };
 
   async function apiJson(path, opts) {
+    const tauriInvoke = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
+    if (typeof tauriInvoke === 'function') {
+      const method = (opts && opts.method) || 'GET';
+      let body = null;
+      if (opts && opts.body) {
+        try { body = JSON.parse(opts.body); } catch (err) { body = null; }
+      }
+      return tauriInvoke('api_request', { path: path, method: method, body: body });
+    }
     const res = await fetch(mailLive.apiBase + path, Object.assign({
       headers: { 'Content-Type': 'application/json' }
     }, opts || {}));
@@ -3014,7 +3023,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
         openAccountOverlay(true);
       }
     } catch (err) {
-      toast('邮件服务未启动：请运行 npm run dev', { tone: 'alert' });
+      const inTauri = !!(window.__TAURI__ && window.__TAURI__.core);
+      toast(inTauri ? '邮件引擎启动失败' : '邮件服务未启动：请运行 npm run dev', { tone: 'alert' });
     }
     renderList();
     const list = visibleMails();
