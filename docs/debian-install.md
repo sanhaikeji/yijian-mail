@@ -1,0 +1,70 @@
+# 安装 deb（依赖与排错）
+
+驿简 Mail 桌面版基于 **Tauri 2**，运行时需要系统里的 **WebKitGTK 4.1**（包名 `libwebkit2gtk-4.1-0`）。  
+安装包本身不包含 WebKit，需用系统包管理器安装。
+
+## 推荐顺序（Ubuntu / Debian）
+
+```bash
+# 1. 先装运行依赖（会尝试开启 Ubuntu universe 源）
+bash scripts/install-linux-deps.sh
+
+# 2. 再装 deb
+sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
+# 若仍有缺包提示：
+sudo apt-get install -f
+```
+
+## 错误：`依赖: libwebkit2gtk-4.1-0 但无法安装它`
+
+常见原因：
+
+| 情况 | 处理 |
+|------|------|
+| **未开启 universe**（Ubuntu 22.04+） | `sudo add-apt-repository universe && sudo apt update`，再执行 `scripts/install-linux-deps.sh` |
+| **发行版过旧**（如 Ubuntu 20.04、Debian 11 及更早） | 官方源**没有** 4.1，无法用本 deb，见下文「旧系统」 |
+| **仅 main 源 / 镜像未同步** | `sudo apt update` 后重试；或换官方/清华等镜像 |
+
+手动安装依赖（22.04 / 24.04 等）：
+
+```bash
+sudo apt-get update
+sudo apt-get install -y libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0 \
+  libgtk-3-0 libayatana-appindicator3-1
+```
+
+然后：
+
+```bash
+sudo dpkg -i ~/下载/yijian-mail_1.1.1_amd64.deb
+```
+
+## 旧系统（没有 libwebkit2gtk-4.1-0）
+
+Tauri v2 **不能**链接到 WebKit 4.0。若 `apt-cache policy libwebkit2gtk-4.1-0` 显示无候选版本，请任选其一：
+
+1. **浏览器 + Node 后端**（功能完整，不依赖 WebKit 系统库）  
+   ```bash
+   git clone --depth 1 https://github.com/sanhaikeji/yijian-mail.git
+   cd yijian-mail
+   npm install
+   npm run dev
+   ```  
+   打开 http://127.0.0.1:4317
+
+2. **升级系统**到 Ubuntu 22.04+ 或 Debian 12+，再按上文安装 deb。
+
+3. **自行打包**（在目标系统上 `npm run build:deb`），见 [README](../README.md#linux-桌面rust--tauri推荐)。
+
+## 验证依赖是否可用
+
+```bash
+apt-cache policy libwebkit2gtk-4.1-0
+```
+
+应看到 **Candidate** 非 `(none)`。
+
+## 其他提示
+
+- `dpkg` 提示「选中 yijian-mail 而非 '…/yijian-mail_….deb'」是正常的：你已装过同名包，会走升级逻辑。
+- 安装后从菜单找 **驿简 Mail**，或终端执行 `yijian-mail`（具体以 deb 内 desktop 文件为准）。

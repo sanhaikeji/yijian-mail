@@ -19,9 +19,12 @@ origin auth login   # 已登录可跳过
 
 git clone --depth 1 https://origin.cursor.com/sanhaikeji/yijian-mail.git yijian-mail
 cd yijian-mail
+bash scripts/install-linux-deps.sh   # WebKitGTK 4.1 等运行库
 sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
-sudo apt-get install -f   # 仅当缺依赖时
+sudo apt-get install -f   # 仅当仍有缺包
 ```
+
+`libwebkit2gtk-4.1-0` 装不上时见 [docs/debian-install.md](../docs/debian-install.md)。
 
 HTTPS 拉不下来时：
 

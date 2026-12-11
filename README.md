@@ -22,17 +22,23 @@ GitHub 若还是空仓库，请在本机执行一次推送，见 [docs/github-sy
 
 ### 国内安装 deb（优先走 GitHub）
 
+桌面 deb 依赖 **WebKitGTK 4.1**（`libwebkit2gtk-4.1-0`）。若 `dpkg` 报该包无法安装，见 [docs/debian-install.md](docs/debian-install.md)。
+
 ```bash
 git clone --depth 1 https://github.com/sanhaikeji/yijian-mail.git
 cd yijian-mail
+bash scripts/install-linux-deps.sh
 sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
 sudo apt-get install -f
 ```
 
-或只下安装包：
+或只下安装包（需先克隆仓库以运行依赖脚本，或按文档手动 `apt install libwebkit2gtk-4.1-0`）：
 
 ```bash
 wget https://github.com/sanhaikeji/yijian-mail/raw/main/releases/yijian-mail_1.1.1_amd64.deb
+# Ubuntu 22.04+ 示例：
+sudo add-apt-repository universe && sudo apt update
+sudo apt-get install -y libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1
 sudo dpkg -i yijian-mail_1.1.1_amd64.deb
 ```
 
