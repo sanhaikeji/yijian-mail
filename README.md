@@ -51,11 +51,13 @@ npm install
 npm run build:deb
 ```
 
-安装包位于 `src-tauri/target/release/bundle/deb/`，例如：
+仓库内已附带当前版本的 deb：`releases/yijian-mail_1.1.0_amd64.deb`
 
 ```bash
-sudo dpkg -i src-tauri/target/release/bundle/deb/*.deb
+sudo dpkg -i releases/yijian-mail_1.1.0_amd64.deb
 ```
+
+本地重新打包后，安装包在 `src-tauri/target/release/bundle/deb/`。
 
 开发：
 

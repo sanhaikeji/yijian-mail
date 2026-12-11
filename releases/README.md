@@ -1,0 +1,22 @@
+# 发行包
+
+预编译的 Linux **deb** 安装包（Tauri / Rust 邮件引擎，与当前 `package.json` 版本一致）。
+
+| 文件 | 说明 |
+|------|------|
+| `yijian-mail_1.1.0_amd64.deb` | Ubuntu/Debian 64 位 |
+
+安装：
+
+```bash
+sudo dpkg -i yijian-mail_1.1.0_amd64.deb
+# 若有依赖问题：
+sudo apt-get install -f
+```
+
+自行从源码打包：
+
+```bash
+npm run build:deb
+cp src-tauri/target/release/bundle/deb/*.deb releases/   # 建议重命名为 ASCII 文件名后再提交
+```

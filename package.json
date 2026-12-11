@@ -14,7 +14,7 @@
     "electron:dev": "concurrently -k \"npm run dev\" \"wait-on http://127.0.0.1:4317 && electron .\"",
     "electron:pack": "npm run build && electron-builder --linux",
     "tauri": "tauri",
-    "build:deb": "npm run tauri build -- --bundles deb",
+    "build:deb": "npm run tauri build -- --bundles deb && node scripts/stage-deb.js",
     "tauri:dev": "tauri dev"
   },
   "build": {
