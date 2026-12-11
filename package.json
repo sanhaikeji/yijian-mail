@@ -1,0 +1,42 @@
+{
+  "name": "yijian-mail",
+  "version": "1.0.0",
+  "description": "驿简 Mail — Linux 桌面邮件客户端（参照 index.html UI 框架）",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4317",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4318",
+    "electron:dev": "concurrently -k \"vite --host 127.0.0.1 --port 4317\" \"wait-on http://127.0.0.1:4317 && electron .\"",
+    "electron:pack": "npm run build && electron-builder --linux"
+  },
+  "build": {
+    "appId": "design.yijian.mail",
+    "productName": "驿简 Mail",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Network;Email",
+      "maintainer": "sanhaikeji"
+    }
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8",
+    "vite": "^6.2.0",
+    "wait-on": "^8.0.3"
+  }
+}

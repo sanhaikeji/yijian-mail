@@ -1,0 +1,3093 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="驿简 Mail —— 一套三栏式邮箱 App UI 框架，包含邮件与对话双视图、阅读线程、写信与命令面板。">
+<title>驿简 Mail · 邮箱 UI 框架</title>
+<style>
+/* ---------------------------------------------------------------
+   1. Tokens
+   所有字面颜色只允许出现在 --seed-* 行内，其余一律引用或 color-mix 派生
+---------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+
+  /* seed · light —— 象牙纸 / 近黑墨 / 灰紫 */
+  --seed-bg: #faf9f5;
+  --seed-surface: #fffefb;
+  --seed-surface-2: #f2f0e7;
+  --seed-fg: #191919;
+  --seed-fg-muted: #625e56;
+  --seed-fg-faint: #96918a;
+  --seed-primary: var(--seed-active-accent);
+  --seed-on-primary: #fdfcf8;
+  --seed-border: #e5e1d6;
+  --seed-info: #4c6f9c;
+  --seed-warn: #8f6322;
+  --seed-danger: #ad4a3e;
+  --seed-violet: #6f6a8a;
+  --seed-slate: #6b6961;
+  --seed-shadow: #1b1913;
+
+  /* accent options · light */
+  --seed-accent-ink: #191919;
+  --seed-accent-lavender: #6f6a8a;
+  --seed-accent-clay: #a4653f;
+  --seed-active-accent: var(--seed-accent-ink);
+
+  /* seed · dark（claude 黑，切换时只做变量映射） */
+  --seed-bg-dark: #191919;
+  --seed-surface-dark: #202020;
+  --seed-surface-2-dark: #141414;
+  --seed-fg-dark: #ededed;
+  --seed-fg-muted-dark: #a6a29a;
+  --seed-fg-faint-dark: #7c786f;
+  --seed-on-primary-dark: #191919;
+  --seed-border-dark: #2f2e2a;
+  --seed-info-dark: #86a8d6;
+  --seed-warn-dark: #d3a865;
+  --seed-danger-dark: #e08a7e;
+  --seed-violet-dark: #b3aecf;
+  --seed-slate-dark: #a3a096;
+  --seed-shadow-dark: #000000;
+
+  /* accent options · dark */
+  --seed-accent-ink-dark: #f2f0ea;
+  --seed-accent-lavender-dark: #b3aecf;
+  --seed-accent-clay-dark: #d9a184;
+  --seed-active-accent-dark: var(--seed-accent-ink-dark);
+
+  /* seed · shape / motion */
+  --seed-radius: 12px;
+  --seed-density: 1;
+  --seed-motion: 1;
+  --seed-font-size: 13.5px;
+  --seed-list-width: 404px;
+  --seed-rail-width: 236px;
+
+  /* derived · color */
+  --bg: var(--seed-bg);
+  --surface: var(--seed-surface);
+  --surface-2: var(--seed-surface-2);
+  --fg: var(--seed-fg);
+  --fg-2: var(--seed-fg-muted);
+  --fg-3: var(--seed-fg-faint);
+  --line: var(--seed-border);
+  --line-soft: color-mix(in srgb, var(--seed-border) 62%, transparent);
+  --line-strong: color-mix(in srgb, var(--seed-fg) 18%, transparent);
+  --primary: var(--seed-primary);
+  --primary-ink: color-mix(in srgb, var(--seed-primary) 68%, var(--seed-fg));
+  --primary-soft: color-mix(in srgb, var(--seed-primary) 9%, var(--surface));
+  --primary-softer: color-mix(in srgb, var(--seed-primary) 5%, var(--surface));
+  --on-primary: var(--seed-on-primary);
+  --hover: color-mix(in srgb, var(--seed-fg) 4.2%, transparent);
+  --hover-2: color-mix(in srgb, var(--seed-fg) 7%, transparent);
+  --select: color-mix(in srgb, var(--seed-violet) 11%, var(--surface));
+  --select-soft: color-mix(in srgb, var(--seed-violet) 6.5%, var(--surface));
+  --select-line: color-mix(in srgb, var(--seed-violet) 28%, var(--line));
+  --info: var(--seed-info);
+  --warn: var(--seed-warn);
+  --danger: var(--seed-danger);
+  --violet: var(--seed-violet);
+  --slate: var(--seed-slate);
+  --danger-soft: color-mix(in srgb, var(--seed-danger) 10%, transparent);
+  --focus: color-mix(in srgb, var(--seed-fg) 42%, transparent);
+  --shadow-sm: 0 1px 2px color-mix(in srgb, var(--seed-shadow) 7%, transparent);
+  --shadow-md: 0 26px 60px -30px color-mix(in srgb, var(--seed-shadow) 32%, transparent), 0 2px 10px color-mix(in srgb, var(--seed-shadow) 6%, transparent);
+  --backdrop: color-mix(in srgb, var(--seed-shadow) 28%, transparent);
+
+  /* derived · type */
+  --font-ui: ui-sans-serif, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-display: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "SimSun", "Songti TC", Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  --fs-base: var(--seed-font-size);
+
+  /* derived · space */
+  --sp-1: calc(4px * var(--seed-density));
+  --sp-2: calc(8px * var(--seed-density));
+  --sp-3: calc(12px * var(--seed-density));
+  --sp-4: calc(16px * var(--seed-density));
+  --sp-5: calc(20px * var(--seed-density));
+  --sp-6: calc(24px * var(--seed-density));
+
+  /* derived · shape */
+  --r-lg: var(--seed-radius);
+  --r-md: calc(var(--seed-radius) * 0.72);
+  --r-sm: calc(var(--seed-radius) * 0.52);
+  --r-xs: calc(var(--seed-radius) * 0.36);
+  --rail-w: var(--seed-rail-width);
+  --list-w: var(--seed-list-width);
+
+  /* derived · motion */
+  --dur-1: calc(120ms * var(--seed-motion));
+  --dur-2: calc(210ms * var(--seed-motion));
+  --dur-3: calc(340ms * var(--seed-motion));
+  --dur-4: calc(520ms * var(--seed-motion));
+  --ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --spring: cubic-bezier(0.34, 1.32, 0.44, 1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --seed-bg: var(--seed-bg-dark);
+  --seed-surface: var(--seed-surface-dark);
+  --seed-surface-2: var(--seed-surface-2-dark);
+  --seed-fg: var(--seed-fg-dark);
+  --seed-fg-muted: var(--seed-fg-muted-dark);
+  --seed-fg-faint: var(--seed-fg-faint-dark);
+  --seed-on-primary: var(--seed-on-primary-dark);
+  --seed-border: var(--seed-border-dark);
+  --seed-info: var(--seed-info-dark);
+  --seed-warn: var(--seed-warn-dark);
+  --seed-danger: var(--seed-danger-dark);
+  --seed-violet: var(--seed-violet-dark);
+  --seed-slate: var(--seed-slate-dark);
+  --seed-shadow: var(--seed-shadow-dark);
+  --seed-primary: var(--seed-active-accent-dark);
+}
+
+/* ---------------------------------------------------------------
+   2. Base
+---------------------------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: var(--fs-base);
+  line-height: 1.55;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "tnum" 0;
+}
+button, input, textarea, output { font: inherit; color: inherit; }
+button { padding: 0; border: 0; background: none; cursor: pointer; }
+input, textarea { background: none; border: 0; }
+h1, h2, h3, p, ul, ol, figure { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+time { font-variant-numeric: tabular-nums; }
+::selection { background: color-mix(in srgb, var(--primary) 24%, transparent); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+[hidden] { display: none !important; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.ic {
+  width: 18px; height: 18px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.ic-sm { width: 15px; height: 15px; }
+.ic-xs { width: 12px; height: 12px; }
+.ic-lg { width: 22px; height: 22px; }
+.grow { flex: 1; }
+
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--seed-fg) 17%, transparent) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--seed-fg) 15%, transparent);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 99px;
+}
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--seed-fg) 26%, transparent); background-clip: content-box; }
+
+/* ---------------------------------------------------------------
+   3. Shared controls
+---------------------------------------------------------------- */
+.icon-btn {
+  display: inline-grid; place-items: center;
+  width: 30px; height: 30px;
+  border-radius: var(--r-sm);
+  color: var(--fg-2);
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+}
+.icon-btn:hover { background: var(--hover); color: var(--fg); }
+.icon-btn:active { transform: scale(0.92); }
+.icon-btn.xs { width: 24px; height: 24px; }
+.icon-btn[aria-pressed="true"] { color: var(--primary-ink); }
+.icon-btn[aria-pressed="true"] .star-glyph { fill: currentColor; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 30px; padding: 0 12px;
+  border: 1px solid transparent; border-radius: var(--r-md);
+  font-size: 12px; font-weight: 600; letter-spacing: 0.005em;
+  transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.btn:active { transform: scale(0.97); }
+.btn-primary { background: var(--primary); color: var(--on-primary); }
+.btn-primary:hover { background: color-mix(in srgb, var(--primary) 86%, var(--seed-bg)); }
+.btn-ghost { background: var(--surface); border-color: var(--line); color: var(--fg-2); }
+.btn-ghost:hover { background: var(--hover); border-color: var(--line-strong); color: var(--fg); }
+.btn-text { display: inline-flex; align-items: center; gap: 5px; padding: 4px 6px; border-radius: var(--r-xs); font-size: 11.5px; color: var(--fg-2); transition: background var(--dur-1), color var(--dur-1); }
+.btn-text:hover { background: var(--hover); color: var(--fg); }
+.btn-sm { height: 26px; padding: 0 10px; font-size: 11.5px; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+kbd {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 17px; height: 17px; padding: 0 4px;
+  font-family: var(--font-mono); font-size: 9.5px; line-height: 1;
+  color: var(--fg-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-bottom-width: 1.5px;
+  border-radius: 4px;
+}
+
+.tag {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 18px; padding: 0 7px;
+  border: 1px solid var(--line); border-radius: 99px;
+  font-size: 10px; font-weight: 600; line-height: 1; letter-spacing: 0.02em;
+  white-space: nowrap;
+  background: transparent;
+  color: var(--fg-2);
+}
+.tag::before {
+  content: ""; width: 4px; height: 4px; flex: none;
+  border-radius: 50%; background: var(--tone, var(--slate));
+}
+.tag-file { --tone: var(--slate); }
+.tone-product { --tone: var(--primary); }
+.tone-info { --tone: var(--info); }
+.tone-design { --tone: var(--violet); }
+.tone-finance { --tone: var(--warn); }
+.tone-system { --tone: var(--slate); }
+.tone-danger { --tone: var(--danger); }
+
+.avatar {
+  display: inline-grid; place-items: center;
+  width: 34px; height: 34px; flex: none;
+  border-radius: 50%;
+  font-family: var(--font-display);
+  font-size: 13.5px; font-weight: 600; letter-spacing: 0.01em;
+  background: color-mix(in srgb, var(--seed-fg) 4%, var(--surface));
+  color: color-mix(in srgb, var(--tone, var(--slate)) 60%, var(--fg));
+  border: 1px solid color-mix(in srgb, var(--seed-fg) 10%, transparent);
+  user-select: none;
+}
+.avatar.sm { width: 28px; height: 28px; font-size: 11.5px; }
+
+[data-tip] { position: relative; }
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute; top: calc(100% + 7px); left: 50%;
+  transform: translate(-50%, -3px);
+  padding: 4px 7px;
+  font-size: 10.5px; font-weight: 500; line-height: 1.3; white-space: nowrap;
+  color: var(--surface); background: color-mix(in srgb, var(--seed-fg) 92%, var(--surface));
+  border-radius: 5px;
+  box-shadow: var(--shadow-sm);
+  opacity: 0; pointer-events: none;
+  transition: opacity var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+  z-index: 90;
+}
+[data-tip]:hover::after, [data-tip]:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
+.tip-left::after { top: 50%; left: auto; right: calc(100% + 8px); transform: translate(3px, -50%); }
+.tip-left:hover::after, .tip-left:focus-visible::after { transform: translate(0, -50%); }
+
+/* ---------------------------------------------------------------
+   4. Shell
+---------------------------------------------------------------- */
+.app {
+  display: grid;
+  grid-template-columns: var(--rail-w) var(--list-w) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+  transition: grid-template-columns var(--dur-3) var(--ease);
+}
+.app.rail-collapsed { --rail-w: 72px; }
+
+/* ---------------------------------------------------------------
+   5. Rail
+---------------------------------------------------------------- */
+.rail {
+  display: flex; flex-direction: column;
+  min-width: 0;
+  padding: var(--sp-3) 10px var(--sp-2);
+  background: var(--surface-2);
+  border-right: 1px solid var(--line);
+  position: relative; z-index: 6;
+}
+.rail-head { display: flex; align-items: center; height: 40px; padding: 0 4px 0 6px; margin-bottom: var(--sp-3); }
+.brand { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--fg); }
+.brand-mark {
+  display: grid; place-items: center;
+  width: 28px; height: 28px; flex: none;
+  border-radius: 7px;
+  background: transparent; color: var(--fg);
+}
+.brand-mark .ic { width: 19px; height: 19px; stroke-width: 1.5; }
+.brand-text { display: flex; flex-direction: column; line-height: 1.1; min-width: 0; }
+.brand-name { font-family: var(--font-display); font-size: 17px; font-weight: 600; letter-spacing: 0.08em; white-space: nowrap; }
+.brand-sub { font-size: 8px; font-weight: 650; letter-spacing: 0.24em; color: var(--fg-3); }
+
+.compose-btn {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; height: 38px; padding: 0 12px;
+  border-radius: var(--r-md);
+  background: var(--primary); color: var(--on-primary);
+  font-size: 13px; font-weight: 600;
+  transition: background var(--dur-1) var(--ease), transform var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+}
+.compose-btn:hover { background: color-mix(in srgb, var(--primary) 86%, var(--seed-bg)); transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+.compose-btn:active { transform: scale(0.985); }
+.compose-btn .ic { stroke-width: 1.9; }
+.compose-btn kbd {
+  margin-left: auto;
+  color: color-mix(in srgb, var(--on-primary) 72%, transparent);
+  background: color-mix(in srgb, var(--on-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--on-primary) 22%, transparent);
+}
+
+.rail-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0 -4px; padding: 0 4px; }
+.rail-label {
+  margin: var(--sp-3) 8px var(--sp-1);
+  font-size: 10px; font-weight: 650; letter-spacing: 0.14em;
+  color: var(--fg-3);
+}
+.folder, .label-item {
+  position: relative;
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; height: 34px; padding: 0 8px;
+  border-radius: var(--r-md);
+  color: var(--fg-2); font-size: 13px; text-align: left;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.folder:hover, .label-item:hover { background: var(--hover); color: var(--fg); }
+.folder .ic, .label-item .ic { color: var(--fg-3); transition: color var(--dur-1) var(--ease); }
+.folder:hover .ic, .label-item:hover .ic { color: var(--fg-2); }
+.folder[aria-current="true"] { background: var(--select); color: var(--fg); font-weight: 600; }
+.folder[aria-current="true"] .ic { color: var(--fg); }
+.folder::before {
+  content: "";
+  position: absolute; left: -10px; top: 8px; bottom: 8px;
+  width: 3px; border-radius: 0 3px 3px 0;
+  background: var(--primary);
+  transform: scaleY(0);
+  transition: transform var(--dur-2) var(--spring);
+}
+.folder[aria-current="true"]::before { transform: scaleY(1); }
+.f-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-count { margin-left: auto; font-size: 10.5px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.folder[aria-current="true"] .f-count { color: var(--fg-2); }
+.label-item { height: 30px; font-size: 12.5px; }
+.label-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--tone, var(--slate)); margin-left: 5px; margin-right: 2px; }
+.label-item[aria-current="true"] { background: var(--select); color: var(--fg); font-weight: 600; }
+
+.rail-foot { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-2); margin-top: var(--sp-2); border-top: 1px solid var(--line-soft); }
+.rail-utils { display: flex; align-items: center; gap: 2px; padding: 0 2px; }
+.storage { padding: 0 6px; font-size: 10px; color: var(--fg-3); }
+.storage-bar { display: flex; gap: 2px; height: 4px; margin-top: 5px; border-radius: 99px; overflow: hidden; background: var(--hover-2); }
+.storage-bar i { display: block; border-radius: 99px; background: var(--primary); }
+.storage-bar b { display: block; background: transparent; }
+.rail-user {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 6px; border-radius: var(--r-sm);
+  text-align: left;
+  transition: background var(--dur-1) var(--ease);
+}
+.rail-user:hover { background: var(--hover); }
+.user-text { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.user-name { font-size: 12px; font-weight: 600; }
+.user-mail { font-size: 10px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; }
+.user-caret { margin-left: auto; color: var(--fg-3); }
+
+.app.rail-collapsed .brand-text,
+.app.rail-collapsed .rail-label,
+.app.rail-collapsed .folder .f-name,
+.app.rail-collapsed .folder .f-count,
+.app.rail-collapsed .label-item .f-name,
+.app.rail-collapsed .compose-btn .f-name,
+.app.rail-collapsed .compose-btn kbd,
+.app.rail-collapsed .storage,
+.app.rail-collapsed .user-text,
+.app.rail-collapsed .user-caret { display: none; }
+.app.rail-collapsed .rail { padding-left: 8px; padding-right: 8px; }
+.app.rail-collapsed .rail-head { justify-content: center; padding: 0; }
+.app.rail-collapsed .brand { justify-content: center; }
+.app.rail-collapsed .compose-btn { width: 38px; height: 38px; margin: 0 auto; padding: 0; justify-content: center; }
+.app.rail-collapsed .folder,
+.app.rail-collapsed .label-item { justify-content: center; padding: 0; gap: 0; }
+.app.rail-collapsed .folder::before { left: -8px; }
+.app.rail-collapsed .label-dot { margin: 0; }
+.app.rail-collapsed .rail-utils { flex-direction: column; align-items: center; }
+.app.rail-collapsed .rail-user { justify-content: center; padding: 4px 0; }
+
+/* ---------------------------------------------------------------
+   6. List column
+---------------------------------------------------------------- */
+.list-col {
+  display: flex; flex-direction: column;
+  min-width: 0;
+  background: var(--bg);
+  border-right: 1px solid var(--line);
+  position: relative; z-index: 5;
+}
+.list-head { flex: none; padding: var(--sp-3) var(--sp-3) var(--sp-2); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--sp-3); }
+.list-title-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.list-title { font-family: var(--font-display); font-size: 20px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.count-pill {
+  padding: 0;
+  font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums;
+  color: var(--fg-3); background: none; border-radius: 0;
+}
+.list-tools { display: flex; align-items: center; gap: 2px; margin-left: auto; align-self: center; }
+
+.search {
+  display: flex; align-items: center; gap: 8px;
+  height: 36px; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--surface);
+  transition: border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+}
+.search:focus-within {
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--seed-fg) 24%, var(--line));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--seed-fg) 5%, transparent);
+}
+.search .ic { color: var(--fg-3); }
+.search input { flex: 1; min-width: 0; height: 100%; font-size: 12.5px; outline: none; }
+.search input::placeholder { color: var(--fg-3); }
+.search input::-webkit-search-cancel-button { display: none; }
+.search kbd { flex: none; }
+.search-clear { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: var(--fg-3); background: var(--hover); }
+.search-clear:hover { background: var(--hover-2); color: var(--fg); }
+
+.list-sub { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.segmented { position: relative; display: grid; grid-template-columns: 1fr 1fr; flex: none; }
+.segmented button {
+  position: relative; z-index: 1;
+  height: 26px; padding: 0 10px;
+  font-size: 12px; color: var(--fg-3); border-radius: var(--r-sm);
+  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+.segmented button:hover { color: var(--fg-2); }
+.segmented button[aria-selected="true"] { color: var(--fg); font-weight: 650; }
+.seg-ink {
+  position: absolute; left: 0; bottom: -1px;
+  width: 50%; height: 2px; border-radius: 2px;
+  background: var(--primary);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+.segmented[data-view="thread"] .seg-ink { transform: translateX(100%); }
+
+.filters { display: flex; align-items: center; gap: 3px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.filters::-webkit-scrollbar { display: none; }
+.chip {
+  height: 25px; padding: 0 9px; flex: none;
+  border: 1px solid var(--line); border-radius: calc(var(--seed-radius) * 0.7);
+  font-size: 11px; color: var(--fg-2); white-space: nowrap;
+  background: transparent;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+.chip:hover { background: var(--surface); color: var(--fg); border-color: var(--line-strong); }
+.chip[aria-pressed="true"] { background: var(--select); color: var(--fg); font-weight: 600; border-color: var(--select-line); }
+
+.list-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline: none; }
+.mail-list { display: flex; flex-direction: column; }
+.mail-list.no-anim .mail-item { animation: none; }
+
+.mail-item {
+  position: relative;
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: calc(11px * var(--seed-density)) var(--sp-3) calc(11px * var(--seed-density)) calc(var(--sp-3) - 2px);
+  border-bottom: 1px solid var(--line-soft);
+  cursor: pointer; text-align: left; outline: none;
+  transition: background var(--dur-1) var(--ease);
+  animation: rise var(--dur-2) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 16ms);
+}
+.mail-item::before {
+  content: "";
+  position: absolute; left: 0; top: 10px; bottom: 10px;
+  width: 2px; border-radius: 0 2px 2px 0;
+  background: var(--primary);
+  transform: scaleY(0); transform-origin: center;
+  transition: transform var(--dur-2) var(--spring);
+}
+.mail-item:hover { background: var(--hover); }
+.mail-item[aria-selected="true"] { background: var(--select); }
+.mail-item[aria-selected="true"]::before { transform: scaleY(1); }
+.mail-item .avatar { transition: transform var(--dur-2) var(--spring); }
+.mail-item:hover .avatar { transform: scale(1.04); }
+
+.mi-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mi-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.mi-from { font-size: 12.5px; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mail-item[data-unread="true"] .mi-from { color: var(--fg); font-weight: 700; }
+.mi-count { flex: none; padding: 0 5px; font-size: 9.5px; font-weight: 600; color: var(--fg-3); background: var(--hover); border-radius: 99px; }
+.mi-subject { font-family: var(--font-display); font-size: 14px; color: var(--fg-2); letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mail-item[data-unread="true"] .mi-subject { color: var(--fg); font-weight: 600; }
+.mi-snippet { font-size: 11.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mi-tags { display: flex; align-items: center; gap: 4px; margin-top: 5px; min-height: 0; }
+.mi-tags:empty { display: none; }
+.mi-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding-left: 2px; }
+.mi-time { font-size: 10px; color: var(--fg-3); white-space: nowrap; }
+.mi-flags { display: flex; align-items: center; gap: 4px; height: 20px; }
+.mi-clip { width: 12px; height: 12px; color: var(--fg-3); }
+.mi-flags .mi-clip { display: none; }
+.mail-item[data-attach="true"] .mi-flags .mi-clip { display: block; }
+.unread-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 45%, transparent);
+  animation: dotPulse 2.6s var(--ease) infinite;
+}
+.mail-item[data-unread="false"] .unread-dot { display: none; }
+.mi-star {
+  display: grid; place-items: center;
+  width: 20px; height: 20px; border-radius: 5px;
+  color: var(--fg-3); opacity: 0;
+  transition: opacity var(--dur-1), color var(--dur-1), background var(--dur-1), transform var(--dur-1);
+}
+.mi-star .ic { width: 14px; height: 14px; }
+.mi-star:hover { background: var(--hover-2); color: var(--warn); }
+.mi-star:active { transform: scale(0.85); }
+.mail-item:hover .mi-star,
+.mail-item:focus-within .mi-star,
+.mi-star.is-on { opacity: 1; }
+.mi-star.is-on { color: var(--warn); }
+.mi-star.is-on .ic { fill: currentColor; }
+
+.list-foot {
+  flex: none;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  height: 30px; padding: 0 var(--sp-3);
+  border-top: 1px solid var(--line);
+  font-size: 10px; color: var(--fg-3);
+}
+.list-foot b { font-weight: 600; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.kbd-hints { display: flex; align-items: center; gap: 3px; }
+
+/* skeleton */
+.skeleton { padding: 0 var(--sp-3); }
+.sk-row { display: grid; grid-template-columns: 34px 1fr; gap: 10px; padding: calc(11px * var(--seed-density)) 0; border-bottom: 1px solid var(--line-soft); }
+.sk-avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--hover-2); }
+.sk-lines { display: flex; flex-direction: column; gap: 7px; padding-top: 3px; }
+.sk-line { height: 8px; border-radius: 4px; background: var(--hover-2); overflow: hidden; position: relative; }
+.sk-line::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 70%, transparent), transparent);
+  transform: translateX(-100%);
+  animation: shimmer 1.25s var(--ease) infinite;
+}
+.sk-line.w40 { width: 40%; }
+.sk-line.w70 { width: 70%; }
+.sk-line.w90 { width: 90%; }
+
+/* empty & error */
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; padding: 56px 24px; text-align: center;
+  animation: fadeIn var(--dur-3) var(--ease);
+}
+.empty-state .empty-glyph { width: 42px; height: 42px; color: var(--fg-3); opacity: 0.7; }
+.empty-state h3 { font-size: 13px; font-weight: 650; color: var(--fg-2); }
+.empty-state p { max-width: 230px; font-size: 11.5px; color: var(--fg-3); }
+.empty-state .btn { margin-top: 4px; }
+.error-state { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 24px; text-align: center; animation: fadeIn var(--dur-2); }
+.error-state .icon-wrap { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--danger-soft); color: var(--danger); }
+.error-state h3 { font-size: 13px; font-weight: 650; }
+.error-state p { max-width: 240px; font-size: 11.5px; color: var(--fg-3); }
+
+/* ---------------------------------------------------------------
+   7. Reading pane
+---------------------------------------------------------------- */
+.reading { display: flex; flex-direction: column; min-width: 0; background: var(--surface); overflow: hidden; position: relative; }
+.reading-empty {
+  position: relative; overflow: hidden;
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 16px; padding: 40px; text-align: center;
+  animation: fadeIn var(--dur-3) var(--ease);
+}
+.reading-empty::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-image:
+    radial-gradient(78% 66% at 108% -12%, transparent 34%, var(--surface) 76%),
+    repeating-radial-gradient(78% 66% at 108% -12%, transparent 0 58px, color-mix(in srgb, var(--seed-violet) 10%, transparent) 58px 59px);
+}
+.reading-empty > * { position: relative; z-index: 1; }
+.empty-art { width: 150px; height: 112px; }
+.empty-art .art-line { fill: none; stroke: var(--line-strong); stroke-width: 1.4; }
+.empty-art .art-dash { fill: none; stroke: var(--line); stroke-width: 1.4; stroke-dasharray: 4 5; }
+.empty-art .art-accent { fill: none; stroke: var(--violet); stroke-width: 1.4; opacity: 0.9; }
+.empty-art .art-dot { fill: var(--violet); opacity: 0.6; }
+.reading-empty h2 { font-family: var(--font-display); font-size: 20px; font-weight: 600; letter-spacing: 0.04em; }
+.reading-empty > p { max-width: 320px; font-size: 12px; line-height: 1.75; color: var(--fg-3); }
+.reading-empty > p { max-width: 320px; font-size: 12px; color: var(--fg-3); }
+.shortcut-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin-top: 4px; }
+.shortcut { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--fg-3); }
+.shortcut kbd { min-width: 20px; }
+
+.mail-view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.mail-head { flex: none; padding: var(--sp-4) var(--sp-5) var(--sp-3); border-bottom: 1px solid var(--line); }
+.mail-head-top { display: flex; align-items: flex-start; gap: 8px; }
+.mail-subject { flex: 1; min-width: 0; font-family: var(--font-display); font-size: 22px; line-height: 1.42; font-weight: 600; letter-spacing: 0.015em; }
+.back-btn { display: none; margin-top: 1px; }
+.mail-actions { position: relative; display: flex; align-items: center; gap: 1px; flex: none; margin-left: auto; }
+.mail-actions .menu { top: calc(100% + 6px); right: 0; }
+.mail-meta { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.meta-id { display: flex; flex-direction: column; line-height: 1.35; min-width: 0; }
+.meta-name-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.meta-name { font-size: 12.5px; font-weight: 650; }
+.meta-mail { font-size: 10.5px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta-to { font-size: 10.5px; color: var(--fg-3); }
+.meta-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.meta-time { margin-left: auto; font-size: 10.5px; color: var(--fg-3); white-space: nowrap; }
+
+.thread { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-4) var(--sp-5) var(--sp-6); overscroll-behavior: contain; }
+.thread:focus { outline: none; }
+
+.msg { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; padding: var(--sp-3) 0; animation: rise var(--dur-2) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 32ms); }
+.msg + .msg { border-top: 1px solid var(--line-soft); }
+.msg-main { min-width: 0; }
+.msg-head { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; margin-bottom: 6px; }
+.msg-name { font-size: 12.5px; font-weight: 650; }
+.msg-mail { font-size: 10.5px; color: var(--fg-3); }
+.msg-to { font-size: 10.5px; color: var(--fg-3); }
+.msg-time { margin-left: auto; font-size: 10px; color: var(--fg-3); white-space: nowrap; }
+.msg-body { max-width: 72ch; font-size: 13.5px; line-height: 1.84; color: var(--fg); }
+.msg-body p { margin: 0 0 9px; }
+.msg-body p:last-child { margin-bottom: 0; }
+.msg-body ul { margin: 4px 0 9px; padding-left: 18px; list-style: disc; }
+.msg-body li { margin-bottom: 3px; }
+.msg-body strong { font-weight: 650; }
+
+/* nested sent reply */
+.msg-reply {
+  margin-left: 34px;
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+}
+.msg-reply .avatar {
+  background: color-mix(in srgb, var(--seed-fg) 6%, var(--surface));
+}
+.origin-toggle {
+  display: inline-flex; align-items: center; gap: 3px;
+  margin-left: 6px; height: 21px; padding: 0 8px 0 6px;
+  border: 1px solid var(--line); border-radius: 99px;
+  background: transparent; color: var(--fg-3);
+  font-size: 10.5px; font-weight: 600; white-space: nowrap;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+}
+.origin-toggle:hover { background: var(--surface-2); color: var(--fg); border-color: var(--line-strong); }
+.origin-toggle .ic { transition: transform var(--dur-2) var(--ease); }
+.origin-toggle[aria-expanded="true"] { color: var(--fg-2); border-color: var(--select-line); background: var(--select-soft); }
+.origin-toggle[aria-expanded="true"] .ic { transform: rotate(90deg); }
+.origin-quote {
+  display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows var(--dur-3) var(--ease), opacity var(--dur-2) var(--ease);
+}
+.origin-quote > div { overflow: hidden; }
+.msg-reply.is-origin-open .origin-quote { grid-template-rows: 1fr; opacity: 1; }
+.origin-inner {
+  margin: 12px 0 2px;
+  padding: 2px 0 2px 13px;
+  border-left: 2px solid var(--select-line);
+}
+.origin-meta { display: flex; flex-direction: column; gap: 1px; margin-bottom: 7px; font-size: 10.5px; line-height: 1.6; color: var(--fg-3); }
+.origin-meta b { font-weight: 600; color: var(--fg-2); }
+.origin-body { max-width: 68ch; font-size: 12px; line-height: 1.76; color: var(--fg-2); }
+.origin-body p { margin: 0 0 6px; }
+.origin-body p:last-child { margin-bottom: 0; }
+.quote {
+  margin: 12px 0 0; padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--line);
+  color: var(--fg-3); font-size: 11.5px; line-height: 1.7;
+}
+.msg-attachments { margin-top: 12px; }
+.diff {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-family: var(--font-mono); font-size: 11px; line-height: 1.7;
+  color: var(--fg-2);
+  overflow-x: auto;
+}
+.diff code { background: none; padding: 0; font-size: inherit; }
+
+.msg-history { border-top: 1px solid var(--line-soft); }
+.history-toggle {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 0; font-size: 11.5px; color: var(--fg-2);
+  transition: color var(--dur-1);
+}
+.history-toggle:hover { color: var(--primary-ink); }
+.history-toggle .ht-chev { transition: transform var(--dur-2) var(--ease); }
+.msg-history.is-open .history-toggle .ht-chev { transform: rotate(90deg); }
+.history-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dur-3) var(--ease), opacity var(--dur-2) var(--ease); }
+.history-body > div { overflow: hidden; }
+.msg-history.is-open .history-body { grid-template-rows: 1fr; opacity: 1; }
+
+.attachments { display: flex; flex-wrap: wrap; gap: 8px; }
+.attach {
+  display: flex; align-items: center; gap: 8px;
+  max-width: 280px; padding: 6px 9px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface-2); text-align: left;
+  transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+}
+.attach:hover { background: var(--surface); border-color: var(--line-strong); transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+.attach-kind {
+  padding: 2px 5px; border-radius: 4px;
+  font-size: 8.5px; font-weight: 700; letter-spacing: 0.06em;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: color-mix(in srgb, var(--tone, var(--slate)) 62%, var(--fg));
+}
+.attach-name { font-size: 11.5px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.attach-size { font-size: 10px; color: var(--fg-3); white-space: nowrap; }
+.attach .ic { color: var(--fg-3); width: 14px; height: 14px; }
+
+.draft-note {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: var(--sp-3); padding: 10px 12px;
+  border: 1px dashed var(--select-line);
+  border-radius: var(--r-md);
+  background: var(--select-soft);
+}
+.draft-note .icon-wrap { color: color-mix(in srgb, var(--seed-violet) 72%, var(--fg)); display: grid; place-items: center; }
+.draft-note strong { display: block; font-size: 12px; font-weight: 650; }
+.draft-note p { font-size: 11px; color: var(--fg-3); }
+.draft-note .btn { margin-left: auto; }
+
+/* reply */
+.reply { flex: none; border-top: 1px solid var(--line); padding: var(--sp-2) var(--sp-3); background: var(--surface); }
+.reply-collapsed { display: flex; align-items: center; gap: 9px; }
+.reply-trigger {
+  flex: 1; display: flex; align-items: center; gap: 8px;
+  height: 36px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--surface-2); color: var(--fg-3); font-size: 12.5px;
+  transition: background var(--dur-1), border-color var(--dur-1), color var(--dur-1);
+}
+.reply-trigger:hover { background: var(--surface); border-color: var(--line-strong); color: var(--fg-2); }
+.reply-editor { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dur-3) var(--ease), opacity var(--dur-2) var(--ease); }
+.reply-editor-inner { overflow: hidden; }
+.reply[data-open="true"] .reply-collapsed { display: none; }
+.reply[data-open="true"] .reply-editor { grid-template-rows: 1fr; opacity: 1; }
+.editor-box { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); transition: border-color var(--dur-1), box-shadow var(--dur-1), background var(--dur-1); }
+.editor-box:focus-within { background: var(--surface); border-color: color-mix(in srgb, var(--primary) 48%, var(--line)); box-shadow: 0 0 0 3px var(--primary-soft); }
+.editor-box textarea { display: block; width: 100%; min-height: 92px; padding: 10px 12px; font-size: 13px; line-height: 1.72; resize: none; outline: none; }
+.editor-box textarea::placeholder { color: var(--fg-3); }
+.editor-toolbar { display: flex; align-items: center; gap: 1px; padding: 5px 7px; border-top: 1px solid var(--line-soft); }
+.editor-toolbar .btn-sm { margin-left: 4px; }
+
+/* more menu */
+.menu {
+  position: absolute; z-index: 65;
+  min-width: 178px; padding: 5px;
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--r-md); box-shadow: var(--shadow-md);
+  transform-origin: top right;
+  animation: popIn var(--dur-2) var(--spring);
+}
+.menu-item {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 7px 8px; border-radius: var(--r-xs);
+  font-size: 12px; color: var(--fg-2); text-align: left;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+.menu-item:hover { background: var(--hover); color: var(--fg); }
+.menu-item .ic { color: var(--fg-3); }
+.menu-item.danger { color: var(--danger); }
+.menu-item.danger:hover { background: var(--danger-soft); }
+.menu-item.danger .ic { color: var(--danger); }
+.menu-sep { height: 1px; margin: 4px 2px; background: var(--line-soft); }
+
+/* ---------------------------------------------------------------
+   8. Composer
+---------------------------------------------------------------- */
+.composer {
+  position: fixed; right: 24px; bottom: 0; z-index: 60;
+  display: flex; flex-direction: column;
+  width: min(560px, calc(100vw - 32px));
+  height: min(520px, calc(100dvh - 48px));
+  background: var(--surface);
+  border: 1px solid var(--line); border-bottom: 0;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  box-shadow: var(--shadow-md);
+  transform: translateY(22px) scale(0.985); opacity: 0; pointer-events: none;
+  transition: transform var(--dur-3) var(--spring), opacity var(--dur-2) var(--ease), height var(--dur-3) var(--ease);
+  overflow: hidden;
+}
+.composer.is-open { transform: none; opacity: 1; pointer-events: auto; }
+.composer.is-min { height: 46px; }
+.composer.is-min .compose-fields, .composer.is-min .compose-body, .composer.is-min .compose-foot { display: none; }
+.compose-head { display: flex; align-items: center; gap: 8px; height: 46px; flex: none; padding: 0 var(--sp-3) 0 var(--sp-4); border-bottom: 1px solid var(--line); }
+.compose-head strong { font-family: var(--font-display); font-size: 15px; font-weight: 600; letter-spacing: 0.04em; }
+.compose-head-actions { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.compose-fields { flex: none; padding: 2px 0; border-bottom: 1px solid var(--line-soft); }
+.compose-field { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 var(--sp-4); }
+.compose-field label { width: 42px; flex: none; font-size: 11.5px; color: var(--fg-3); }
+.compose-field input { flex: 1; min-width: 0; height: 100%; font-size: 12.5px; outline: none; }
+.compose-field input::placeholder { color: var(--fg-3); }
+.compose-body { flex: 1; min-height: 0; display: flex; }
+.compose-body textarea { flex: 1; width: 100%; height: 100%; padding: 12px var(--sp-4); font-size: 13px; line-height: 1.75; resize: none; outline: none; }
+.compose-body textarea::placeholder { color: var(--fg-3); }
+.compose-foot { display: flex; align-items: center; gap: 6px; flex: none; padding: 9px var(--sp-4); border-top: 1px solid var(--line); }
+.compose-hint { margin-left: auto; font-size: 10px; color: var(--fg-3); white-space: nowrap; }
+
+/* ---------------------------------------------------------------
+   9. Palette / overlay / settings
+---------------------------------------------------------------- */
+.overlay {
+  position: fixed; inset: 0; z-index: 80;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 12vh 16px 16px;
+  background: var(--backdrop);
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease);
+}
+.overlay.is-open { opacity: 1; }
+.palette {
+  width: min(620px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+  transform: translateY(-10px) scale(0.985); opacity: 0;
+  transition: transform var(--dur-3) var(--spring), opacity var(--dur-2) var(--ease);
+}
+.overlay.is-open .palette { transform: none; opacity: 1; }
+.palette-input { display: flex; align-items: center; gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
+.palette-input .ic { color: var(--fg-3); }
+.palette-input input { flex: 1; min-width: 0; font-size: 14px; outline: none; }
+.palette-input input::placeholder { color: var(--fg-3); }
+.palette-list { max-height: min(420px, 58vh); overflow-y: auto; padding: 6px; }
+.palette-group { padding: 9px 10px 4px; font-size: 9.5px; font-weight: 650; letter-spacing: 0.12em; color: var(--fg-3); }
+.palette-item {
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; padding: 9px 10px;
+  border-radius: var(--r-sm);
+  font-size: 12.5px; color: var(--fg-2); text-align: left;
+  transition: background var(--dur-1), color var(--dur-1);
+}
+.palette-item .ic { color: var(--fg-3); }
+.palette-item .pi-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-item > kbd { margin-left: auto; }
+.palette-item .pi-sub { margin-left: auto; padding-left: 12px; font-size: 10.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+.palette-item[aria-selected="true"], .palette-item:hover { background: var(--select); color: var(--fg); }
+.palette-item[aria-selected="true"] .ic, .palette-item:hover .ic { color: var(--fg); }
+.palette-item[aria-selected="true"] kbd { border-color: var(--select-line); }
+.palette-empty { padding: 36px 16px; text-align: center; font-size: 12px; color: var(--fg-3); }
+.palette-foot { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 10px; color: var(--fg-3); }
+.palette-foot span { display: inline-flex; align-items: center; gap: 4px; }
+.palette-brand { margin-left: auto; font-family: var(--font-display); font-size: 11px; letter-spacing: 0.18em; font-weight: 600; color: var(--fg-3); }
+
+.popover {
+  position: fixed; left: calc(var(--rail-w) + 8px); bottom: 16px; z-index: 70;
+  width: 312px; padding: var(--sp-3);
+  max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--r-lg); box-shadow: var(--shadow-md);
+  opacity: 0; transform: translateY(8px) scale(0.98); pointer-events: none;
+  transition: opacity var(--dur-2) var(--ease), transform var(--dur-3) var(--spring), left var(--dur-3) var(--ease);
+}
+.popover.is-open { opacity: 1; transform: none; pointer-events: auto; }
+.pop-head { display: flex; align-items: center; margin-bottom: var(--sp-2); }
+.pop-head strong { font-size: 12px; font-weight: 650; }
+.pop-head .icon-btn { margin-left: auto; }
+.set-group { padding: var(--sp-2) 0; border-top: 1px solid var(--line-soft); }
+.set-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; font-size: 10.5px; font-weight: 650; letter-spacing: 0.04em; color: var(--fg-3); }
+.seg-pills { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.seg-pills button { height: 26px; border-radius: var(--r-xs); font-size: 11.5px; color: var(--fg-3); transition: background var(--dur-1), color var(--dur-1), box-shadow var(--dur-1); }
+.seg-pills button:hover { color: var(--fg-2); }
+.seg-pills button[aria-pressed="true"] { background: var(--surface); color: var(--fg); font-weight: 600; box-shadow: var(--shadow-sm); }
+.swatches { display: flex; gap: 8px; }
+.swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); transition: transform var(--dur-1) var(--spring), box-shadow var(--dur-1); }
+.swatch:hover { transform: scale(1.1); }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--select-line); }
+.sw-ink { background: var(--seed-accent-ink); }
+.sw-lavender { background: var(--seed-accent-lavender); }
+.sw-clay { background: var(--seed-accent-clay); }
+.set-range { display: block; padding: var(--sp-1) 0; }
+.set-range span { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font-size: 10.5px; font-weight: 600; color: var(--fg-3); }
+.set-range output { font-variant-numeric: tabular-nums; color: var(--fg-2); }
+.set-range input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 18px; background: transparent; cursor: pointer;
+  --fill: 50%;
+}
+.set-range input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 99px;
+  background: linear-gradient(90deg, var(--primary) var(--fill), color-mix(in srgb, var(--seed-fg) 9%, var(--seed-surface)) var(--fill));
+}
+.set-range input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 13px; height: 13px; margin-top: -4.5px;
+  border-radius: 50%; background: var(--primary);
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 45%, var(--line));
+  transition: transform var(--dur-1) var(--spring), box-shadow var(--dur-1);
+}
+.set-range input[type="range"]:hover::-webkit-slider-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent); }
+.set-range input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.14); }
+.set-range input[type="range"]::-moz-range-track { height: 4px; border-radius: 99px; background: color-mix(in srgb, var(--seed-fg) 9%, var(--seed-surface)); }
+.set-range input[type="range"]::-moz-range-progress { height: 4px; border-radius: 99px; background: var(--primary); }
+.set-range input[type="range"]::-moz-range-thumb {
+  width: 13px; height: 13px; border-radius: 50%; background: var(--primary);
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 45%, var(--line));
+}
+.state-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.state-grid button { height: 26px; border: 1px solid var(--line); border-radius: var(--r-xs); font-size: 11px; color: var(--fg-2); background: var(--surface); transition: background var(--dur-1), border-color var(--dur-1); }
+.state-grid button:hover { background: var(--hover); }
+.state-grid button[aria-pressed="true"] { background: var(--select); border-color: var(--select-line); color: var(--fg); font-weight: 600; }
+.reset-btn { width: 100%; margin-top: var(--sp-2); }
+
+/* ---------------------------------------------------------------
+   10. Toasts / wipe
+---------------------------------------------------------------- */
+.toasts { position: fixed; left: 50%; bottom: 22px; z-index: 110; display: flex; flex-direction: column; align-items: center; gap: 8px; transform: translateX(-50%); pointer-events: none; }
+.toast {
+  display: flex; align-items: center; gap: 9px;
+  min-width: 220px; max-width: min(440px, calc(100vw - 28px));
+  padding: 9px 12px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--seed-fg) 94%, var(--seed-bg));
+  color: var(--seed-surface);
+  box-shadow: var(--shadow-md);
+  font-size: 12px;
+  animation: toastIn var(--dur-3) var(--spring);
+  pointer-events: auto;
+}
+.toast .ic { color: color-mix(in srgb, var(--seed-surface) 80%, var(--seed-violet)); }
+.toast.is-out { animation: toastOut var(--dur-2) var(--ease) forwards; }
+.toast-act { margin-left: auto; padding: 2px 6px; font-size: 11.5px; font-weight: 650; color: color-mix(in srgb, var(--seed-surface) 80%, var(--seed-violet)); border-radius: 4px; }
+.toast-act:hover { background: color-mix(in srgb, var(--seed-surface) 12%, transparent); }
+.theme-wipe { position: fixed; inset: 0; z-index: 200; pointer-events: none; background: var(--seed-bg); clip-path: circle(0 at 50% 50%); }
+
+/* ---------------------------------------------------------------
+   11. Compact / responsive
+---------------------------------------------------------------- */
+.app[data-density="compact"] .mail-item { padding-top: 7px; padding-bottom: 7px; }
+.app[data-density="compact"] .mi-snippet { display: none; }
+.app[data-density="compact"] .mail-item .avatar { width: 30px; height: 30px; font-size: 11.5px; }
+.app[data-density="compact"] .mail-item { grid-template-columns: 30px minmax(0, 1fr) auto; }
+
+@media (max-width: 1240px) { .app { --list-w: 356px; } }
+@media (max-width: 1080px) { .app { --list-w: 330px; } }
+@media (max-width: 980px) { .mail-head { padding: var(--sp-3) var(--sp-4); } .thread { padding: var(--sp-3) var(--sp-4) var(--sp-5); } }
+@media (max-width: 880px) {
+  .app { grid-template-columns: 72px minmax(0, 1fr); }
+  .reading {
+    position: fixed; inset: 0 0 0 72px; z-index: 45;
+    transform: translateX(calc(100% + 12px));
+    transition: transform var(--dur-3) var(--ease-out);
+    box-shadow: var(--shadow-md);
+  }
+  .app.reading-open .reading { transform: none; }
+  .back-btn { display: inline-grid; }
+  .list-col { border-right: 0; }
+  .kbd-hints { display: none; }
+}
+@media (max-width: 640px) {
+  .app { grid-template-columns: 64px minmax(0, 1fr); }
+  .reading { inset: 0; }
+  .msg-reply { margin-left: 12px; padding-left: 10px; }
+  .origin-toggle { margin-left: 0; }
+  .list-head { padding: var(--sp-2); }
+  .composer { right: 0; left: 0; width: 100%; height: calc(100dvh - 16px); border-radius: 0; }
+  .popover { left: 8px; right: 8px; width: auto; }
+  .shortcut-grid { grid-template-columns: 1fr; }
+  .mail-subject { font-size: 17px; }
+  .mail-actions .icon-btn[data-tip]::after { display: none; }
+}
+
+/* ---------------------------------------------------------------
+   12. Motion
+---------------------------------------------------------------- */
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes popIn { from { opacity: 0; transform: scale(0.96) translateY(-3px); } to { opacity: 1; transform: none; } }
+@keyframes toastIn { from { opacity: 0; transform: translateY(12px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes toastOut { to { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@keyframes shimmer { to { transform: translateX(100%); } }
+@keyframes dotPulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 38%, transparent); }
+  55% { box-shadow: 0 0 0 3.5px transparent; }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.is-spinning { animation: spin 0.75s linear infinite; }
+html[data-theme="light"] .icon-sun { display: none; }
+html[data-theme="dark"] .icon-moon { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<!-- icon sprite -->
+<svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7.2 12 13l8.5-5.8"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3.5 12.5h4.6l1.7 2.6h4.4l1.7-2.6h4.6"/><path d="M4.4 12.5 6.6 5.4h10.8l2.2 7.1v5.3a1.8 1.8 0 0 1-1.8 1.8H6.2a1.8 1.8 0 0 1-1.8-1.8z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 10.5 13.5"/><path d="M21 3l-6.3 18-4.2-8-8-4.2z"/></symbol>
+  <symbol id="i-draft" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><path d="M3 6h18v4H3z"/><path d="M5 10v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9"/><path d="M10 14h4"/></symbol>
+  <symbol id="i-spam" viewBox="0 0 24 24"><path d="M12 3.5 21 19.5H3z"/><path d="M12 9.5v4"/><path d="M12 16.8h.01"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4.8h6V7"/><path d="M6.5 7l.9 12.1a1.8 1.8 0 0 0 1.8 1.7h5.6a1.8 1.8 0 0 0 1.8-1.7L17.5 7"/><path d="M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M20 13.2 13.2 20 4 10.8V4h6.8z"/><circle cx="8.2" cy="8.2" r="1.3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.4 4.4"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 1 0-2.4 5.9"/><path d="M20 4.5v7h-7"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+  <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.2"/></symbol>
+  <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5"/><path d="M4 12h10a6 6 0 0 1 6 6v1"/></symbol>
+  <symbol id="i-forward" viewBox="0 0 24 24"><path d="M15 7l5 5-5 5"/><path d="M20 12H10a6 6 0 0 0-6 6v1"/></symbol>
+  <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="M20 11.5l-8.1 8.1a5 5 0 0 1-7.1-7.1l9-9a3.4 3.4 0 0 1 4.8 4.8l-9 9a1.9 1.9 0 0 1-2.7-2.7l8-8"/></symbol>
+  <symbol id="i-bold" viewBox="0 0 24 24"><path d="M7 4.5h6.2a3.8 3.8 0 0 1 0 7.5H7z"/><path d="M7 12h7a3.9 3.9 0 0 1 0 7.8H7z"/></symbol>
+  <symbol id="i-italic" viewBox="0 0 24 24"><path d="M10 4.5h8M6 19.5h8M14.5 4.5l-5 15"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10.5 13.5a4.5 4.5 0 0 0 6.4 0l2.4-2.4a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M13.5 10.5a4.5 4.5 0 0 0-6.4 0l-2.4 2.4a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5L20 6.5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><path d="M19.3 13.6a7.6 7.6 0 0 0 0-3.2l1.8-1.4-2-3.4-2.1 1a7.6 7.6 0 0 0-2.8-1.6L14 2.4h-4l-.2 2.6a7.6 7.6 0 0 0-2.8 1.6l-2.1-1-2 3.4 1.8 1.4a7.6 7.6 0 0 0 0 3.2l-1.8 1.4 2 3.4 2.1-1a7.6 7.6 0 0 0 2.8 1.6l.2 2.6h4l.2-2.6a7.6 7.6 0 0 0 2.8-1.6l2.1 1 2-3.4z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 20h14"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 15.5H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 2.5v5.7c0 4.3-2.9 7.9-7 9.3-4.1-1.4-7-5-7-9.3V5.5z"/><path d="M9 12l2.2 2.2L15.5 10"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><path d="M16 5.6a3.2 3.2 0 0 1 0 6.2M17.5 14.5a5.5 5.5 0 0 1 3 5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.2l2.6 2.6 5-5.2"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+</svg>
+
+<div class="app" id="app" data-density="comfortable">
+  <nav class="rail" data-component="NavRail" aria-label="功能栏">
+    <div class="rail-head">
+      <div class="brand">
+        <span class="brand-mark"><svg class="ic" aria-hidden="true"><use href="#i-mail"></use></svg></span>
+        <span class="brand-text"><span class="brand-name">驿简</span><span class="brand-sub">MAIL</span></span>
+      </div>
+    </div>
+    <button class="compose-btn" id="composeBtn" type="button">
+      <svg class="ic" aria-hidden="true"><use href="#i-plus"></use></svg>
+      <span class="f-name">写信</span>
+      <kbd>C</kbd>
+    </button>
+    <div class="rail-scroll">
+      <p class="rail-label">邮箱</p>
+      <ul id="folderList"></ul>
+      <p class="rail-label">标签</p>
+      <ul id="labelList"></ul>
+    </div>
+    <div class="rail-foot">
+      <div class="rail-utils">
+        <button class="icon-btn" id="railToggle" data-tip="折叠功能栏" aria-label="折叠或展开功能栏" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-panel"></use></svg></button>
+        <button class="icon-btn" id="themeBtn" data-tip="切换主题" aria-label="切换深浅主题"><svg class="ic" id="themeGlyph" aria-hidden="true"><use href="#i-moon"></use></svg></button>
+        <button class="icon-btn" id="settingsBtn" data-tip="外观与密度" aria-label="打开外观设置" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-settings"></use></svg></button>
+      </div>
+      <div class="storage">
+        <span>已用 3.2 GB · 剩余 11.8 GB</span>
+        <div class="storage-bar" aria-hidden="true"><i style="flex:3.2"></i><b style="flex:11.8"></b></div>
+      </div>
+      <button class="rail-user" id="userBtn" aria-label="账户与外观设置">
+        <span class="avatar sm tone-product">我</span>
+        <span class="user-text"><span class="user-name">周屿</span><span class="user-mail">zoe@yijian.design</span></span>
+        <svg class="ic ic-xs user-caret" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+      </button>
+    </div>
+  </nav>
+
+  <section class="list-col" data-component="MailList" aria-label="邮件与对话列表">
+    <header class="list-head" data-component="ListHeader">
+      <div class="list-title-row">
+        <h1 class="list-title" id="folderTitle">收件箱</h1>
+        <span class="count-pill" id="folderCount">12</span>
+        <div class="list-tools">
+          <button class="icon-btn" id="refreshBtn" data-tip="同步邮件" aria-label="同步邮件"><svg class="ic" aria-hidden="true"><use href="#i-refresh"></use></svg></button>
+          <button class="icon-btn" id="densityBtn" data-tip="切换密度" aria-label="切换列表密度" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg></button>
+        </div>
+      </div>
+      <div class="search">
+        <svg class="ic ic-sm" aria-hidden="true"><use href="#i-search"></use></svg>
+        <input id="searchInput" type="search" placeholder="搜索发件人、主题或正文" aria-label="搜索邮件">
+        <button class="search-clear" id="clearSearch" aria-label="清除搜索" hidden><svg class="ic ic-xs" aria-hidden="true"><use href="#i-close"></use></svg></button>
+        <kbd>/</kbd>
+      </div>
+      <div class="list-sub">
+        <div class="segmented" id="viewSwitch" data-view="mail" role="tablist" aria-label="列表视图">
+          <button role="tab" type="button" data-view="mail" aria-selected="true">邮件</button>
+          <button role="tab" type="button" data-view="thread" aria-selected="false">对话</button>
+          <span class="seg-ink" aria-hidden="true"></span>
+        </div>
+        <div class="filters" id="filters" role="group" aria-label="筛选邮件">
+          <button class="chip" type="button" data-filter="all" aria-pressed="true">全部</button>
+          <button class="chip" type="button" data-filter="unread" aria-pressed="false">未读</button>
+          <button class="chip" type="button" data-filter="starred" aria-pressed="false">星标</button>
+          <button class="chip" type="button" data-filter="attach" aria-pressed="false">附件</button>
+        </div>
+      </div>
+    </header>
+    <div class="list-scroll" id="listScroll" tabindex="0" role="listbox" aria-label="邮件列表">
+      <div class="mail-list" id="mailList"></div>
+      <div class="skeleton" id="skeleton" hidden></div>
+      <div class="empty-state" id="listEmpty" hidden></div>
+      <div class="error-state" id="listError" hidden></div>
+    </div>
+    <footer class="list-foot" data-component="ListFooter">
+      <span>共 <b id="listTotal">12</b> 封 · <span id="syncLabel">8:42 同步</span></span>
+      <span class="kbd-hints"><kbd>J</kbd><kbd>K</kbd><span>切换</span><kbd>Enter</kbd><span>打开</span></span>
+    </footer>
+  </section>
+
+  <main class="reading" id="reading" data-component="ReadingPane">
+    <div class="reading-empty" id="readingEmpty" data-component="ReadingEmpty">
+      <svg class="empty-art" viewBox="0 0 150 112" aria-hidden="true">
+        <rect x="18" y="26" width="114" height="70" rx="9" class="art-dash"/>
+        <path d="M18 34l57 36 57-36" class="art-accent"/>
+        <rect x="36" y="14" width="78" height="52" rx="7" class="art-line"/>
+        <path d="M36 20l39 25 39-25" class="art-line"/>
+        <circle cx="75" cy="88" r="2.6" class="art-dot"/>
+      </svg>
+      <h2>从一封信开始</h2>
+      <p>选择左侧的邮件，或按 <kbd>C</kbd> 写一封新邮件。所有操作都可以只用键盘完成。</p>
+      <div class="shortcut-grid">
+        <span class="shortcut"><kbd>Ctrl</kbd><kbd>K</kbd> 命令面板</span>
+        <span class="shortcut"><kbd>J</kbd><kbd>K</kbd> 上下切换</span>
+        <span class="shortcut"><kbd>Enter</kbd> 打开邮件</span>
+        <span class="shortcut"><kbd>C</kbd> 写新邮件</span>
+      </div>
+    </div>
+
+    <article class="mail-view" id="mailView" data-component="MailView" hidden>
+      <header class="mail-head" data-component="MailHeader">
+        <div class="mail-head-top">
+          <button class="icon-btn back-btn" id="backBtn" aria-label="返回邮件列表"><svg class="ic" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+          <h2 class="mail-subject" id="mailSubject"></h2>
+          <div class="mail-actions">
+            <button class="icon-btn" id="starBtn" data-tip="星标" aria-label="切换星标" aria-pressed="false"><svg class="ic star-glyph" aria-hidden="true"><use href="#i-star"></use></svg></button>
+            <button class="icon-btn" id="archiveBtn" data-tip="归档" aria-label="归档邮件"><svg class="ic" aria-hidden="true"><use href="#i-archive"></use></svg></button>
+            <button class="icon-btn" id="deleteBtn" data-tip="删除" aria-label="删除邮件"><svg class="ic" aria-hidden="true"><use href="#i-trash"></use></svg></button>
+            <button class="icon-btn" id="moreBtn" data-tip="更多" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-more"></use></svg></button>
+            <div class="menu" id="mailMenu" role="menu" aria-label="邮件操作" hidden>
+              <button class="menu-item" role="menuitem" data-act="unread"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-mail"></use></svg>标记为未读</button>
+              <button class="menu-item" role="menuitem" data-act="archive"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-archive"></use></svg>移到归档</button>
+              <button class="menu-item" role="menuitem" data-act="spam"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-spam"></use></svg>标为垃圾邮件</button>
+              <button class="menu-item" role="menuitem" data-act="print"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-file"></use></svg>打印预览</button>
+              <div class="menu-sep"></div>
+              <button class="menu-item danger" role="menuitem" data-act="delete"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-trash"></use></svg>删除</button>
+            </div>
+          </div>
+        </div>
+        <div class="mail-meta">
+          <span class="avatar sm" id="metaAvatar"></span>
+          <div class="meta-id">
+            <div class="meta-name-row"><span class="meta-name" id="metaName"></span><span class="meta-mail" id="metaMail"></span></div>
+            <div class="meta-to" id="metaTo"></div>
+          </div>
+          <div class="meta-tags" id="metaTags"></div>
+          <time class="meta-time" id="metaTime"></time>
+        </div>
+      </header>
+
+      <div class="thread" id="thread" tabindex="-1"></div>
+
+      <div class="reply" id="reply" data-open="false">
+        <div class="reply-collapsed">
+          <span class="avatar sm tone-product" id="replyAvatar">我</span>
+          <button class="reply-trigger" id="replyTrigger" type="button">回复…</button>
+          <button class="icon-btn" id="forwardBtn" data-tip="转发" aria-label="转发邮件"><svg class="ic" aria-hidden="true"><use href="#i-forward"></use></svg></button>
+        </div>
+        <div class="reply-editor">
+          <div class="reply-editor-inner">
+            <div class="editor-box">
+              <textarea id="replyArea" aria-label="回复正文" placeholder="写回复…"></textarea>
+              <div class="editor-toolbar">
+                <button class="icon-btn xs" type="button" aria-label="加粗"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-bold"></use></svg></button>
+                <button class="icon-btn xs" type="button" aria-label="斜体"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-italic"></use></svg></button>
+                <button class="icon-btn xs" type="button" aria-label="插入链接"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-link"></use></svg></button>
+                <button class="icon-btn xs" type="button" aria-label="添加附件"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-paperclip"></use></svg></button>
+                <span class="grow"></span>
+                <button class="btn-text" type="button" id="replyCancel">取消</button>
+                <button class="btn btn-primary btn-sm" type="button" id="replySend">发送</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </article>
+  </main>
+</div>
+
+<section class="composer" id="composer" role="dialog" aria-modal="true" aria-labelledby="composeTitle" hidden>
+  <header class="compose-head">
+    <strong id="composeTitle">新邮件</strong>
+    <div class="compose-head-actions">
+      <button class="icon-btn" id="composeMin" aria-label="最小化写信窗口"><svg class="ic" aria-hidden="true"><use href="#i-chevron-down"></use></svg></button>
+      <button class="icon-btn" id="composeClose" aria-label="关闭写信窗口"><svg class="ic" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    </div>
+  </header>
+  <div class="compose-fields">
+    <div class="compose-field"><label for="cmpTo">收件人</label><input id="cmpTo" type="email" placeholder="name@example.com" autocomplete="off"></div>
+    <div class="compose-field"><label for="cmpSub">主题</label><input id="cmpSub" type="text" placeholder="写一个清楚的主题" autocomplete="off"></div>
+  </div>
+  <div class="compose-body"><textarea id="cmpBody" aria-label="邮件正文" placeholder="写点什么…"></textarea></div>
+  <footer class="compose-foot">
+    <button class="btn btn-primary" id="composeSend" type="button">发送</button>
+    <button class="icon-btn xs" id="composeAttach" aria-label="添加附件"><svg class="ic" aria-hidden="true"><use href="#i-paperclip"></use></svg></button>
+    <button class="icon-btn xs" id="composeLink" aria-label="插入链接"><svg class="ic" aria-hidden="true"><use href="#i-link"></use></svg></button>
+    <span class="compose-hint">Ctrl / ⌘ + Enter 发送</span>
+    <button class="btn-text" id="composeDraft" type="button">存草稿</button>
+  </footer>
+</section>
+
+<div class="overlay" id="cmdk" hidden>
+  <div class="palette" role="dialog" aria-modal="true" aria-label="命令面板">
+    <div class="palette-input">
+      <svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg>
+      <input id="cmdkInput" type="text" placeholder="搜索操作、文件夹或邮件" aria-label="搜索命令" autocomplete="off">
+      <kbd>Esc</kbd>
+    </div>
+    <div class="palette-list" id="cmdkList" role="listbox" aria-label="命令结果"></div>
+    <div class="palette-foot">
+      <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+      <span><kbd>Enter</kbd> 执行</span>
+      <span class="palette-brand">驿简 MAIL</span>
+    </div>
+  </div>
+</div>
+
+<div class="popover" id="settingsPop" role="dialog" aria-label="外观与界面设置" hidden>
+  <div class="pop-head">
+    <strong>外观与界面</strong>
+    <button class="icon-btn" id="settingsClose" aria-label="关闭设置"><svg class="ic" aria-hidden="true"><use href="#i-close"></use></svg></button>
+  </div>
+  <div class="set-group">
+    <div class="set-title">主题</div>
+    <div class="seg-pills" id="themePicker">
+      <button type="button" data-theme-set="light" aria-pressed="true">浅色</button>
+      <button type="button" data-theme-set="dark" aria-pressed="false">深色</button>
+    </div>
+  </div>
+  <div class="set-group">
+    <div class="set-title">强调色</div>
+    <div class="swatches" id="accentPicker">
+      <button type="button" class="swatch sw-ink" data-accent="ink" aria-label="墨黑" aria-pressed="true"></button>
+      <button type="button" class="swatch sw-lavender" data-accent="lavender" aria-label="淡紫" aria-pressed="false"></button>
+      <button type="button" class="swatch sw-clay" data-accent="clay" aria-label="陶土" aria-pressed="false"></button>
+    </div>
+  </div>
+  <label class="set-range">
+    <span>界面密度 <output id="outDensity">100%</output></span>
+    <input id="setDensity" type="range" min="0.82" max="1.18" step="0.02" value="1">
+  </label>
+  <label class="set-range">
+    <span>圆角 <output id="outRadius">12px</output></span>
+    <input id="setRadius" type="range" min="4" max="16" step="1" value="12">
+  </label>
+  <label class="set-range">
+    <span>动效强度 <output id="outMotion">100%</output></span>
+    <input id="setMotion" type="range" min="0" max="1.4" step="0.1" value="1">
+  </label>
+  <label class="set-range">
+    <span>列表宽度 <output id="outListWidth">404px</output></span>
+    <input id="setListWidth" type="range" min="320" max="480" step="4" value="404">
+  </label>
+  <div class="set-group">
+    <div class="set-title">状态预览</div>
+    <div class="state-grid" id="statePreview">
+      <button type="button" data-preview="normal" aria-pressed="true">正常</button>
+      <button type="button" data-preview="loading" aria-pressed="false">加载中</button>
+      <button type="button" data-preview="empty" aria-pressed="false">空列表</button>
+      <button type="button" data-preview="error" aria-pressed="false">同步错误</button>
+    </div>
+  </div>
+  <button class="btn btn-ghost reset-btn" id="resetPrefs" type="button">恢复默认外观</button>
+</div>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<div class="theme-wipe" id="themeWipe" hidden></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const ME = { name: '我', email: 'zoe@yijian.design', avatar: '我', tone: 'product' };
+  const meMsg = (time, text, extra) => Object.assign({}, ME, { time, text }, extra || {});
+
+  const FOLDERS = [
+    { id: 'inbox', name: '收件箱', icon: 'inbox' },
+    { id: 'starred', name: '星标邮件', icon: 'star' },
+    { id: 'sent', name: '已发送', icon: 'send' },
+    { id: 'drafts', name: '草稿箱', icon: 'draft' },
+    { id: 'archive', name: '归档', icon: 'archive' },
+    { id: 'spam', name: '垃圾邮件', icon: 'spam' },
+    { id: 'trash', name: '回收站', icon: 'trash' }
+  ];
+  const LABELS = [
+    { id: '产品', tone: 'product' },
+    { id: '设计', tone: 'design' },
+    { id: '财务', tone: 'finance' },
+    { id: '系统', tone: 'system' },
+    { id: '招聘', tone: 'info' }
+  ];
+  const TAG_TONE = { 产品: 'product', 设计: 'design', 财务: 'finance', 系统: 'system', 招聘: 'info' };
+
+  const MAILS = [
+    {
+      id: 'm1', thread: 't1', folder: 'inbox', rank: 1,
+      name: '林舟', email: 'linzhou@yijian.design', avatar: '林', tone: 'info',
+      subject: '新版收件箱的信息密度需要再压一压',
+      snippet: '我把走查记录整理成了 PDF，第 3 页那组间距建议再收 4px。',
+      time: '10:24', dateLabel: '11月29日 10:24',
+      unread: true, starred: true, tags: ['产品'],
+      attachments: [{ name: '收件箱走查记录.pdf', size: '1.8 MB', kind: 'PDF', tone: 'danger' }],
+      messages: [
+        {
+          name: '林舟', email: 'linzhou@yijian.design', avatar: '林', tone: 'info', time: '11月29日 09:58', to: '我',
+          text: [
+            '早上好。昨天把新版收件箱在 1440 和 1280 两个宽度下都走了一遍，整体方向没问题，但列表区的呼吸感有点过头了。',
+            '具体是：邮件标题到摘要之间多了一层 8px 的间距，单封邮件的高度被推到 104px，一屏只能看到 6 封。我们处理邮件的场景是快速扫读，我倾向于回到 88 到 92px。',
+            '另外，左侧功能栏的折叠按钮建议放在底部，不要和品牌区挤在一起。'
+          ],
+          quote: '上一版走查记录：单封邮件 104px，一屏 6 封。'
+        },
+        meMsg('11月29日 10:12', [
+          '收到。我把行高收到 90px，摘要只保留一行，标签挪到第二行右侧。折叠按钮按你说的移到底部，加了一个 240ms 的宽度过渡。',
+          '还有一个取舍想确认：未读圆点要不要保留？现在标题加粗已经足够区分了。'
+        ], { to: '林舟' }),
+        {
+          name: '林舟', email: 'linzhou@yijian.design', avatar: '林', tone: 'info', time: '11月29日 10:24', to: '我',
+          text: [
+            '圆点保留，但缩小到 6px，放在时间左边。它在扫读时的作用比加粗更直接。',
+            'PDF 里第 3 页有具体的间距标注，辛苦对一下。'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'm2', thread: 't2', folder: 'inbox', rank: 2,
+      name: '周予安', email: 'zhouyuan@yijian.design', avatar: '周', tone: 'design',
+      subject: '图标重绘完成，附 Figma 链接',
+      snippet: '20×20 画布、1.5px 描边，按 default / hover / active 三列整理好了。',
+      time: '09:41', dateLabel: '11月29日 09:41',
+      unread: false, starred: false, tags: ['设计'],
+      attachments: [{ name: 'rail-icons-v3.png', size: '640 KB', kind: 'PNG', tone: 'violet' }],
+      messages: [
+        {
+          name: '周予安', email: 'zhouyuan@yijian.design', avatar: '周', tone: 'design', time: '11月29日 09:41', to: '我',
+          text: [
+            '整套功能栏图标按 1.5px 描边重画完了，统一在 20×20 的画布里。',
+            '收件箱用了开口的信封，星标保留尖角，删除的垃圾桶盖和桶身断开 1px，缩小到 16px 也不会糊。',
+            'Figma 里按状态分了 default / hover / active 三列，命名是 icon-{name}-{state}。'
+          ]
+        },
+        meMsg('11月29日 10:02', [
+          '看完了，整体比上一版干净很多。归档图标稍微偏重，回头我再调一下描边。'
+        ], { to: '周予安' })
+      ]
+    },
+    {
+      id: 'm3', thread: 't3', folder: 'inbox', rank: 3,
+      name: 'GitHub', email: 'notifications@github.com', avatar: 'G', tone: 'system',
+      subject: '[yijian-mail] Pull request 128 修复侧栏折叠时的焦点丢失',
+      snippet: 'chenmo 提交了 3 个文件的改动：rail.tsx、focus-trap.ts、list.tsx',
+      time: '昨天', dateLabel: '11月28日 18:07',
+      unread: true, starred: false, tags: ['系统'],
+      attachments: [],
+      messages: [
+        {
+          name: 'GitHub', email: 'notifications@github.com', avatar: 'G', tone: 'system', time: '11月28日 18:07', to: '我',
+          html: '<p>chenmo 提交了新的合并请求，涉及 3 个文件：</p><pre class="diff"><code>rail.tsx       折叠后恢复焦点顺序\nfocus-trap.ts  新增 Escape 处理\nlist.tsx       移除重复的 keydown 监听</code></pre><p>评审意见请直接留在合并请求里，合并前需要至少一位维护者批准。</p>'
+        }
+      ]
+    },
+    {
+      id: 'm4', thread: 't4', folder: 'inbox', rank: 4,
+      name: '财务共享中心', email: 'finance@yijian.design', avatar: '财', tone: 'finance',
+      subject: '11 月报销单已通过初审',
+      snippet: '单号 BX-1128-07，金额与发票张数核对无误，预计 3 个工作日内进入打款流程。',
+      time: '昨天', dateLabel: '11月28日 16:30',
+      unread: false, starred: false, tags: ['财务'],
+      attachments: [{ name: '报销审核回执.pdf', size: '236 KB', kind: 'PDF', tone: 'danger' }],
+      messages: [
+        {
+          name: '财务共享中心', email: 'finance@yijian.design', avatar: '财', tone: 'finance', time: '11月28日 16:30', to: '我',
+          text: [
+            '你的 11 月差旅报销单（单号 BX-1128-07）已通过初审，金额与发票张数核对无误。',
+            '预计 3 个工作日内进入打款流程。如有疑问，请回复本邮件并保留原单号。'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'm5', thread: 't5', folder: 'inbox', rank: 5,
+      name: '安全中心', email: 'security@yijian.design', avatar: '安', tone: 'system',
+      subject: '新设备登录提醒',
+      snippet: 'Windows · Chrome，杭州，11 月 29 日 08:41。如非本人操作请立即修改密码。',
+      time: '08:41', dateLabel: '11月29日 08:41',
+      unread: true, starred: false, tags: ['系统'],
+      attachments: [],
+      messages: [
+        {
+          name: '安全中心', email: 'security@yijian.design', avatar: '安', tone: 'system', time: '11月29日 08:41', to: '我',
+          text: [
+            '检测到你的账号在一台新设备上登录。',
+            '设备：Windows · Chrome；地点：杭州；时间：11 月 29 日 08:41。',
+            '如果这是你本人操作，可以忽略这封邮件；否则请立即修改密码并退出所有会话。'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'm6', thread: 't6', folder: 'inbox', rank: 6,
+      name: '洛谷团队', email: 'team@luogu.com.cn', avatar: '洛', tone: 'system',
+      subject: '题库维护通知：11 月 30 日 02:00 至 04:00',
+      snippet: '维护期间提交与评测会短暂不可用，已保存的代码不会受影响。',
+      time: '昨天', dateLabel: '11月28日 20:15',
+      unread: false, starred: false, tags: ['系统'],
+      attachments: [],
+      messages: [
+        {
+          name: '洛谷团队', email: 'team@luogu.com.cn', avatar: '洛', tone: 'system', time: '11月28日 20:15', to: '我',
+          text: [
+            '为了提升评测稳定性，我们将在 11 月 30 日 02:00 至 04:00 进行题库维护。',
+            '维护期间提交与评测会短暂不可用，已保存的代码不会受影响。维护完成后如果遇到异常，可以在讨论区反馈。'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'm7', thread: 't7', folder: 'inbox', rank: 7,
+      name: '陈默', email: 'chenmo@yijian.design', avatar: '陈', tone: 'product',
+      subject: '关于邮件归档规则的几点建议',
+      snippet: '现在归档只看时间，建议补一条「超过 90 天且无人回复」的自动规则。',
+      time: '11月27日', dateLabel: '11月27日 15:12',
+      unread: false, starred: true, tags: ['产品'],
+      attachments: [],
+      messages: [
+        {
+          name: '陈默', email: 'chenmo@yijian.design', avatar: '陈', tone: 'product', time: '11月27日 15:12', to: '我',
+          text: [
+            '现在归档只按时间，导致很多已经处理完的对话还留在收件箱里。建议补一条「超过 90 天且无人回复」的自动归档规则。',
+            '另外，自动归档前 3 天最好发一封提醒，让用户有机会把它留在收件箱。提醒本身不要再占一个未读数。'
+          ]
+        },
+        meMsg('11月27日 16:04', [
+          '规则可以。提醒邮件我倾向于做成每周摘要里的一行，而不是单独一封邮件。下周评审时把这个方案带上。'
+        ], { to: '陈默' })
+      ]
+    },
+    {
+      id: 'm8', thread: 't8', folder: 'inbox', rank: 8,
+      name: '产品设计周刊', email: 'weekly@designletter.cn', avatar: '刊', tone: 'design',
+      subject: 'Vol. 42：收件箱里的注意力设计',
+      snippet: '这一期聊了列表密度、未读状态，以及「一次只做一件事」的阅读布局。',
+      time: '11月27日', dateLabel: '11月27日 08:00',
+      unread: true, starred: false, tags: ['设计'],
+      attachments: [],
+      messages: [
+        {
+          name: '产品设计周刊', email: 'weekly@designletter.cn', avatar: '刊', tone: 'design', time: '11月27日 08:00', to: '我',
+          text: [
+            '这一期我们拆了六个主流邮箱的收件箱，重点看三件事：列表密度如何影响扫读速度，未读状态到底应该用颜色还是字重，以及阅读区为什么需要一条明确的视觉中轴。',
+            '如果你只读一段，建议看第二节「未读不是红色感叹号」。'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'm9', thread: 't9', folder: 'inbox', rank: 9,
+      name: '行政服务', email: 'admin@yijian.design', avatar: '行', tone: 'system',
+      subject: '办公区网络升级安排',
+      snippet: '12 月 1 日 20:00 起，A 座 6 层将切换至新网关，预计中断 15 分钟。',
+      time: '11月26日', dateLabel: '11月26日 17:45',
+      unread: false, starred: false, tags: ['系统'],
+      attachments: [],
+      messages: [
+        {
+          name: '行政服务', email: 'admin@yijian.design', avatar: '行', tone: 'system', time: '11月26日 17:45', to: '我',
+          text: [
+            '12 月 1 日 20:00 起，A 座 6 层将切换至新网关，预计中断 15 分钟。',
+            '切换期间有线网络和门禁系统会短暂离线，电梯不受影响。如果你当晚有线上会议，建议提前切换到会议室网络。'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'm10', thread: 't10', folder: 'inbox', rank: 10,
+      name: '招聘协作',  email: 'hiring@yijian.design', avatar: '招', tone: 'info',
+      subject: '面试反馈：前端工程师（三面）',
+      snippet: '候选人对状态管理和无障碍的理解都不错，附件是三位面试官的记录。',
+      time: '11月26日', dateLabel: '11月26日 14:20',
+      unread: false, starred: true, tags: ['招聘'],
+      attachments: [{ name: '三面反馈汇总.docx', size: '96 KB', kind: 'DOC', tone: 'info' }],
+      messages: [
+        {
+          name: '招聘协作', email: 'hiring@yijian.design', avatar: '招', tone: 'info', time: '11月26日 14:20', to: '我',
+          text: [
+            '候选人已完成三面，三位面试官的反馈都收在附件里。',
+            '共识是：工程基础扎实，对无障碍和键盘操作有实际经验，复杂交互的取舍讲得很清楚。分歧在偏工程还是偏体验，建议在定级时再讨论一次。'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'm11', thread: 't11', folder: 'inbox', rank: 11,
+      name: '客户成功', email: 'success@yijian.design', avatar: '客', tone: 'finance',
+      subject: '启明科技续费合同已回签',
+      snippet: '合同扫描件已归档，服务周期从 12 月 1 日起算，交接清单见附件。',
+      time: '11月25日', dateLabel: '11月25日 11:08',
+      unread: false, starred: false, tags: ['财务'],
+      attachments: [{ name: '启明科技续费合同.pdf', size: '2.1 MB', kind: 'PDF', tone: 'danger' }],
+      messages: [
+        {
+          name: '客户成功', email: 'success@yijian.design', avatar: '客', tone: 'finance', time: '11月25日 11:08', to: '我',
+          text: [
+            '启明科技的续费合同已经回签，扫描件归到了客户档案。',
+            '服务周期从 12 月 1 日起算。交接清单里有三项待办，其中一项需要你在本月内确认管理员名单。'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'm12', thread: 't12', folder: 'inbox', rank: 12,
+      name: '账单中心', email: 'billing@yijian.design', avatar: '账', tone: 'finance',
+      subject: '11 月账单已生成',
+      snippet: '本期账单已出，可在控制台查看明细并下载发票。',
+      time: '11月25日', dateLabel: '11月25日 09:00',
+      unread: true, starred: false, tags: ['财务'],
+      attachments: [],
+      messages: [
+        {
+          name: '账单中心', email: 'billing@yijian.design', avatar: '账', tone: 'finance', time: '11月25日 09:00', to: '我',
+          text: [
+            '11 月账单已生成，包含团队席位与存储扩容两项。',
+            '可以在控制台的账单页查看逐日明细并下载发票。如果开票信息有变化，请在 12 月 5 日前更新。'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'm13', thread: 't13', folder: 'sent', rank: 13,
+      name: '我', email: 'zoe@yijian.design', avatar: '我', tone: 'product',
+      subject: 'Re: 新版收件箱的信息密度需要再压一压',
+      snippet: '行高收到 90px，摘要保留一行，折叠按钮移到功能栏底部了。',
+      time: '10:15', dateLabel: '11月29日 10:15',
+      unread: false, starred: false, tags: ['产品'],
+      attachments: [],
+      messages: [
+        meMsg('11月29日 10:15', [
+          '行高收到 90px，摘要保留一行，标签挪到第二行右侧。折叠按钮移到功能栏底部，加了一个 240ms 的宽度过渡。',
+          '未读圆点我也做了两个版本，等你确认。'
+        ], { to: '林舟' })
+      ]
+    },
+    {
+      id: 'm14', thread: 't14', folder: 'sent', rank: 14,
+      name: '我', email: 'zoe@yijian.design', avatar: '我', tone: 'product',
+      subject: 'Re: 图标重绘完成，附 Figma 链接',
+      snippet: '归档图标稍微偏重，我调完再同步一版。',
+      time: '11月28日', dateLabel: '11月28日 19:22',
+      unread: false, starred: false, tags: ['设计'],
+      attachments: [],
+      messages: [
+        meMsg('11月28日 19:22', [
+          '看完了，整体比上一版干净很多。归档图标稍微偏重，我把桶身描边降到 1.4px，调完再同步一版。'
+        ], { to: '周予安' })
+      ]
+    },
+    {
+      id: 'm15', thread: 't15', folder: 'drafts', rank: 15,
+      name: '我', email: 'zoe@yijian.design', avatar: '我', tone: 'product',
+      subject: '关于 Q1 设计系统排期的讨论（草稿）',
+      snippet: '草稿：先把 token 层收敛，再处理组件层的命名……',
+      time: '11月28日', dateLabel: '11月28日 21:10',
+      unread: false, starred: false, tags: ['设计'], draft: true,
+      attachments: [],
+      messages: [
+        meMsg('11月28日 21:10', [
+          '先把 token 层收敛，再处理组件层的命名。Q1 之前不打算动业务页面，避免同时改设计和实现。',
+          '排期上有两个选择：一是先补齐表单控件，二是先把邮件列表这一类高频界面打磨完。我倾向后者。'
+        ], { to: '设计系统小组' })
+      ]
+    },
+    {
+      id: 'm16', thread: 't16', folder: 'drafts', rank: 16,
+      name: '我', email: 'zoe@yijian.design', avatar: '我', tone: 'product',
+      subject: '回复：办公区网络升级安排（草稿）',
+      snippet: '草稿：6 层切换当晚我们有一个线上评审，能否……',
+      time: '11月26日', dateLabel: '11月26日 18:02',
+      unread: false, starred: false, tags: ['系统'], draft: true,
+      attachments: [],
+      messages: [
+        meMsg('11月26日 18:02', [
+          '6 层切换当晚我们有一个线上评审，能否把切网时间往后挪半小时？如果不行，我们就换到会议室。'
+        ], { to: '行政服务' })
+      ]
+    },
+    {
+      id: 'm17', thread: 't17', folder: 'drafts', rank: 17,
+      name: '我', email: 'zoe@yijian.design', avatar: '我', tone: 'product',
+      subject: '给新同学的邮箱使用说明（草稿）',
+      snippet: '草稿：先讲快捷键，再讲归档规则……',
+      time: '11月24日', dateLabel: '11月24日 10:40',
+      unread: false, starred: false, tags: ['产品'], draft: true,
+      attachments: [],
+      messages: [
+        meMsg('11月24日 10:40', [
+          '先讲快捷键，再讲归档规则。把「J / K 切换、Enter 打开、C 写信」放在最前面，比截图有用。',
+          '归档部分补一句：超过 90 天且无人回复的对话会自动归档，但会提前提醒。'
+        ], { to: '新同学' })
+      ]
+    },
+    {
+      id: 'm18', thread: 't18', folder: 'archive', rank: 18,
+      name: '陈默', email: 'chenmo@yijian.design', avatar: '陈', tone: 'product',
+      subject: '秋季复盘会纪要',
+      snippet: '三件事：收件箱改版、搜索重构、移动端补齐。',
+      time: '11月18日', dateLabel: '11月18日 17:30',
+      unread: false, starred: false, tags: ['产品'],
+      attachments: [],
+      messages: [
+        {
+          name: '陈默', email: 'chenmo@yijian.design', avatar: '陈', tone: 'product', time: '11月18日 17:30', to: '我',
+          text: [
+            '三件事：收件箱改版、搜索重构、移动端补齐。前两件在 Q4 内收口，移动端放到明年初。',
+            '风险是搜索重构会动到索引层，需要提前和基础设施团队约时间。'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'm19', thread: 't19', folder: 'archive', rank: 19,
+      name: '产品设计周刊', email: 'weekly@designletter.cn', avatar: '刊', tone: 'design',
+      subject: 'Vol. 40：写给开发者的排版清单',
+      snippet: '行高、字重、数字对齐，以及什么时候不该用居中。',
+      time: '11月13日', dateLabel: '11月13日 08:00',
+      unread: false, starred: false, tags: ['设计'],
+      attachments: [],
+      messages: [
+        {
+          name: '产品设计周刊', email: 'weekly@designletter.cn', avatar: '刊', tone: 'design', time: '11月13日 08:00', to: '我',
+          text: [
+            '这一期是一份可以直接贴进项目文档的排版清单：行高怎么定、字重什么时候用 600、表格里的数字为什么要等宽、以及居中为什么经常是最差的选择。',
+            '结尾附了一份可打印的检查表。'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'm20', thread: 't20', folder: 'spam', rank: 20,
+      name: '优惠活动', email: 'promo@refund-notice.top', avatar: '优', tone: 'danger',
+      subject: '您有一笔退款待领取',
+      snippet: '点击链接填写银行卡信息即可领取，24 小时内有效。',
+      time: '11月27日', dateLabel: '11月27日 03:12',
+      unread: false, starred: false, tags: ['系统'],
+      attachments: [],
+      messages: [
+        {
+          name: '优惠活动', email: 'promo@refund-notice.top', avatar: '优', tone: 'danger', time: '11月27日 03:12', to: '我',
+          text: [
+            '您有一笔退款待领取，点击链接填写银行卡信息即可到账，24 小时内有效。',
+            '这是一封典型的钓鱼邮件，保留在这里用于演示垃圾邮件的视觉状态。'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'm21', thread: 't21', folder: 'trash', rank: 21,
+      name: '旧同事', email: 'old.friend@example.com', avatar: '旧', tone: 'product',
+      subject: '周末聚餐报名',
+      snippet: '老地方，周六晚上六点，看到回个话。',
+      time: '11月20日', dateLabel: '11月20日 12:00',
+      unread: false, starred: false, tags: ['产品'],
+      attachments: [],
+      messages: [
+        {
+          name: '旧同事', email: 'old.friend@example.com', avatar: '旧', tone: 'product', time: '11月20日 12:00', to: '我',
+          text: ['老地方，周六晚上六点，看到回个话。']
+        }
+      ]
+    }
+  ];
+
+  const $ = (sel, scope) => (scope || document).querySelector(sel);
+  const $$ = (sel, scope) => Array.from((scope || document).querySelectorAll(sel));
+  const root = document.documentElement;
+
+  const els = {
+    app: $('#app'),
+    folderList: $('#folderList'),
+    labelList: $('#labelList'),
+    title: $('#folderTitle'),
+    folderCount: $('#folderCount'),
+    listTotal: $('#listTotal'),
+    syncLabel: $('#syncLabel'),
+    search: $('#searchInput'),
+    clearSearch: $('#clearSearch'),
+    filters: $('#filters'),
+    viewSwitch: $('#viewSwitch'),
+    listScroll: $('#listScroll'),
+    list: $('#mailList'),
+    skeleton: $('#skeleton'),
+    empty: $('#listEmpty'),
+    error: $('#listError'),
+    densityBtn: $('#densityBtn'),
+    readingEmpty: $('#readingEmpty'),
+    mailView: $('#mailView'),
+    subject: $('#mailSubject'),
+    metaAvatar: $('#metaAvatar'),
+    metaName: $('#metaName'),
+    metaMail: $('#metaMail'),
+    metaTo: $('#metaTo'),
+    metaTags: $('#metaTags'),
+    metaTime: $('#metaTime'),
+    thread: $('#thread'),
+    starBtn: $('#starBtn'),
+    reply: $('#reply'),
+    replyAvatar: $('#replyAvatar'),
+    replyTrigger: $('#replyTrigger'),
+    replyArea: $('#replyArea'),
+    replySend: $('#replySend'),
+    moreBtn: $('#moreBtn'),
+    mailMenu: $('#mailMenu'),
+    composer: $('#composer'),
+    cmpTo: $('#cmpTo'),
+    cmpSub: $('#cmpSub'),
+    cmpBody: $('#cmpBody'),
+    composeTitle: $('#composeTitle'),
+    cmdk: $('#cmdk'),
+    cmdkInput: $('#cmdkInput'),
+    cmdkList: $('#cmdkList'),
+    settingsPop: $('#settingsPop'),
+    toasts: $('#toasts'),
+    themeWipe: $('#themeWipe'),
+    themeGlyph: $('#themeGlyph')
+  };
+
+  const state = {
+    folder: 'inbox',
+    label: null,
+    filter: 'all',
+    query: '',
+    view: 'mail',
+    selectedId: null,
+    loading: false,
+    preview: null,
+    paletteIndex: 0,
+    paletteItems: [],
+    accent: 'ink'
+  };
+
+  let loadSeq = 0;
+  let railUserPref = null;
+  let lastFocus = null;
+  const defaultTokens = { density: '1', radius: '12px', motion: '1', listWidth: '404px' };
+
+  const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isNarrow = () => window.matchMedia('(max-width: 880px)').matches;
+
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+  }
+  function icon(name, cls) {
+    return '<svg class="ic ' + (cls || '') + '" aria-hidden="true"><use href="#i-' + name + '"></use></svg>';
+  }
+  function mailTone(mail) {
+    return mail.tone || TAG_TONE[mail.tags[0]] || 'system';
+  }
+  function participants(mail) {
+    const names = [];
+    mail.messages.forEach(msg => { if (names.indexOf(msg.name) === -1) names.push(msg.name); });
+    return names.join('、');
+  }
+  function countForFolder(id) {
+    if (id === 'starred') {
+      return MAILS.filter(m => m.starred && m.folder !== 'trash' && m.folder !== 'spam').length;
+    }
+    if (id === 'inbox') {
+      return MAILS.filter(m => m.folder === 'inbox' && m.unread).length;
+    }
+    return MAILS.filter(m => m.folder === id).length;
+  }
+  function folderName(id) {
+    const found = FOLDERS.find(f => f.id === id);
+    return found ? found.name : '邮件';
+  }
+
+  function renderFolders() {
+    els.folderList.innerHTML = FOLDERS.map(f =>
+      '<li><button class="folder" type="button" data-folder="' + f.id + '" aria-current="' +
+      (state.folder === f.id && !state.label ? 'true' : 'false') + '">' +
+      icon(f.icon) +
+      '<span class="f-name">' + esc(f.name) + '</span>' +
+      '<span class="f-count" data-count="' + f.id + '">' + countForFolder(f.id) + '</span>' +
+      '</button></li>'
+    ).join('');
+    els.labelList.innerHTML = LABELS.map(l =>
+      '<li><button class="label-item tone-' + l.tone + '" type="button" data-label="' + l.id + '" aria-current="' +
+      (state.label === l.id ? 'true' : 'false') + '">' +
+      '<span class="label-dot" aria-hidden="true"></span>' +
+      '<span class="f-name">' + esc(l.id) + '</span>' +
+      '</button></li>'
+    ).join('');
+  }
+
+  function refreshCounts() {
+    $$('[data-count]').forEach(el => { el.textContent = String(countForFolder(el.dataset.count)); });
+  }
+
+  function visibleMails() {
+    let list;
+    if (state.label) {
+      list = MAILS.filter(m => m.tags.indexOf(state.label) !== -1 && m.folder !== 'trash');
+    } else if (state.folder === 'starred') {
+      list = MAILS.filter(m => m.starred && m.folder !== 'trash' && m.folder !== 'spam');
+    } else {
+      list = MAILS.filter(m => m.folder === state.folder);
+    }
+    if (state.filter === 'unread') list = list.filter(m => m.unread);
+    if (state.filter === 'starred') list = list.filter(m => m.starred);
+    if (state.filter === 'attach') list = list.filter(m => m.attachments && m.attachments.length);
+    const q = state.query.trim().toLowerCase();
+    if (q) {
+      list = list.filter(m => {
+        const hay = [m.name, m.email, m.subject, m.snippet, m.tags.join(' ')].join(' ').toLowerCase();
+        return hay.indexOf(q) !== -1;
+      });
+    }
+    return list.slice().sort((a, b) => a.rank - b.rank);
+  }
+
+  function syncChrome() {
+    const list = visibleMails();
+    els.title.textContent = state.label ? '标签 · ' + state.label : folderName(state.folder);
+    els.folderCount.textContent = String(list.length);
+    els.listTotal.textContent = String(list.length);
+    els.clearSearch.hidden = !state.query;
+    els.densityBtn.setAttribute('aria-pressed', String(els.app.dataset.density === 'compact'));
+    els.viewSwitch.dataset.view = state.view;
+    $$('button[role="tab"]', els.viewSwitch).forEach(btn => {
+      btn.setAttribute('aria-selected', String(btn.dataset.view === state.view));
+    });
+    $$('.chip', els.filters).forEach(chip => {
+      chip.setAttribute('aria-pressed', String(chip.dataset.filter === state.filter));
+    });
+    $$('.folder').forEach(btn => {
+      btn.setAttribute('aria-current', String(btn.dataset.folder === state.folder && !state.label));
+    });
+    $$('.label-item').forEach(btn => {
+      btn.setAttribute('aria-current', String(btn.dataset.label === state.label));
+    });
+  }
+
+  function markSelected(id) {
+    $$('.mail-item').forEach(el => {
+      el.setAttribute('aria-selected', String(el.dataset.id === id));
+    });
+    if (id) els.listScroll.setAttribute('aria-activedescendant', 'mail-opt-' + id);
+    else els.listScroll.removeAttribute('aria-activedescendant');
+  }
+
+  function mailItemHTML(mail, index) {
+    const tone = mailTone(mail);
+    const tags = mail.tags.map(t =>
+      '<span class="tag tone-' + (TAG_TONE[t] || 'system') + '">' + esc(t) + '</span>'
+    ).join('') + (mail.draft ? '<span class="tag tag-file">草稿</span>' : '');
+    const fromLabel = state.view === 'thread' ? participants(mail) : mail.name;
+    const threadCount = state.view === 'thread' ? '<span class="mi-count">' + mail.messages.length + ' 封</span>' : '';
+    return '' +
+      '<div class="mail-item" id="mail-opt-' + mail.id + '" role="option" tabindex="-1" data-id="' + mail.id + '" data-unread="' +
+      (mail.unread ? 'true' : 'false') + '" data-attach="' + (mail.attachments && mail.attachments.length ? 'true' : 'false') +
+      '" aria-selected="false" style="--i:' + index + '">' +
+        '<span class="avatar tone-' + tone + '">' + esc(mail.avatar) + '</span>' +
+        '<span class="mi-main">' +
+          '<span class="mi-top"><span class="mi-from">' + esc(fromLabel) + '</span>' + threadCount + '</span>' +
+          '<span class="mi-subject">' + esc(mail.subject) + '</span>' +
+          '<span class="mi-snippet">' + esc(mail.snippet) + '</span>' +
+          '<span class="mi-tags">' + tags + '</span>' +
+        '</span>' +
+        '<span class="mi-side">' +
+          '<time class="mi-time">' + esc(mail.time) + '</time>' +
+          '<span class="mi-flags">' +
+            '<svg class="ic mi-clip" aria-hidden="true"><use href="#i-paperclip"></use></svg>' +
+            '<span class="unread-dot" aria-hidden="true"></span>' +
+            '<button class="mi-star' + (mail.starred ? ' is-on' : '') + '" type="button" data-star="' + mail.id +
+              '" aria-label="' + (mail.starred ? '取消星标' : '加星标') + '" aria-pressed="' + String(!!mail.starred) + '">' +
+              icon('star') +
+            '</button>' +
+          '</span>' +
+        '</span>' +
+      '</div>';
+  }
+
+  function renderSkeleton() {
+    let rows = '';
+    for (let i = 0; i < 7; i += 1) {
+      const w = i % 3 === 0 ? 'w40' : i % 3 === 1 ? 'w70' : 'w90';
+      rows += '<div class="sk-row"><span class="sk-avatar"></span><span class="sk-lines">' +
+        '<span class="sk-line ' + w + '"></span><span class="sk-line w90"></span><span class="sk-line w40"></span>' +
+        '</span></div>';
+    }
+    els.skeleton.innerHTML = rows;
+  }
+
+  function renderEmptyState() {
+    const filtered = !!(state.query || state.filter !== 'all');
+    els.empty.innerHTML = filtered
+      ? icon('search', 'empty-glyph') +
+        '<h3>没有匹配的邮件</h3><p>换个关键词，或者清除当前的筛选条件。</p>' +
+        '<button class="btn btn-ghost" type="button" data-action="clear-filters">清除筛选</button>'
+      : icon('inbox', 'empty-glyph') +
+        '<h3>这里还没有邮件</h3><p>新的邮件会出现在这里。按 C 也可以先写一封。</p>' +
+        '<button class="btn btn-ghost" type="button" data-action="compose">写一封新邮件</button>';
+  }
+
+  function renderErrorState() {
+    els.error.innerHTML =
+      '<span class="icon-wrap">' + icon('alert') + '</span>' +
+      '<h3>同步失败</h3><p>未能获取最新邮件。本地已缓存的邮件不受影响，可以稍后重试。</p>' +
+      '<button class="btn btn-ghost" type="button" data-action="retry">重新同步</button>';
+  }
+
+  function renderList() {
+    syncChrome();
+    if (state.loading || state.preview === 'loading') {
+      els.list.innerHTML = '';
+      els.empty.hidden = true;
+      els.error.hidden = true;
+      els.skeleton.hidden = false;
+      renderSkeleton();
+      return;
+    }
+    els.skeleton.hidden = true;
+    if (state.preview === 'error') {
+      els.list.innerHTML = '';
+      els.empty.hidden = true;
+      els.error.hidden = false;
+      renderErrorState();
+      return;
+    }
+    els.error.hidden = true;
+    const list = visibleMails();
+    if (state.preview === 'empty' || list.length === 0) {
+      els.list.innerHTML = '';
+      els.empty.hidden = false;
+      renderEmptyState();
+      if (state.preview === 'empty') {
+        els.folderCount.textContent = '0';
+        els.listTotal.textContent = '0';
+      }
+      return;
+    }
+    els.empty.hidden = true;
+    els.list.innerHTML = list.map(mailItemHTML).join('');
+    if (state.selectedId) markSelected(state.selectedId);
+  }
+
+  function attHTML(att) {
+    return '<button class="attach" type="button" data-attach="' + esc(att.name) + '" aria-label="下载 ' + esc(att.name) + '">' +
+      '<span class="attach-kind tone-' + (att.tone || 'system') + '">' + esc(att.kind) + '</span>' +
+      '<span class="attach-name">' + esc(att.name) + '</span>' +
+      '<span class="attach-size">' + esc(att.size) + '</span>' +
+      icon('download', 'ic-sm') +
+      '</button>';
+  }
+
+  function originHTML(q) {
+    const body = (q.text || []).map(p => '<p>' + esc(p) + '</p>').join('');
+    const line = q.quote ? '<p>' + esc(q.quote) + '</p>' : '';
+    return '<div class="origin-quote"><div><div class="origin-inner">' +
+      '<div class="origin-meta">' +
+        (q.subject ? '<span>主题：<b>' + esc(q.subject) + '</b></span>' : '') +
+        '<span>在 ' + esc(q.time || '') + '，<b>' + esc(q.name || '') + '</b> &lt;' + esc(q.email || '') + '&gt; 写道：</span>' +
+      '</div>' +
+      '<div class="origin-body">' + body + line + '</div>' +
+    '</div></div></div>';
+  }
+
+  function msgHTML(msg, index, mail, withAttachments) {
+    const body = msg.html ? msg.html : (msg.text || []).map(p => '<p>' + esc(p) + '</p>').join('');
+    const quote = msg.quote ? '<blockquote class="quote">' + esc(msg.quote) + '</blockquote>' : '';
+    const atts = withAttachments && mail.attachments && mail.attachments.length
+      ? '<div class="attachments msg-attachments">' + mail.attachments.map(attHTML).join('') + '</div>'
+      : '';
+    const isReply = !!msg.quoted;
+    const originBtn = isReply
+      ? '<button class="origin-toggle" type="button" data-act="toggle-origin" aria-expanded="false">' +
+          icon('chevron-right', 'ic-xs') + '<span class="ot-label">查看原文</span></button>'
+      : '';
+    return '<article class="msg' + (isReply ? ' msg-reply' : '') + '" style="--i:' + index + '">' +
+      '<span class="avatar tone-' + (msg.tone || mailTone(mail)) + '">' + esc(msg.avatar || '?') + '</span>' +
+      '<div class="msg-main">' +
+        '<div class="msg-head">' +
+          '<span class="msg-name">' + esc(msg.name) + '</span>' +
+          '<span class="msg-mail">' + esc(msg.email) + '</span>' +
+          '<span class="msg-to">收件人：' + esc(msg.to || '我') + '</span>' +
+          '<time class="msg-time">' + esc(msg.time) + '</time>' +
+          originBtn +
+        '</div>' +
+        '<div class="msg-body">' + body + quote + '</div>' +
+        atts +
+        (isReply ? originHTML(msg.quoted) : '') +
+      '</div>' +
+    '</article>';
+  }
+
+  function buildThread(mail) {
+    const messages = mail.messages;
+    let html = '';
+    if (mail.draft) {
+      html += '<div class="draft-note"><span class="icon-wrap">' + icon('draft') + '</span>' +
+        '<div><strong>草稿未发送</strong><p>继续编辑后可以发送，或留在这里稍后处理。</p></div>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-act="edit-draft">继续编辑</button></div>';
+    }
+    const tail = messages[messages.length - 1];
+    const tailIsReply = !!(tail && tail.quoted);
+    const visibleStart = tailIsReply && messages.length > 1 ? messages.length - 2 : messages.length - 1;
+    const older = messages.slice(0, visibleStart);
+    if (older.length) {
+      html += '<div class="msg-history" data-count="' + older.length + '">' +
+        '<button class="history-toggle" type="button" aria-expanded="false">' +
+          icon('chevron-right', 'ht-chev ic-sm') +
+          '<span class="ht-text">展开 ' + older.length + ' 封历史邮件</span>' +
+        '</button>' +
+        '<div class="history-body"><div>' + older.map((m, i) => msgHTML(m, i, mail, false)).join('') + '</div></div>' +
+      '</div>';
+    }
+    html += messages.slice(visibleStart).map((m, i) => msgHTML(m, older.length + i, mail, !m.quoted)).join('');
+    return html;
+  }
+
+  function renderReading(mail, opts) {
+    const options = opts || {};
+    els.readingEmpty.hidden = true;
+    els.mailView.hidden = false;
+    els.subject.textContent = mail.subject;
+    els.metaAvatar.className = 'avatar sm tone-' + mailTone(mail);
+    els.metaAvatar.textContent = mail.avatar;
+    els.metaName.textContent = mail.name;
+    els.metaMail.textContent = mail.email;
+    els.metaTo.textContent = '收件人：' + (mail.messages[0].to || '我');
+    els.metaTime.textContent = mail.dateLabel;
+    els.metaTags.innerHTML = mail.tags.map(t =>
+      '<span class="tag tone-' + (TAG_TONE[t] || 'system') + '">' + esc(t) + '</span>'
+    ).join('') + (mail.draft ? '<span class="tag tag-file">草稿</span>' : '');
+    els.starBtn.setAttribute('aria-pressed', String(!!mail.starred));
+    els.starBtn.setAttribute('aria-label', mail.starred ? '取消星标' : '加星标');
+    els.replyAvatar.className = 'avatar sm tone-' + mailTone(mail);
+    els.replyTrigger.textContent = '回复 ' + mail.name + '…';
+    els.reply.hidden = !!mail.draft;
+    els.reply.dataset.open = 'false';
+    els.replyArea.value = '';
+    els.thread.innerHTML = buildThread(mail);
+    els.thread.scrollTop = 0;
+    if (options.animate !== false && !reduceMotion()) {
+      els.mailView.animate(
+        [{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 260, easing: 'cubic-bezier(.16,1,.3,1)' }
+      );
+    }
+  }
+
+  function clearReading() {
+    state.selectedId = null;
+    els.mailView.hidden = true;
+    els.readingEmpty.hidden = false;
+    els.app.classList.remove('reading-open');
+    els.listScroll.removeAttribute('aria-activedescendant');
+  }
+
+  function selectMail(id, opts) {
+    const mail = MAILS.find(m => m.id === id);
+    if (!mail) return;
+    const options = opts || {};
+    state.selectedId = id;
+    if (mail.unread && options.markRead !== false) {
+      mail.unread = false;
+      const item = document.getElementById('mail-opt-' + id);
+      if (item) item.dataset.unread = 'false';
+      refreshCounts();
+      syncChrome();
+    }
+    markSelected(id);
+    renderReading(mail, options);
+    if (isNarrow() && options.open !== false) {
+      els.app.classList.add('reading-open');
+    }
+  }
+
+  function currentMail() {
+    return MAILS.find(m => m.id === state.selectedId) || null;
+  }
+
+  function toast(message, opts) {
+    const options = opts || {};
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.innerHTML = icon(options.tone === 'alert' ? 'alert' : 'check-circle') +
+      '<span>' + esc(message) + '</span>' +
+      (options.action ? '<button class="toast-act" type="button">' + esc(options.action.label) + '</button>' : '');
+    els.toasts.appendChild(el);
+    let timer = setTimeout(dismiss, 4200);
+    function dismiss() {
+      clearTimeout(timer);
+      el.classList.add('is-out');
+      setTimeout(() => el.remove(), 260);
+    }
+    const act = el.querySelector('.toast-act');
+    if (act) {
+      act.addEventListener('click', () => {
+        dismiss();
+        options.action.run();
+      });
+    }
+  }
+
+  function showLoading() {
+    state.loading = true;
+    els.skeleton.hidden = false;
+    els.list.innerHTML = '';
+    els.empty.hidden = true;
+    els.error.hidden = true;
+    renderSkeleton();
+    syncChrome();
+  }
+
+  function switchFolder(id) {
+    if (state.folder === id && !state.label && state.preview === null) return;
+    const seq = ++loadSeq;
+    state.folder = id;
+    state.label = null;
+    state.query = '';
+    state.filter = 'all';
+    state.preview = null;
+    els.search.value = '';
+    syncPreviewUI();
+    showLoading();
+    refreshCounts();
+    setTimeout(() => {
+      if (seq !== loadSeq) return;
+      state.loading = false;
+      renderList();
+      const list = visibleMails();
+      if (!list.length) {
+        clearReading();
+      } else if (!list.some(m => m.id === state.selectedId)) {
+        selectMail(list[0].id, { markRead: false, animate: false });
+      }
+      if (isNarrow()) els.app.classList.remove('reading-open');
+    }, 250);
+  }
+
+  function switchLabel(label) {
+    if (state.label === label) return;
+    const seq = ++loadSeq;
+    state.label = label;
+    state.query = '';
+    state.filter = 'all';
+    state.preview = null;
+    els.search.value = '';
+    syncPreviewUI();
+    showLoading();
+    setTimeout(() => {
+      if (seq !== loadSeq) return;
+      state.loading = false;
+      renderList();
+      const list = visibleMails();
+      if (!list.length) clearReading();
+      else if (!list.some(m => m.id === state.selectedId)) {
+        selectMail(list[0].id, { markRead: false, animate: false });
+      }
+    }, 250);
+  }
+
+  function renderListNow() {
+    els.list.classList.add('no-anim');
+    renderList();
+    requestAnimationFrame(() => els.list.classList.remove('no-anim'));
+  }
+
+  function toggleStar(id) {
+    const mail = MAILS.find(m => m.id === id);
+    if (!mail) return;
+    mail.starred = !mail.starred;
+    const btn = document.querySelector('.mi-star[data-star="' + id + '"]');
+    if (btn) {
+      btn.classList.toggle('is-on', mail.starred);
+      btn.setAttribute('aria-pressed', String(mail.starred));
+      btn.setAttribute('aria-label', mail.starred ? '取消星标' : '加星标');
+    }
+    if (state.selectedId === id) {
+      els.starBtn.setAttribute('aria-pressed', String(mail.starred));
+      els.starBtn.setAttribute('aria-label', mail.starred ? '取消星标' : '加星标');
+    }
+    refreshCounts();
+    if (state.folder === 'starred' || state.filter === 'starred') renderListNow();
+  }
+
+  function moveMail(id, target) {
+    const mail = MAILS.find(m => m.id === id);
+    if (!mail) return;
+    if (mail.folder === target) {
+      toast(target === 'trash' ? '这封邮件已经在回收站' : '邮件已经在该文件夹');
+      return;
+    }
+    const before = visibleMails().map(m => m.id);
+    const index = before.indexOf(id);
+    const previous = mail.folder;
+    mail.folder = target;
+    const after = visibleMails().map(m => m.id);
+    if (state.selectedId === id) {
+      const next = after[Math.min(index, after.length - 1)] || after[index - 1];
+      if (next) selectMail(next, { markRead: false, animate: false });
+      else clearReading();
+    }
+    renderList();
+    refreshCounts();
+    const labels = { archive: '已归档', trash: '已移到回收站', spam: '已标为垃圾邮件', inbox: '已移回收件箱' };
+    toast(labels[target] || '已移动', {
+      action: {
+        label: '撤销',
+        run: () => {
+          mail.folder = previous;
+          state.folder = previous;
+          state.label = null;
+          renderList();
+          refreshCounts();
+          selectMail(mail.id, { markRead: false });
+          toast('已恢复');
+        }
+      }
+    });
+  }
+
+  function markUnread(id) {
+    const mail = MAILS.find(m => m.id === id);
+    if (!mail) return;
+    mail.unread = true;
+    const item = document.getElementById('mail-opt-' + id);
+    if (item) item.dataset.unread = 'true';
+    refreshCounts();
+    syncChrome();
+    if (state.filter === 'unread') renderListNow();
+    toast('已标为未读', {
+      action: {
+        label: '撤销',
+        run: () => {
+          mail.unread = false;
+          const row = document.getElementById('mail-opt-' + id);
+          if (row) row.dataset.unread = 'false';
+          refreshCounts();
+          syncChrome();
+          if (state.filter === 'unread') renderListNow();
+        }
+      }
+    });
+  }
+
+  function markAllRead() {
+    const unread = MAILS.filter(m => m.unread);
+    if (!unread.length) {
+      toast('没有需要处理的未读邮件');
+      return;
+    }
+    unread.forEach(m => { m.unread = false; });
+    refreshCounts();
+    renderListNow();
+    toast('已将全部邮件标为已读', {
+      action: {
+        label: '撤销',
+        run: () => {
+          unread.forEach(m => { m.unread = true; });
+          refreshCounts();
+          renderListNow();
+        }
+      }
+    });
+  }
+
+  let refreshTimer = null;
+  function refreshMail() {
+    const btn = $('#refreshBtn');
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = 'true';
+    const glyph = btn.querySelector('svg');
+    glyph.classList.add('is-spinning');
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      glyph.classList.remove('is-spinning');
+      delete btn.dataset.busy;
+      els.syncLabel.textContent = '刚刚同步';
+      if (state.preview === 'error') {
+        state.preview = null;
+        syncPreviewUI();
+      }
+      renderListNow();
+      toast('已同步 · 刚刚');
+    }, 640);
+  }
+
+  function toggleDensity() {
+    const compact = els.app.dataset.density !== 'compact';
+    els.app.dataset.density = compact ? 'compact' : 'comfortable';
+    els.densityBtn.setAttribute('aria-pressed', String(compact));
+    if (compact) toast('已切换到紧凑密度');
+  }
+
+  function applyRail() {
+    const auto = window.innerWidth < 1080;
+    const collapsed = railUserPref === null ? auto : railUserPref;
+    els.app.classList.toggle('rail-collapsed', collapsed);
+    $('#railToggle').setAttribute('aria-pressed', String(collapsed));
+    $('#railToggle').setAttribute('data-tip', collapsed ? '展开功能栏' : '折叠功能栏');
+  }
+
+  function moveSelection(direction) {
+    const ids = visibleMails().map(m => m.id);
+    if (!ids.length) return;
+    let index = ids.indexOf(state.selectedId);
+    if (index === -1) index = direction > 0 ? -1 : 0;
+    const next = ids[(index + direction + ids.length) % ids.length];
+    selectMail(next, { markRead: false });
+    const row = document.getElementById('mail-opt-' + next);
+    if (row) row.scrollIntoView({ block: 'nearest' });
+  }
+
+  function openMenu() {
+    els.mailMenu.hidden = false;
+    els.moreBtn.setAttribute('aria-expanded', 'true');
+  }
+  function closeMenu() {
+    els.mailMenu.hidden = true;
+    els.moreBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function sendReply() {
+    const text = els.replyArea.value.trim();
+    const mail = currentMail();
+    if (!mail) return;
+    if (!text) {
+      els.replyArea.focus();
+      toast('写点内容再发送', { tone: 'alert' });
+      return;
+    }
+    const to = mail.name === '我' ? (mail.messages[0].to || '') : mail.name;
+    const origin = mail.messages[mail.messages.length - 1];
+    const replyMsg = meMsg('刚刚', [text], { to });
+    if (origin) {
+      replyMsg.quoted = {
+        subject: mail.subject,
+        name: origin.name,
+        email: origin.email,
+        time: origin.time,
+        text: (origin.text || []).slice(),
+        quote: origin.quote || ''
+      };
+    }
+    mail.messages.push(replyMsg);
+    mail.snippet = text;
+    mail.time = '刚刚';
+    mail.unread = false;
+    els.reply.dataset.open = 'false';
+    els.replyArea.value = '';
+    renderListNow();
+    markSelected(mail.id);
+    renderReading(mail, { animate: false });
+    requestAnimationFrame(() => {
+      els.thread.scrollTop = els.thread.scrollHeight;
+    });
+    toast('已回复 ' + (to || '对方'));
+  }
+
+  function openCompose(prefill) {
+    const data = prefill || {};
+    lastFocus = document.activeElement;
+    els.cmpTo.value = data.to || '';
+    els.cmpSub.value = data.subject || '';
+    els.cmpBody.value = data.body || '';
+    els.composeTitle.textContent = data.title || '新邮件';
+    els.composer.classList.remove('is-min');
+    els.composer.hidden = false;
+    requestAnimationFrame(() => els.composer.classList.add('is-open'));
+    setTimeout(() => {
+      if (data.to) els.cmpSub.focus();
+      else els.cmpTo.focus();
+    }, 130);
+  }
+
+  function closeCompose() {
+    els.composer.classList.remove('is-open');
+    setTimeout(() => { els.composer.hidden = true; }, reduceMotion() ? 0 : 240);
+  }
+
+  function sendCompose() {
+    const to = els.cmpTo.value.trim();
+    const subject = els.cmpSub.value.trim();
+    const body = els.cmpBody.value.trim();
+    if (!to) { toast('请先填写收件人', { tone: 'alert' }); els.cmpTo.focus(); return; }
+    if (!subject) { toast('给邮件写个主题', { tone: 'alert' }); els.cmpSub.focus(); return; }
+    if (!body) { toast('正文还是空的', { tone: 'alert' }); els.cmpBody.focus(); return; }
+    closeCompose();
+    els.cmpTo.value = '';
+    els.cmpSub.value = '';
+    els.cmpBody.value = '';
+    toast('邮件已发送给 ' + to);
+  }
+
+  /* ---------- preferences ---------- */
+  const PREF_KEY = 'yijian.prefs.v1';
+  const ACCENT_ALIAS = { green: 'ink', blue: 'lavender', amber: 'clay' };
+  const ACCENTS = ['ink', 'lavender', 'clay'];
+  const prefs = { theme: 'light', accent: 'ink', density: 1, radius: 12, motion: 1, listWidth: 404 };
+
+  function loadPrefs() {
+    let stored = null;
+    try { stored = localStorage.getItem(PREF_KEY); } catch (err) { stored = null; }
+    if (stored) {
+      try {
+        const parsed = JSON.parse(stored);
+        if (parsed && typeof parsed === 'object') Object.assign(prefs, parsed);
+      } catch (err) { /* ignore malformed prefs */ }
+      prefs.accent = ACCENT_ALIAS[prefs.accent] || prefs.accent;
+      if (!ACCENTS.includes(prefs.accent)) prefs.accent = 'ink';
+      return;
+    }
+    if (window.matchMedia('(prefers-color-scheme: dark)').matches) prefs.theme = 'dark';
+  }
+  function savePrefs() {
+    try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (err) { /* storage may be blocked */ }
+  }
+
+  function syncThemeUI() {
+    const theme = document.documentElement.dataset.theme || 'light';
+    $$('#themePicker button').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.themeSet === theme));
+    });
+    const use = els.themeGlyph.querySelector('use');
+    if (use) use.setAttribute('href', theme === 'dark' ? '#i-sun' : '#i-moon');
+    $('#themeBtn').setAttribute('data-tip', theme === 'dark' ? '切换到浅色' : '切换到深色');
+  }
+
+  function updateFill(input) {
+    if (!input) return;
+    const min = parseFloat(input.min);
+    const max = parseFloat(input.max);
+    const value = parseFloat(input.value);
+    const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
+    input.style.setProperty('--fill', pct.toFixed(1) + '%');
+  }
+
+  function syncSettingsUI() {
+    const set = (id, value, outId, text) => {
+      const input = $('#' + id);
+      const out = $('#' + outId);
+      if (input) input.value = String(value);
+      if (out) out.textContent = text;
+      updateFill(input);
+    };
+    set('setDensity', prefs.density, 'outDensity', Math.round(prefs.density * 100) + '%');
+    set('setRadius', prefs.radius, 'outRadius', prefs.radius + 'px');
+    set('setMotion', prefs.motion, 'outMotion', Math.round(prefs.motion * 100) + '%');
+    set('setListWidth', prefs.listWidth, 'outListWidth', prefs.listWidth + 'px');
+    $$('#accentPicker .swatch').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.accent === prefs.accent));
+    });
+    syncThemeUI();
+  }
+
+  function setAccent(name) {
+    state.accent = name;
+    prefs.accent = name;
+    const rootEl = document.documentElement;
+    if (name === 'ink') {
+      rootEl.style.removeProperty('--seed-active-accent');
+      rootEl.style.removeProperty('--seed-active-accent-dark');
+    } else {
+      rootEl.style.setProperty('--seed-active-accent', 'var(--seed-accent-' + name + ')');
+      rootEl.style.setProperty('--seed-active-accent-dark', 'var(--seed-accent-' + name + '-dark)');
+    }
+    $$('#accentPicker .swatch').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.accent === name));
+    });
+    savePrefs();
+  }
+
+  function setTheme(theme, evt) {
+    if (document.documentElement.dataset.theme === theme) return;
+    prefs.theme = theme;
+    savePrefs();
+    const swap = () => {
+      document.documentElement.dataset.theme = theme;
+      syncThemeUI();
+      syncSettingsUI();
+    };
+    if (reduceMotion()) { swap(); return; }
+    const rect = evt && evt.currentTarget ? evt.currentTarget.getBoundingClientRect() : null;
+    const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 96;
+    const y = rect ? rect.top + rect.height / 2 : window.innerHeight - 96;
+    const wipe = els.themeWipe;
+    const target = getComputedStyle(document.documentElement)
+      .getPropertyValue(theme === 'dark' ? '--seed-bg-dark' : '--seed-bg').trim();
+    const start = 'circle(0px at ' + x + 'px ' + y + 'px)';
+    const end = 'circle(' + Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) +
+      'px at ' + x + 'px ' + y + 'px)';
+    wipeTimers.forEach(t => clearTimeout(t));
+    wipeTimers = [];
+    wipe.style.transition = 'none';
+    wipe.style.opacity = '1';
+    wipe.style.background = target;
+    wipe.style.clipPath = start;
+    wipe.hidden = false;
+    requestAnimationFrame(() => {
+      wipe.style.transition = 'clip-path 400ms cubic-bezier(.16,1,.3,1)';
+      wipe.style.clipPath = end;
+    });
+    wipeTimers.push(setTimeout(() => {
+      swap();
+      wipe.style.transition = 'opacity 200ms ease-out';
+      wipe.style.opacity = '0';
+    }, 360));
+    wipeTimers.push(setTimeout(() => {
+      wipe.hidden = true;
+      wipe.style.transition = '';
+      wipe.style.opacity = '';
+      wipe.style.clipPath = '';
+      wipe.style.background = '';
+    }, 600));
+  }
+  let wipeTimers = [];
+
+  function applyPrefs() {
+    const rootEl = document.documentElement;
+    rootEl.style.setProperty('--seed-density', String(prefs.density));
+    rootEl.style.setProperty('--seed-radius', prefs.radius + 'px');
+    rootEl.style.setProperty('--seed-motion', String(prefs.motion));
+    rootEl.style.setProperty('--seed-list-width', prefs.listWidth + 'px');
+    rootEl.dataset.theme = prefs.theme;
+    setAccent(prefs.accent || 'ink');
+    syncThemeUI();
+    syncSettingsUI();
+  }
+
+  function resetPrefs() {
+    prefs.theme = 'light';
+    prefs.accent = 'ink';
+    prefs.density = 1;
+    prefs.radius = 12;
+    prefs.motion = 1;
+    prefs.listWidth = 404;
+    applyPrefs();
+    savePrefs();
+    toast('已恢复默认外观');
+  }
+
+  /* ---------- state preview ---------- */
+  function syncPreviewUI() {
+    $$('#statePreview button').forEach(btn => {
+      const on = (state.preview === null && btn.dataset.preview === 'normal') ||
+        btn.dataset.preview === state.preview;
+      btn.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  function setPreview(kind) {
+    state.preview = kind === 'normal' ? null : kind;
+    state.loading = state.preview === 'loading';
+    syncPreviewUI();
+    renderList();
+    if (state.preview === null) {
+      const list = visibleMails();
+      if (list.length && !list.some(m => m.id === state.selectedId)) {
+        selectMail(list[0].id, { markRead: false, animate: false });
+      }
+    }
+  }
+
+  /* ---------- settings ---------- */
+  function openSettings() {
+    els.settingsPop.hidden = false;
+    syncSettingsUI();
+    requestAnimationFrame(() => els.settingsPop.classList.add('is-open'));
+  }
+  function closeSettings() {
+    if (els.settingsPop.hidden) return;
+    els.settingsPop.classList.remove('is-open');
+    setTimeout(() => { els.settingsPop.hidden = true; }, reduceMotion() ? 0 : 200);
+  }
+  function toggleSettings() {
+    if (els.settingsPop.hidden) openSettings();
+    else closeSettings();
+  }
+
+  /* ---------- command palette ---------- */
+  function buildPaletteItems(query) {
+    const q = (query || '').trim().toLowerCase();
+    const items = [];
+    const actions = [
+      { icon: 'plus', label: '写一封新邮件', sub: 'C', run: () => openCompose() },
+      { icon: 'refresh', label: '同步收件箱', sub: '', run: () => refreshMail() },
+      { icon: 'check-circle', label: '全部标为已读', sub: '', run: () => markAllRead() },
+      { icon: 'sliders', label: '切换列表密度', sub: '', run: () => toggleDensity() },
+      { icon: 'settings', label: '打开外观设置', sub: '', run: () => openSettings() },
+      { icon: 'sun', label: '切换深浅主题', sub: '', run: () => {
+        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+        setTheme(next, null);
+      } }
+    ];
+    actions.forEach(item => {
+      if (!q || item.label.toLowerCase().indexOf(q) !== -1) {
+        items.push(Object.assign({ kind: 'action' }, item));
+      }
+    });
+    FOLDERS.forEach(folder => {
+      if (!q || folder.name.toLowerCase().indexOf(q) !== -1) {
+        items.push({
+          kind: 'folder', icon: folder.icon, label: '前往 ' + folder.name, sub: '文件夹',
+          run: () => switchFolder(folder.id)
+        });
+      }
+    });
+    if (q) {
+      MAILS
+        .filter(mail => (mail.name + mail.subject + mail.snippet).toLowerCase().indexOf(q) !== -1)
+        .slice(0, 6)
+        .forEach(mail => {
+          items.push({
+            kind: 'mail', icon: 'mail', label: mail.subject, sub: mail.name,
+            run: () => openFromPalette(mail)
+          });
+        });
+    }
+    return items;
+  }
+
+  function renderPalette(query) {
+    const items = buildPaletteItems(query);
+    state.paletteItems = items;
+    if (state.paletteIndex >= items.length) state.paletteIndex = 0;
+    if (!items.length) {
+      els.cmdkList.innerHTML = '<div class="palette-empty">没有匹配的命令或邮件，换个词试试</div>';
+      return;
+    }
+    els.cmdkList.innerHTML = items.map((item, index) =>
+      '<button class="palette-item" type="button" role="option" data-index="' + index +
+        '" aria-selected="' + (index === state.paletteIndex) + '">' +
+        icon(item.icon, 'ic-sm') +
+        '<span class="pi-label">' + esc(item.label) + '</span>' +
+        (item.sub ? '<span class="pi-sub">' + esc(item.sub) + '</span>' : '') +
+      '</button>'
+    ).join('');
+  }
+
+  function openPalette() {
+    lastFocus = document.activeElement;
+    els.cmdk.hidden = false;
+    els.cmdkInput.value = '';
+    state.paletteIndex = 0;
+    renderPalette('');
+    requestAnimationFrame(() => els.cmdk.classList.add('is-open'));
+    setTimeout(() => els.cmdkInput.focus(), 60);
+  }
+
+  function closePalette() {
+    if (els.cmdk.hidden) return;
+    els.cmdk.classList.remove('is-open');
+    setTimeout(() => { els.cmdk.hidden = true; }, reduceMotion() ? 0 : 200);
+    if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+  }
+
+  function runPaletteItem(index) {
+    const item = state.paletteItems[index];
+    if (!item) return;
+    closePalette();
+    setTimeout(() => item.run(), 40);
+  }
+
+  function movePalette(delta) {
+    if (!state.paletteItems.length) return;
+    const count = state.paletteItems.length;
+    state.paletteIndex = (state.paletteIndex + delta + count) % count;
+    $$('.palette-item', els.cmdkList).forEach((el, i) => {
+      el.setAttribute('aria-selected', String(i === state.paletteIndex));
+    });
+    const active = els.cmdkList.querySelector('.palette-item[aria-selected="true"]');
+    if (active) active.scrollIntoView({ block: 'nearest' });
+  }
+
+  function openFromPalette(mail) {
+    const needsJump = state.label !== null || state.folder !== mail.folder;
+    if (needsJump) {
+      state.folder = mail.folder;
+      state.label = null;
+      state.query = '';
+      state.filter = 'all';
+      state.preview = null;
+      els.search.value = '';
+      state.loading = false;
+      syncPreviewUI();
+      renderFolders();
+      refreshCounts();
+      syncChrome();
+      renderList();
+    }
+    selectMail(mail.id, {});
+    const row = document.getElementById('mail-opt-' + mail.id);
+    if (row) row.scrollIntoView({ block: 'center' });
+  }
+
+  /* ---------- escape & shortcuts ---------- */
+  function handleEscape() {
+    if (!els.cmdk.hidden) { closePalette(); return; }
+    if (!els.settingsPop.hidden) { closeSettings(); return; }
+    if (!els.mailMenu.hidden) { closeMenu(); return; }
+    if (els.reply.dataset.open === 'true') { els.reply.dataset.open = 'false'; return; }
+    if (!els.composer.hidden) { closeCompose(); return; }
+    if (els.app.classList.contains('reading-open')) { els.app.classList.remove('reading-open'); }
+  }
+
+  function bindEvents() {
+    els.folderList.addEventListener('click', e => {
+      const btn = e.target.closest('[data-folder]');
+      if (btn) switchFolder(btn.dataset.folder);
+    });
+    els.labelList.addEventListener('click', e => {
+      const btn = e.target.closest('[data-label]');
+      if (btn) switchLabel(btn.dataset.label);
+    });
+
+    els.list.addEventListener('click', e => {
+      const star = e.target.closest('.mi-star');
+      if (star) { e.stopPropagation(); toggleStar(star.dataset.star); return; }
+      const item = e.target.closest('.mail-item');
+      if (item) selectMail(item.dataset.id, {});
+    });
+
+    els.search.addEventListener('input', () => {
+      state.query = els.search.value.trim();
+      els.clearSearch.hidden = !state.query;
+      renderListNow();
+      els.search.scrollLeft = 0;
+    });
+    els.clearSearch.addEventListener('click', () => {
+      els.search.value = '';
+      state.query = '';
+      els.clearSearch.hidden = true;
+      renderListNow();
+      els.search.focus();
+    });
+
+    els.filters.addEventListener('click', e => {
+      const chip = e.target.closest('[data-filter]');
+      if (!chip) return;
+      state.filter = chip.dataset.filter;
+      state.preview = null;
+      syncPreviewUI();
+      renderListNow();
+    });
+
+    els.viewSwitch.addEventListener('click', e => {
+      const tab = e.target.closest('[data-view]');
+      if (!tab) return;
+      state.view = tab.dataset.view;
+      syncChrome();
+      renderListNow();
+    });
+
+    els.listScroll.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); moveSelection(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); moveSelection(-1); }
+      else if (e.key === 'Enter' && state.selectedId) {
+        e.preventDefault();
+        if (isNarrow()) els.app.classList.add('reading-open');
+      }
+    });
+
+    els.replyTrigger.addEventListener('click', () => {
+      els.reply.dataset.open = 'true';
+      setTimeout(() => els.replyArea.focus(), 80);
+    });
+    $('#replyCancel').addEventListener('click', () => { els.reply.dataset.open = 'false'; });
+    els.replySend.addEventListener('click', sendReply);
+    els.replyArea.addEventListener('keydown', e => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); sendReply(); }
+    });
+    $('#forwardBtn').addEventListener('click', () => {
+      const mail = currentMail();
+      if (!mail) return;
+      openCompose({
+        subject: '转发：' + mail.subject,
+        body: '\n\n—— 原邮件 ——\n' + mail.snippet
+      });
+    });
+
+    els.thread.addEventListener('click', e => {
+      const originToggle = e.target.closest('.origin-toggle');
+      if (originToggle) {
+        const item = originToggle.closest('.msg-reply');
+        if (!item) return;
+        const open = item.classList.toggle('is-origin-open');
+        originToggle.setAttribute('aria-expanded', String(open));
+        const label = originToggle.querySelector('.ot-label');
+        if (label) label.textContent = open ? '收起原文' : '查看原文';
+        return;
+      }
+      const toggle = e.target.closest('.history-toggle');
+      if (toggle) {
+        const box = toggle.closest('.msg-history');
+        const open = box.classList.contains('is-open');
+        box.classList.toggle('is-open', !open);
+        toggle.setAttribute('aria-expanded', String(!open));
+        const label = toggle.querySelector('.ht-text');
+        if (label) {
+          label.textContent = (open ? '展开 ' : '收起 ') + box.dataset.count + ' 封历史邮件';
+        }
+        return;
+      }
+      const att = e.target.closest('.attach');
+      if (att) { toast('正在下载 ' + att.dataset.attach); return; }
+      const draftBtn = e.target.closest('[data-act="edit-draft"]');
+      if (draftBtn) {
+        const mail = currentMail();
+        if (mail) {
+          openCompose({
+            subject: mail.subject,
+            body: (mail.messages[0].text || []).join('\n\n'),
+            title: '继续编辑草稿'
+          });
+        }
+      }
+    });
+
+    els.empty.addEventListener('click', e => {
+      const action = e.target.closest('[data-action]');
+      if (!action) return;
+      if (action.dataset.action === 'compose') openCompose();
+      if (action.dataset.action === 'clear-filters') {
+        state.query = '';
+        state.filter = 'all';
+        els.search.value = '';
+        els.clearSearch.hidden = true;
+        syncPreviewUI();
+        renderListNow();
+      }
+    });
+    els.error.addEventListener('click', e => {
+      if (e.target.closest('[data-action="retry"]')) refreshMail();
+    });
+
+    els.moreBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (els.mailMenu.hidden) openMenu(); else closeMenu();
+    });
+    els.mailMenu.addEventListener('click', e => {
+      const item = e.target.closest('[data-act]');
+      if (!item) return;
+      closeMenu();
+      const mail = currentMail();
+      if (!mail) return;
+      const act = item.dataset.act;
+      if (act === 'unread') markUnread(mail.id);
+      else if (act === 'archive') moveMail(mail.id, 'archive');
+      else if (act === 'spam') moveMail(mail.id, 'spam');
+      else if (act === 'delete') moveMail(mail.id, 'trash');
+      else if (act === 'print') toast('已打开打印预览');
+    });
+
+    els.starBtn.addEventListener('click', () => {
+      if (state.selectedId) toggleStar(state.selectedId);
+    });
+    $('#archiveBtn').addEventListener('click', () => {
+      if (state.selectedId) moveMail(state.selectedId, 'archive');
+    });
+    $('#deleteBtn').addEventListener('click', () => {
+      if (state.selectedId) moveMail(state.selectedId, 'trash');
+    });
+    $('#backBtn').addEventListener('click', () => {
+      els.app.classList.remove('reading-open');
+      if (isNarrow()) clearReading();
+    });
+
+    $('#refreshBtn').addEventListener('click', refreshMail);
+    els.densityBtn.addEventListener('click', toggleDensity);
+    $('#composeBtn').addEventListener('click', () => openCompose());
+
+    $('#composeClose').addEventListener('click', closeCompose);
+    $('#composeMin').addEventListener('click', () => els.composer.classList.toggle('is-min'));
+    $('#composeSend').addEventListener('click', sendCompose);
+    $('#composeDraft').addEventListener('click', () => { closeCompose(); toast('草稿已保存'); });
+    $('#composeAttach').addEventListener('click', () => toast('已添加附件'));
+    $('#composeLink').addEventListener('click', () => {
+      els.cmpBody.focus();
+      toast('把链接直接粘进正文即可');
+    });
+    els.cmpBody.addEventListener('keydown', e => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); sendCompose(); }
+    });
+
+    els.cmdkInput.addEventListener('input', () => {
+      state.paletteIndex = 0;
+      renderPalette(els.cmdkInput.value);
+    });
+    els.cmdkInput.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); movePalette(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); movePalette(-1); }
+      else if (e.key === 'Enter') { e.preventDefault(); runPaletteItem(state.paletteIndex); }
+    });
+    els.cmdkList.addEventListener('click', e => {
+      const item = e.target.closest('.palette-item');
+      if (item) runPaletteItem(Number(item.dataset.index));
+    });
+    els.cmdk.addEventListener('click', e => {
+      if (e.target === els.cmdk) closePalette();
+    });
+
+    $('#settingsBtn').addEventListener('click', e => { e.stopPropagation(); toggleSettings(); });
+    $('#settingsClose').addEventListener('click', closeSettings);
+    $('#userBtn').addEventListener('click', e => { e.stopPropagation(); toggleSettings(); });
+    $('#resetPrefs').addEventListener('click', resetPrefs);
+    $('#themePicker').addEventListener('click', e => {
+      const btn = e.target.closest('[data-theme-set]');
+      if (btn) setTheme(btn.dataset.themeSet, e);
+    });
+    $('#accentPicker').addEventListener('click', e => {
+      const swatch = e.target.closest('[data-accent]');
+      if (swatch) setAccent(swatch.dataset.accent);
+    });
+    $('#statePreview').addEventListener('click', e => {
+      const btn = e.target.closest('[data-preview]');
+      if (btn) setPreview(btn.dataset.preview);
+    });
+
+    $('#setDensity').addEventListener('input', e => {
+      prefs.density = parseFloat(e.target.value);
+      document.documentElement.style.setProperty('--seed-density', String(prefs.density));
+      $('#outDensity').textContent = Math.round(prefs.density * 100) + '%';
+      updateFill(e.target);
+      savePrefs();
+    });
+    $('#setRadius').addEventListener('input', e => {
+      prefs.radius = parseFloat(e.target.value);
+      document.documentElement.style.setProperty('--seed-radius', prefs.radius + 'px');
+      $('#outRadius').textContent = prefs.radius + 'px';
+      updateFill(e.target);
+      savePrefs();
+    });
+    $('#setMotion').addEventListener('input', e => {
+      prefs.motion = parseFloat(e.target.value);
+      document.documentElement.style.setProperty('--seed-motion', String(prefs.motion));
+      $('#outMotion').textContent = Math.round(prefs.motion * 100) + '%';
+      updateFill(e.target);
+      savePrefs();
+    });
+    $('#setListWidth').addEventListener('input', e => {
+      prefs.listWidth = parseFloat(e.target.value);
+      document.documentElement.style.setProperty('--seed-list-width', prefs.listWidth + 'px');
+      $('#outListWidth').textContent = prefs.listWidth + 'px';
+      updateFill(e.target);
+      savePrefs();
+    });
+
+    document.addEventListener('click', e => {
+      if (!els.settingsPop.hidden && !els.settingsPop.contains(e.target) &&
+        !e.target.closest('#settingsBtn') && !e.target.closest('#userBtn')) {
+        closeSettings();
+      }
+      if (!els.mailMenu.hidden && !els.mailMenu.contains(e.target) && !e.target.closest('#moreBtn')) {
+        closeMenu();
+      }
+    });
+
+    $('#railToggle').addEventListener('click', () => {
+      const collapsed = els.app.classList.contains('rail-collapsed');
+      railUserPref = !collapsed;
+      applyRail();
+    });
+    $('#themeBtn').addEventListener('click', e => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      setTheme(next, e);
+    });
+
+    document.addEventListener('keydown', e => {
+      const tag = (e.target.tagName || '').toLowerCase();
+      const typing = tag === 'input' || tag === 'textarea' || e.target.isContentEditable;
+      const mod = e.ctrlKey || e.metaKey || e.altKey;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (els.cmdk.hidden) openPalette(); else closePalette();
+        return;
+      }
+      if (e.key === 'Escape') { handleEscape(); return; }
+      if (typing) return;
+      if (!els.cmdk.hidden || !els.settingsPop.hidden || !els.composer.hidden) return;
+      if (e.key === '/') { e.preventDefault(); els.search.focus(); els.search.select(); return; }
+      if (mod) return;
+      const key = e.key.toLowerCase();
+      if (key === 'c') { e.preventDefault(); openCompose(); return; }
+      if (key === 'j') { e.preventDefault(); moveSelection(1); return; }
+      if (key === 'k') { e.preventDefault(); moveSelection(-1); return; }
+      if (e.key === 'Enter' && state.selectedId) {
+        e.preventDefault();
+        selectMail(state.selectedId, {});
+        if (isNarrow()) els.app.classList.add('reading-open');
+      }
+    });
+
+    window.addEventListener('resize', () => { applyRail(); });
+  }
+
+  function init() {
+    loadPrefs();
+    applyPrefs();
+    renderFolders();
+    syncChrome();
+    syncPreviewUI();
+    renderList();
+    applyRail();
+    bindEvents();
+    const list = visibleMails();
+    if (list.length) selectMail(list[0].id, { markRead: false, animate: false });
+    else clearReading();
+    if (isNarrow()) els.app.classList.remove('reading-open');
+  }
+
+  window.MailUI = {
+    state: state,
+    prefs: prefs,
+    setTheme: theme => setTheme(theme, null),
+    setAccent: setAccent,
+    setDensity: value => {
+      prefs.density = value;
+      document.documentElement.style.setProperty('--seed-density', String(value));
+      syncSettingsUI();
+      savePrefs();
+    },
+    openCompose: openCompose,
+    selectMail: selectMail,
+    switchFolder: switchFolder,
+    toast: toast
+  };
+
+  init();
+})();
+</script>
+</body>
+</html>
