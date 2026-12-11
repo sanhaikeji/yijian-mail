@@ -8,7 +8,7 @@
 
 | 文件 | 说明 |
 |------|------|
-| `yijian-mail_*_x64-setup.exe` | NSIS 安装程序（推荐） |
+| `yijian-mail_1.2.1_x64-setup.exe` | NSIS 安装程序（推荐，见 [v1.2.1](https://github.com/sanhaikeji/yijian-mail/releases/tag/v1.2.1)） |
 | `yijian-mail_1.1.1_amd64.deb` | Linux deb（勿在 Windows 使用） |
 
 若 Release 中尚未出现 `.exe`，说明 Windows 包正在 [Actions](https://github.com/sanhaikeji/yijian-mail/actions) 中构建；构建完成后会挂到对应 tag 的 Release。
