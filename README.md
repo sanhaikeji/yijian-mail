@@ -69,6 +69,18 @@ npm start
 
 同一进程在 `http://127.0.0.1:4317` 提供 API 与静态页面。
 
+## Windows 桌面
+
+从 GitHub [Releases](https://github.com/sanhaikeji/yijian-mail/releases) 下载 `*-setup.exe`（由 CI 构建）。说明见 [docs/windows-install.md](docs/windows-install.md)。
+
+```powershell
+npm run build:win   # 在 Windows 本机打包 NSIS
+```
+
+## 手机 / 窄屏 UI
+
+同一套界面在宽度 **≤600px** 时切换为底栏导航 + 侧滑抽屉 + 全屏阅读，设计说明见 [docs/mobile-ui.md](docs/mobile-ui.md)。开发时 `npm run dev` 后用浏览器设备模式预览。
+
 ## Linux 桌面（Rust / Tauri，推荐）
 
 邮件引擎由 **Rust**（`imap` + `lettre`）实现，打包为原生 **deb**：

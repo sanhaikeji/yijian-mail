@@ -46,7 +46,7 @@ sudo dpkg -i yijian-mail_1.1.1_amd64.deb
 
 ## GitHub Release
 
-当前发布：**[v1.1.1](https://github.com/sanhaikeji/yijian-mail/releases/tag/v1.1.1)**
+当前发布：**[v1.2.0](https://github.com/sanhaikeji/yijian-mail/releases/tag/v1.2.0)**（含 Windows 安装包 CI 构建；Linux deb 见同页或仓库 `releases/`）
 
 直链下载 deb（无需整仓克隆）：
 

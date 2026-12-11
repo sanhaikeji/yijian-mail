@@ -1,6 +1,6 @@
 {
   "name": "yijian-mail",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "驿简 Mail — Linux 邮件客户端（IMAP 收取 / SMTP 发送）",
   "private": true,
   "type": "module",
@@ -15,6 +15,7 @@
     "electron:pack": "npm run build && electron-builder --linux",
     "tauri": "tauri",
     "build:deb": "npm run tauri build -- --bundles deb && node scripts/stage-deb.js",
+    "build:win": "npm run tauri build -- --bundles nsis",
     "tauri:dev": "tauri dev"
   },
   "build": {

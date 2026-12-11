@@ -2,8 +2,12 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="驿简 Mail —— 一套三栏式邮箱 App UI 框架，包含邮件与对话双视图、阅读线程、写信与命令面板。">
+<meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>驿简 Mail · 邮箱 UI 框架</title>
 <style>
 /* ---------------------------------------------------------------
@@ -1034,6 +1038,107 @@ kbd {
   .mail-actions .icon-btn[data-tip]::after { display: none; }
 }
 
+/* Phone · 单栏 + 底栏 + 抽屉（与桌面三栏同一套 HTML） */
+.mobile-menu-btn { display: none; margin-right: 2px; }
+.mobile-scrim, .mobile-tabbar { display: none; }
+
+@media (max-width: 600px) {
+  body { overflow: hidden; }
+  .mobile-menu-btn { display: inline-grid; }
+  .mobile-scrim {
+    display: block;
+    position: fixed; inset: 0; z-index: 80;
+    background: var(--backdrop);
+    opacity: 0; pointer-events: none;
+    transition: opacity var(--dur-2) var(--ease);
+  }
+  .app.drawer-open .mobile-scrim { opacity: 1; pointer-events: auto; }
+
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rail {
+    position: fixed; top: 0; bottom: 0; left: 0;
+    width: min(88vw, 296px);
+    z-index: 85;
+    transform: translateX(-108%);
+    transition: transform var(--dur-3) var(--ease-out);
+    box-shadow: var(--shadow-md);
+    padding-top: calc(var(--sp-3) + env(safe-area-inset-top, 0px));
+  }
+  .app.drawer-open .rail { transform: none; }
+  .app.rail-collapsed { --rail-w: min(88vw, 296px); }
+  .app.rail-collapsed .rail { width: min(88vw, 296px); }
+  .rail .brand-text, .rail .compose-btn .f-name, .rail .compose-btn kbd,
+  .rail .folder .f-name, .rail .label-item .f-name, .rail-user .user-text,
+  .rail-user .user-caret { display: flex; }
+  .rail .rail-label { display: block; }
+  .rail .storage { display: none; }
+
+  .list-col {
+    grid-column: 1;
+    min-width: 0;
+    padding-bottom: calc(54px + env(safe-area-inset-bottom, 0px));
+  }
+  .list-title-row { align-items: center; gap: 4px; }
+  .list-title { font-size: 18px; }
+  .list-sub {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--sp-2);
+  }
+  .filters {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+    mask-image: linear-gradient(90deg, #000 92%, transparent);
+  }
+  .list-foot { font-size: 11px; }
+
+  .reading {
+    position: fixed; inset: 0; z-index: 70;
+    transform: translateX(100%);
+    transition: transform var(--dur-3) var(--ease-out);
+    background: var(--surface);
+  }
+  .app.reading-open .reading { transform: none; }
+  .back-btn { display: inline-grid; }
+  .mail-head { padding-top: calc(var(--sp-3) + env(safe-area-inset-top, 0px)); }
+  .mail-subject { font-size: 17px; line-height: 1.35; }
+
+  .mobile-tabbar {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-around;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 66;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    background: color-mix(in srgb, var(--surface) 90%, transparent);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid var(--line);
+  }
+  .mobile-tabbar .tab-item {
+    flex: 1;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 3px; min-height: 44px; max-width: 72px;
+    font-size: 10px; font-weight: 600; color: var(--fg-3);
+  }
+  .mobile-tabbar .tab-item .ic { width: 20px; height: 20px; }
+  .mobile-tabbar .tab-item[aria-current="true"] { color: var(--primary-ink); }
+  .mobile-tabbar .tab-fab {
+    flex: none;
+    width: 50px; height: 50px; margin: -22px 4px 0;
+    border-radius: 50%;
+    background: var(--primary); color: var(--on-primary);
+    box-shadow: var(--shadow-md);
+  }
+  .mobile-tabbar .tab-fab .ic { stroke-width: 2; }
+  .app.reading-open .mobile-tabbar,
+  .app.drawer-open .mobile-tabbar { opacity: 0; pointer-events: none; }
+  .composer { bottom: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+}
+
 /* ---------------------------------------------------------------
    12. Motion
 ---------------------------------------------------------------- */
@@ -1098,6 +1203,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></symbol>
   <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.2l2.6 2.6 5-5.2"/></symbol>
   <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
 </svg>
 
 <div class="app" id="app" data-density="comfortable">
@@ -1140,6 +1246,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   <section class="list-col" data-component="MailList" aria-label="邮件与对话列表">
     <header class="list-head" data-component="ListHeader">
       <div class="list-title-row">
+        <button class="icon-btn mobile-menu-btn" id="mobileMenuBtn" type="button" aria-label="打开邮箱目录" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-menu"></use></svg></button>
         <h1 class="list-title" id="folderTitle">收件箱</h1>
         <span class="count-pill" id="folderCount">12</span>
         <div class="list-tools">
@@ -1257,6 +1364,25 @@ html[data-theme="dark"] .icon-moon { display: none; }
     </article>
   </main>
 </div>
+
+<div class="mobile-scrim" id="mobileScrim" aria-hidden="true"></div>
+<nav class="mobile-tabbar" id="mobileTabbar" aria-label="手机主导航">
+  <button type="button" class="tab-item" data-mobile-nav="inbox" aria-current="true">
+    <svg class="ic" aria-hidden="true"><use href="#i-inbox"></use></svg><span>收件</span>
+  </button>
+  <button type="button" class="tab-item" data-mobile-nav="sent" aria-current="false">
+    <svg class="ic" aria-hidden="true"><use href="#i-send"></use></svg><span>发件</span>
+  </button>
+  <button type="button" class="tab-item tab-fab" id="mobileComposeFab" aria-label="写信">
+    <svg class="ic ic-lg" aria-hidden="true"><use href="#i-plus"></use></svg>
+  </button>
+  <button type="button" class="tab-item" data-mobile-nav="starred" aria-current="false">
+    <svg class="ic" aria-hidden="true"><use href="#i-star"></use></svg><span>星标</span>
+  </button>
+  <button type="button" class="tab-item" data-mobile-nav="menu" aria-current="false">
+    <svg class="ic" aria-hidden="true"><use href="#i-menu"></use></svg><span>更多</span>
+  </button>
+</nav>
 
 <section class="composer" id="composer" role="dialog" aria-modal="true" aria-labelledby="composeTitle" hidden>
   <header class="compose-head">
@@ -1543,7 +1669,28 @@ html[data-theme="dark"] .icon-moon { display: none; }
   const defaultTokens = { density: '1', radius: '12px', motion: '1', listWidth: '404px' };
 
   const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isPhone = () => window.matchMedia('(max-width: 600px)').matches;
   const isNarrow = () => window.matchMedia('(max-width: 880px)').matches;
+
+  function setDrawer(open) {
+    els.app.classList.toggle('drawer-open', open);
+    const menuBtn = $('#mobileMenuBtn');
+    if (menuBtn) menuBtn.setAttribute('aria-expanded', String(!!open));
+    syncMobileTabs();
+  }
+
+  function syncMobileTabs() {
+    const bar = $('#mobileTabbar');
+    if (!bar || !isPhone()) return;
+    bar.querySelectorAll('[data-mobile-nav]').forEach(tab => {
+      const nav = tab.dataset.mobileNav;
+      let on = false;
+      if (nav === 'menu') on = els.app.classList.contains('drawer-open');
+      else if (nav === 'starred') on = state.folder === 'starred';
+      else on = state.folder === nav && !state.label;
+      tab.setAttribute('aria-current', on ? 'true' : 'false');
+    });
+  }
 
   function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
@@ -1953,6 +2100,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
         toast(err.message || '加载失败', { tone: 'alert' });
       })
       .finally(() => finishListTransition(seq));
+    syncMobileTabs();
   }
 
   function switchLabel(label) {
@@ -2695,6 +2843,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
   /* ---------- escape & shortcuts ---------- */
   function handleEscape() {
+    if (els.app.classList.contains('drawer-open')) { setDrawer(false); return; }
     const acct = $('#accountOverlay');
     if (acct && !acct.hidden && mailLive.configured) { closeAccountOverlay(); return; }
     if (!els.cmdk.hidden) { closePalette(); return; }
@@ -2872,7 +3021,32 @@ html[data-theme="dark"] .icon-moon { display: none; }
     });
     $('#backBtn').addEventListener('click', () => {
       els.app.classList.remove('reading-open');
-      if (isNarrow()) clearReading();
+      if (isNarrow() && !isPhone()) clearReading();
+    });
+
+    $('#mobileMenuBtn').addEventListener('click', () => {
+      setDrawer(!els.app.classList.contains('drawer-open'));
+    });
+    $('#mobileScrim').addEventListener('click', () => setDrawer(false));
+    $('#mobileTabbar').addEventListener('click', e => {
+      const tab = e.target.closest('[data-mobile-nav]');
+      if (!tab) return;
+      const nav = tab.dataset.mobileNav;
+      if (nav === 'menu') {
+        setDrawer(true);
+        return;
+      }
+      setDrawer(false);
+      els.app.classList.remove('reading-open');
+      switchFolder(nav);
+    });
+    $('#mobileComposeFab').addEventListener('click', () => {
+      setDrawer(false);
+      openCompose();
+    });
+    window.addEventListener('resize', () => {
+      if (!isPhone()) setDrawer(false);
+      syncMobileTabs();
     });
 
     $('#refreshBtn').addEventListener('click', refreshMail);
@@ -3031,6 +3205,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (list.length) selectMail(list[0].id, { markRead: false, animate: false });
     else clearReading();
     if (isNarrow()) els.app.classList.remove('reading-open');
+    syncMobileTabs();
   }
 
   window.MailUI = {
