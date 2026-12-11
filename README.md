@@ -11,7 +11,32 @@ Linux 邮件客户端，界面参照 `index.html` 三栏设计，支持 **IMAP �
 
 账户密码保存在本机 `~/.config/yijian-mail/account.json`（权限 600），不会写入仓库或上传。
 
-## 快速开始
+## 仓库镜像
+
+| 位置 | 地址 |
+|------|------|
+| **GitHub（国内推荐）** | https://github.com/sanhaikeji/yijian-mail |
+| Origin / Grok Build | https://cursor.com/codebase/sanhaikeji/yijian-mail |
+
+GitHub 若还是空仓库，请在本机执行一次推送，见 [docs/github-sync.md](docs/github-sync.md)。
+
+### 国内安装 deb（优先走 GitHub）
+
+```bash
+git clone --depth 1 https://github.com/sanhaikeji/yijian-mail.git
+cd yijian-mail
+sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
+sudo apt-get install -f
+```
+
+或只下安装包：
+
+```bash
+wget https://github.com/sanhaikeji/yijian-mail/raw/main/releases/yijian-mail_1.1.1_amd64.deb
+sudo dpkg -i yijian-mail_1.1.1_amd64.deb
+```
+
+## 快速开始（开发）
 
 ```bash
 npm install

@@ -1,5 +1,17 @@
 # 克隆太慢或卡在 Downloading pack 0%
 
+**优先改用 GitHub**（同步完成后）：
+
+```bash
+git clone --depth 1 https://github.com/sanhaikeji/yijian-mail.git
+cd yijian-mail
+sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
+```
+
+尚未推到 GitHub 时，维护者在本机执行 [github-sync.md](./github-sync.md) 里的 `git push github main`。
+
+---
+
 Origin 在国外，国内 `origin repo clone` 常因 **curl 过旧** 或 **多线程 git 协议** 表现为长期 `0 B/s`。
 
 ## 1. 只装客户端：下载 deb（推荐，约 2.8MB）
@@ -43,7 +55,7 @@ git -c http.version=HTTP/1.1 clone --depth 1 --progress \
 
 ```bash
 sha256sum -c <<'EOF'
-581ab3034b0e966c58c07833d5aadb303998a78168b6217bee683ebd33c7457f  yijian-mail_1.1.1_amd64.deb
+e20d4c6a26762ef1d04fc82f37a44ca6dca4580527071fa71bd456c818a14d37  yijian-mail_1.1.1_amd64.deb
 EOF
 ```
 
