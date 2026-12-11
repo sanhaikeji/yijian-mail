@@ -6,12 +6,18 @@
 |------|------|
 | `yijian-mail_1.1.1_amd64.deb` | Ubuntu/Debian 64 位（包名为 `yijian-mail`） |
 
-安装：
+安装（只拉本目录，不要整仓克隆）：
 
 ```bash
-sudo dpkg -i yijian-mail_1.1.1_amd64.deb
-# 若有依赖问题：
-sudo apt-get install -f
+origin auth login   # 已登录可跳过
+
+git clone --depth 1 --filter=blob:none --sparse \
+  https://origin.cursor.com/sanhaikeji/yijian-mail.git
+cd yijian-mail
+git sparse-checkout set releases
+
+sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
+sudo apt-get install -f   # 仅当缺依赖时
 ```
 
 自行从源码打包：

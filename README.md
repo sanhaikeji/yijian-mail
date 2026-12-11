@@ -53,8 +53,19 @@ npm run build:deb
 
 仓库内已附带当前版本的 deb：`releases/yijian-mail_1.1.1_amd64.deb`
 
+**不要整仓 `origin repo clone`。** 安装包只有约 2.8MB，用浅克隆 + 稀疏检出只拉 `releases/`：
+
 ```bash
+origin auth login   # 已登录可跳过
+
+git clone --depth 1 --filter=blob:none --sparse \
+  https://origin.cursor.com/sanhaikeji/yijian-mail.git
+cd yijian-mail
+git sparse-checkout set releases
+
 sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
+# 缺依赖时：
+sudo apt-get install -f
 ```
 
 本地重新打包后，安装包在 `src-tauri/target/release/bundle/deb/`。
