@@ -66,6 +66,8 @@ sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
 sudo apt-get install -f
 ```
 
+克隆卡在 `Downloading pack: 0%` 时，见 [docs/clone-troubleshooting.md](docs/clone-troubleshooting.md)（先升级 curl，再单连接浅克隆）。
+
 若提示无法访问该地址，改用已登录的 Origin CLI：
 
 ```bash

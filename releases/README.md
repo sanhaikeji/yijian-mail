@@ -4,7 +4,13 @@
 
 | 文件 | 说明 |
 |------|------|
-| `yijian-mail_1.1.1_amd64.deb` | Ubuntu/Debian 64 位（包名为 `yijian-mail`） |
+| `yijian-mail_1.1.1_amd64.deb` | Ubuntu/Debian 64 位（包名 `yijian-mail`，SHA256 见下） |
+
+SHA256：
+
+```
+e20d4c6a26762ef1d04fc82f37a44ca6dca4580527071fa71bd456c818a14d37
+```
 
 安装（只拉本目录，不要整仓克隆）：
 
