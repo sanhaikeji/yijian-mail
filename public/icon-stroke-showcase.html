@@ -72,10 +72,12 @@
   .card svg.preview * {
     fill: none !important;
     stroke: currentColor;
-    stroke-width: 1.6;
+    stroke-width: 1.05;
     stroke-linecap: round;
     stroke-linejoin: round;
-    vector-effect: non-scaling-stroke;
+  }
+  .illu-card svg.preview * {
+    stroke-width: 2.4;
   }
   .card .name { font-size: 12.5px; font-weight: 600; text-align: center; }
   .card .meta { font-size: 10px; color: var(--muted); text-align: center; line-height: 1.35; }
@@ -359,7 +361,6 @@ function commitComplete(slots, dashed) {
     el.style.transition = 'none';
     el.style.opacity = '1';
     el.style.transform = 'none';
-    el.removeAttribute('pathLength');
     if (dashed && !slot.dot) {
       el.style.strokeDasharray = dashed;
       el.style.strokeDashoffset = '0';
@@ -370,22 +371,41 @@ function commitComplete(slots, dashed) {
   });
 }
 
+function measureLen(el) {
+  if (typeof el.getTotalLength === 'function') {
+    try {
+      const n = el.getTotalLength();
+      if (n > 0.2) return n;
+    } catch { /* rect/circle fallback below */ }
+  }
+  if (el.tagName === 'circle') return 2 * Math.PI * Number(el.getAttribute('r') || 4);
+  if (el.tagName === 'rect') {
+    const w = Number(el.getAttribute('width') || 0);
+    const h = Number(el.getAttribute('height') || 0);
+    return 2 * (w + h);
+  }
+  return 8;
+}
+
 function primeDraw(slot) {
   const el = slot.el;
   el.style.animation = 'none';
   el.style.transition = 'none';
   el.style.transform = 'none';
+  el.removeAttribute('pathLength');
   if (slot.dot) {
     el.style.strokeDasharray = 'none';
     el.style.strokeDashoffset = '0';
     el.style.opacity = '0';
     el.style.transformBox = 'fill-box';
     el.style.transformOrigin = 'center';
+    slot.len = 1;
     return;
   }
-  el.setAttribute('pathLength', '1');
-  el.style.strokeDasharray = '1';
-  el.style.strokeDashoffset = '1';
+  slot.len = measureLen(el);
+  const span = slot.len + 1.5;
+  el.style.strokeDasharray = String(span);
+  el.style.strokeDashoffset = String(span);
   el.style.opacity = '1';
 }
 
@@ -396,9 +416,9 @@ function paintProgress(slot, p) {
     el.style.transform = `scale(${0.72 + 0.28 * p})`;
     return;
   }
-  el.setAttribute('pathLength', '1');
-  el.style.strokeDasharray = '1';
-  el.style.strokeDashoffset = String(1 - p);
+  const span = slot.len + 1.5;
+  el.style.strokeDasharray = String(span);
+  el.style.strokeDashoffset = String(span * (1 - p));
   el.style.opacity = '1';
 }
 
@@ -422,12 +442,19 @@ function runStrokeTimeline(svg, cfg, { loop, dashed } = {}) {
   if (!slots.length) return;
 
   const slow = cfg.slow || 1;
-  const strokeMs = 720 * slow;
   const holdMs = 1100;
-  const drawMs = slots.length * strokeMs;
+  slots.forEach(primeDraw);
+  const weights = slots.map((slot) => Math.max(slot.dot ? 6 : slot.len, 4));
+  const weightSum = weights.reduce((sum, n) => sum + n, 0);
+  const drawMs = Math.min(3200, Math.max(1500, 1100 + slots.length * 90)) * slow;
+  let cursor = 0;
+  slots.forEach((slot, i) => {
+    slot.start = cursor;
+    slot.dur = drawMs * (weights[i] / weightSum);
+    cursor += slot.dur;
+  });
   const eraseMs = drawMs;
   const cycle = drawMs + holdMs + eraseMs;
-  slots.forEach(primeDraw);
 
   const state = { raf: 0 };
   svg._anim = state;
@@ -450,16 +477,15 @@ function runStrokeTimeline(svg, cfg, { loop, dashed } = {}) {
   }
 
   function drawAt(local) {
-    slots.forEach((slot, i) => {
-      paintProgress(slot, smoothstep((local - i * strokeMs) / strokeMs));
+    slots.forEach((slot) => {
+      paintProgress(slot, smoothstep((local - slot.start) / slot.dur));
     });
   }
 
   function eraseAt(local) {
-    const slice = eraseMs / slots.length;
-    slots.forEach((slot, i) => {
-      const order = slots.length - 1 - i;
-      paintProgress(slot, 1 - smoothstep((local - order * slice) / slice));
+    slots.forEach((slot) => {
+      const start = drawMs - (slot.start + slot.dur);
+      paintProgress(slot, 1 - smoothstep((local - start) / slot.dur));
     });
   }
 
