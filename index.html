@@ -566,6 +566,8 @@ kbd {
 .mi-star.is-on { opacity: 1; }
 .mi-star.is-on { color: var(--warn); }
 .mi-star.is-on .ic { fill: currentColor; }
+.mi-star.is-on .ic path,
+.icon-btn[aria-pressed="true"] .star-glyph path { fill: currentColor; }
 
 .list-foot {
   flex: none;
@@ -1749,6 +1751,126 @@ html[data-theme="dark"] .icon-moon { display: none; }
       !!window.IconStroke;
   }
 
+  function iconIdForSvg(svg) {
+    if (!svg) return null;
+    if (svg.dataset.ic) return svg.dataset.ic;
+    if (svg.dataset.strokeIcon) return svg.dataset.strokeIcon;
+    const use = svg.querySelector('use');
+    if (use) {
+      const href = use.getAttribute('href') || use.getAttribute('xlink:href') || '';
+      const m = href.match(/#i-(.+)/);
+      if (m) return m[1];
+    }
+    return null;
+  }
+
+  function themeGlyphId() {
+    return (document.documentElement.dataset.theme || 'light') === 'dark' ? 'sun' : 'moon';
+  }
+
+  function remountIconSvg(svg, id) {
+    if (!svg || svg.dataset.strokeMounted !== '1') return;
+    const cls = svg.getAttribute('class') || '';
+    svg.replaceChildren();
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '#i-' + id);
+    svg.appendChild(use);
+    delete svg.dataset.strokeMounted;
+    delete svg.dataset.strokeIcon;
+    delete svg.dataset.strokeMode;
+    svg.removeAttribute('style');
+    svg.setAttribute('class', cls);
+    svg.classList.remove('ic-stroke');
+  }
+
+  function strokeOnce(svg, iconId) {
+    if (!strokeMotion()) return;
+    const IS = window.IconStroke;
+    if (!svg || !IS) return;
+    const id = iconId || iconIdForSvg(svg);
+    if (!id) return;
+    IS.once(IS.upgradeSvg(svg), id);
+  }
+
+  function strokeStaggerIn(root, selector, stepMs, maxCount) {
+    if (!strokeMotion() || !root) return;
+    const scope = typeof root === 'string' ? document.querySelector(root) : root;
+    if (!scope) return;
+    const svgs = selector
+      ? [...scope.querySelectorAll(selector)]
+      : [...scope.querySelectorAll('svg.ic')];
+    const n = maxCount != null ? Math.min(svgs.length, maxCount) : svgs.length;
+    for (let i = 0; i < n; i += 1) {
+      const svg = svgs[i];
+      setTimeout(() => strokeOnce(svg, iconIdForSvg(svg)), (stepMs || 40) * i);
+    }
+  }
+
+  function strokePaletteResults() {
+    strokeStaggerIn(els.cmdkList, '.palette-item svg.ic', 30, 14);
+  }
+
+  function strokeComposeChrome() {
+    const box = els.composer;
+    if (!box) return;
+    strokeOnce(box.querySelector('#composeMin svg'), 'chevron-down');
+    strokeOnce(box.querySelector('#composeClose svg'), 'close');
+    strokeStaggerIn(box.querySelector('.compose-foot'), 'svg.ic', 55, 4);
+  }
+
+  function strokeMailReadChrome() {
+    const view = els.mailView;
+    if (!view || view.hidden) return;
+    strokeStaggerIn(view.querySelector('.mail-head-top'), 'svg.ic', 38, 6);
+    strokeStaggerIn(view.querySelector('.mail-actions'), 'svg.ic', 38, 6);
+    strokeStaggerIn(els.reply, 'svg.ic', 42, 6);
+  }
+
+  function strokeThreadArt() {
+    strokeStaggerIn(els.thread, 'svg.ic', 26, 18);
+  }
+
+  function strokeListEmptyGlyph() {
+    const svg = els.empty.querySelector('svg.ic');
+    if (svg) strokeOnce(svg);
+  }
+
+  function strokeErrorGlyph() {
+    const svg = els.error.querySelector('svg.ic');
+    if (svg) strokeOnce(svg);
+  }
+
+  function strokeToastIcon(el) {
+    const svg = el && el.querySelector('svg.ic');
+    if (svg) requestAnimationFrame(() => strokeOnce(svg));
+  }
+
+  function mobileTabIconId(tab) {
+    const nav = tab && tab.dataset.mobileNav;
+    if (nav === 'inbox') return 'inbox';
+    if (nav === 'sent') return 'send';
+    if (nav === 'starred') return 'star';
+    if (nav === 'menu') return 'menu';
+    return iconIdForSvg(tab && tab.querySelector('svg.ic'));
+  }
+
+  function bindStrokeClicks() {
+    document.addEventListener('click', e => {
+      if (!strokeMotion()) return;
+      const hit = e.target.closest(
+        '.icon-btn, .compose-btn, .mi-star, .menu-item, .palette-item, .mobile-tabbar .tab-item, ' +
+        '.attach, .origin-toggle, .history-toggle, .search-clear, .draft-note .icon-wrap'
+      );
+      if (!hit) return;
+      if (hit.id === 'refreshBtn') return;
+      const svg = hit.querySelector('svg.ic');
+      if (!svg) return;
+      let id = iconIdForSvg(svg);
+      if (hit.classList.contains('tab-item')) id = mobileTabIconId(hit);
+      strokeOnce(svg, id);
+    });
+  }
+
   function folderIconId(folderId) {
     const f = FOLDERS.find(x => x.id === folderId);
     return f ? f.icon : folderId;
@@ -1784,11 +1906,16 @@ html[data-theme="dark"] .icon-moon { display: none; }
     const IS = window.IconStroke;
     const steps = [
       ['.brand-mark svg', 'mail', 0],
-      ['#composeBtn svg', 'plus', 100],
-      ['#refreshBtn svg', 'refresh', 180],
-      ['.search .ic', 'search', 260],
-      ['#settingsBtn svg', 'settings', 340],
-      ['#mobileComposeFab svg', 'plus', 420]
+      ['#composeBtn svg', 'plus', 90],
+      ['#railToggle svg', 'panel', 130],
+      ['#themeBtn svg', themeGlyphId(), 170],
+      ['#settingsBtn svg', 'settings', 210],
+      ['#refreshBtn svg', 'refresh', 250],
+      ['#densityBtn svg', 'sliders', 290],
+      ['#mobileMenuBtn svg', 'menu', 330],
+      ['.search .ic', 'search', 370],
+      ['#mobileComposeFab svg', 'plus', 450],
+      ['.user-caret', 'chevron-down', 490]
     ];
     steps.forEach(([sel, id, ms]) => {
       const el = document.querySelector(sel);
@@ -1797,7 +1924,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
     });
     mountFolderIcons(true);
     const emptyArt = document.querySelector('.empty-art');
-    if (emptyArt) setTimeout(() => IS.onceEmpty(emptyArt), 480);
+    if (emptyArt) setTimeout(() => IS.onceEmpty(emptyArt), 520);
+    setTimeout(() => strokeStaggerIn('#mobileTabbar', 'svg.ic', 48, 5), 560);
     state.strokeReady = true;
     state._folderAnimKey = state.folder + '|' + (state.label || '');
   }
@@ -1924,7 +2052,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
         '<span class="mi-side">' +
           '<time class="mi-time">' + esc(mail.time) + '</time>' +
           '<span class="mi-flags">' +
-            '<svg class="ic mi-clip" aria-hidden="true"><use href="#i-paperclip"></use></svg>' +
+            '<svg class="ic mi-clip" data-ic="paperclip" aria-hidden="true"><use href="#i-paperclip"></use></svg>' +
             '<span class="unread-dot" aria-hidden="true"></span>' +
             '<button class="mi-star' + (mail.starred ? ' is-on' : '') + '" type="button" data-star="' + mail.id +
               '" aria-label="' + (mail.starred ? '取消星标' : '加星标') + '" aria-pressed="' + String(!!mail.starred) + '">' +
@@ -1980,6 +2108,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       els.empty.hidden = true;
       els.error.hidden = false;
       renderErrorState();
+      requestAnimationFrame(() => strokeErrorGlyph());
       return;
     }
     els.error.hidden = true;
@@ -1988,6 +2117,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       els.list.innerHTML = '';
       els.empty.hidden = false;
       renderEmptyState();
+      requestAnimationFrame(() => strokeListEmptyGlyph());
       if (state.preview === 'empty') {
         els.folderCount.textContent = '0';
         els.listTotal.textContent = '0';
@@ -2104,6 +2234,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
         { duration: 260, easing: 'cubic-bezier(.16,1,.3,1)' }
       );
     }
+    requestAnimationFrame(() => {
+      strokeMailReadChrome();
+      strokeThreadArt();
+    });
   }
 
   function clearReading() {
@@ -2164,6 +2298,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       '<span>' + esc(message) + '</span>' +
       (options.action ? '<button class="toast-act" type="button">' + esc(options.action.label) + '</button>' : '');
     els.toasts.appendChild(el);
+    strokeToastIcon(el);
     let timer = setTimeout(dismiss, 4200);
     function dismiss() {
       clearTimeout(timer);
@@ -2456,6 +2591,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   function openMenu() {
     els.mailMenu.hidden = false;
     els.moreBtn.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => strokeStaggerIn(els.mailMenu, '.menu-item svg.ic', 34, 8));
   }
   function closeMenu() {
     els.mailMenu.hidden = true;
@@ -2528,6 +2664,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     els.composer.classList.remove('is-min');
     els.composer.hidden = false;
     requestAnimationFrame(() => els.composer.classList.add('is-open'));
+    requestAnimationFrame(() => strokeComposeChrome());
     setTimeout(() => {
       if (data.to) els.cmpSub.focus();
       else els.cmpTo.focus();
@@ -2682,8 +2819,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
     $$('#themePicker button').forEach(btn => {
       btn.setAttribute('aria-pressed', String(btn.dataset.themeSet === theme));
     });
+    const glyphId = theme === 'dark' ? 'sun' : 'moon';
+    remountIconSvg(els.themeGlyph, glyphId);
     const use = els.themeGlyph.querySelector('use');
-    if (use) use.setAttribute('href', theme === 'dark' ? '#i-sun' : '#i-moon');
+    if (use) use.setAttribute('href', '#i-' + glyphId);
     $('#themeBtn').setAttribute('data-tip', theme === 'dark' ? '切换到浅色' : '切换到深色');
   }
 
@@ -2740,7 +2879,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
       syncThemeUI();
       syncSettingsUI();
     };
-    if (reduceMotion()) { swap(); return; }
+    if (reduceMotion()) {
+      swap();
+      requestAnimationFrame(() => strokeOnce(els.themeGlyph, themeGlyphId()));
+      return;
+    }
     const rect = evt && evt.currentTarget ? evt.currentTarget.getBoundingClientRect() : null;
     const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 96;
     const y = rect ? rect.top + rect.height / 2 : window.innerHeight - 96;
@@ -2763,6 +2906,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     });
     wipeTimers.push(setTimeout(() => {
       swap();
+      strokeOnce(els.themeGlyph, themeGlyphId());
       wipe.style.transition = 'opacity 200ms ease-out';
       wipe.style.opacity = '0';
     }, 360));
@@ -2827,6 +2971,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     els.settingsPop.hidden = false;
     syncSettingsUI();
     requestAnimationFrame(() => els.settingsPop.classList.add('is-open'));
+    requestAnimationFrame(() => strokeOnce($('#settingsClose svg'), 'close'));
   }
   function closeSettings() {
     if (els.settingsPop.hidden) return;
@@ -2905,6 +3050,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
     state.paletteIndex = 0;
     renderPalette('');
     requestAnimationFrame(() => els.cmdk.classList.add('is-open'));
+    requestAnimationFrame(() => {
+      strokeOnce(els.cmdk.querySelector('.palette-input svg.ic'), 'search');
+      strokePaletteResults();
+    });
     setTimeout(() => els.cmdkInput.focus(), 60);
   }
 
@@ -2930,7 +3079,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
       el.setAttribute('aria-selected', String(i === state.paletteIndex));
     });
     const active = els.cmdkList.querySelector('.palette-item[aria-selected="true"]');
-    if (active) active.scrollIntoView({ block: 'nearest' });
+    if (active) {
+      active.scrollIntoView({ block: 'nearest' });
+      strokeOnce(active.querySelector('svg.ic'));
+    }
   }
 
   function openFromPalette(mail) {
@@ -2968,6 +3120,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   }
 
   function bindEvents() {
+    bindStrokeClicks();
     els.folderList.addEventListener('click', e => {
       const btn = e.target.closest('[data-folder]');
       if (btn) switchFolder(btn.dataset.folder);
@@ -3034,6 +3187,9 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
     els.replyTrigger.addEventListener('click', () => {
       els.reply.dataset.open = 'true';
+      requestAnimationFrame(() => {
+        strokeStaggerIn(els.reply.querySelector('.editor-toolbar'), 'svg.ic', 44, 6);
+      });
       setTimeout(() => els.replyArea.focus(), 80);
     });
     $('#replyCancel').addEventListener('click', () => { els.reply.dataset.open = 'false'; });
