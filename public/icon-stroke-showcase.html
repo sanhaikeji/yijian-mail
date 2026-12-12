@@ -147,6 +147,9 @@
     0% { stroke-dashoffset: 0; }
     100% { stroke-dashoffset: -36; }
   }
+  .card svg.preview * {
+    transition: stroke-dashoffset 0s;
+  }
   .card.is-settled svg.preview * {
     stroke-dashoffset: 0 !important;
     opacity: 1 !important;
@@ -380,6 +383,16 @@ function clearCardTimers(svg) {
   svg._onceTimer = null;
 }
 
+function haltDrawing(svg) {
+  clearCardTimers(svg);
+  svg.style.animation = 'none';
+  svg.style.transform = 'none';
+  svg.querySelectorAll('path, rect, circle').forEach((el) => {
+    el.style.animation = 'none';
+    el.style.transition = '';
+  });
+}
+
 function setCardMode(card, mode) {
   card.dataset.animMode = mode;
   card.classList.toggle('is-looping', mode === 'loop');
@@ -425,6 +438,7 @@ function settleIcon(svg, cfg) {
 }
 
 function applyLoopAnim(svg, cfg) {
+  haltDrawing(svg);
   const card = svg.closest('.card');
   if (card) {
     card.classList.remove('is-settled');
@@ -452,8 +466,8 @@ function applyLoopAnim(svg, cfg) {
 }
 
 function playIconOnce(svg, cfg) {
+  haltDrawing(svg);
   const card = svg.closest('.card');
-  clearCardTimers(svg);
   if (card) {
     card.classList.remove('is-settled');
     setCardMode(card, 'once');
@@ -533,6 +547,8 @@ function makeModeRow(svg, cfg, handlers) {
   onceBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     if (reducedMotion) return;
+    const mode = svg.closest('.card')?.dataset.animMode;
+    if (mode === 'loop') handlers.stop();
     handlers.once();
   });
   row.append(loopBtn, onceBtn);
@@ -594,7 +610,7 @@ function makeIllu(item) {
   }
 
   function loopIllu() {
-    clearCardTimers(svg);
+    haltDrawing(svg);
     card.classList.remove('is-settled');
     setCardMode(card, 'loop');
     void el.offsetWidth;
@@ -617,7 +633,7 @@ function makeIllu(item) {
   }
 
   function onceIllu() {
-    clearCardTimers(svg);
+    haltDrawing(svg);
     card.classList.remove('is-settled');
     setCardMode(card, 'once');
     void el.offsetWidth;

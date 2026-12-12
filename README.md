@@ -51,6 +51,10 @@ npm run dev
 
 浏览器打开 **http://127.0.0.1:4317**，首次启动按引导填写邮箱与**客户端授权码**（多数服务商不能用网页登录密码）。
 
+### SVG 图标双模式动画（实验室）
+
+开发时可打开 [http://127.0.0.1:4317/icon-stroke-showcase.html](http://127.0.0.1:4317/icon-stroke-showcase.html)：默认静止线稿，每个图标可选 **循环** 或 **一次** 描边动画。清单与说明见 [docs/svg-icon-catalog.md](docs/svg-icon-catalog.md)。
+
 ### 常见邮箱
 
 | 类型 | 说明 |
