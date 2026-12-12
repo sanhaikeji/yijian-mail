@@ -4,6 +4,7 @@
   "type": "module",
   "description": "驿简 Mail · SVG 图标双模式动画实验室",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "dev": "PORT=4317 node server.js"
   }
 }
