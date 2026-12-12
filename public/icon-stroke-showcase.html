@@ -166,7 +166,7 @@
 
 <div class="wrap">
   <h1>SVG 线条动画一览</h1>
-  <p class="lead">39 个 UI 图标 + 空状态插画：入场时按各自节奏描边<strong>一次</strong>，结束后停在完整线稿。点击卡片可重播。完整列表见 <code>docs/svg-icon-catalog.md</code>。</p>
+  <p class="lead">打开页面会先显示<strong>完整线稿</strong>，约 0.4 秒后自动播放入场描边（各播一次并落定）。点击卡片可单独重播。完整列表见 <code>docs/svg-icon-catalog.md</code>。</p>
   <div class="toolbar">
     <button type="button" id="btnReplayAll">重播全部</button>
     <button type="button" id="btnSettleAll">直接显示完整图标</button>
@@ -229,8 +229,10 @@ const ILLU = [
   { name: '点缀圆', hint: '圆点浮现', className: 'art-dot', tag: 'circle', html: '<circle cx="75" cy="88" r="2.6" class="art-dot"/>', dot: true },
 ];
 
-const TIMELINE = 2.8;
-const STROKE_DUR = 0.52;
+const TIMELINE = 1;
+const STROKE_DUR = 0.55;
+const ENTRANCE_DELAY_MS = 420;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function maxDelay(cfg) {
   const d = cfg.delays || [0];
@@ -336,7 +338,7 @@ function makeCard(cfg) {
   hint.className = 'anim-hint';
   hint.textContent = cfg.hint;
   card.append(title, meta, hint);
-  playIconAnim(svg, cfg);
+  settleIcon(svg, cfg);
   card.addEventListener('click', () => playIconAnim(svg, cfg, { replay: true }));
   return card;
 }
@@ -389,36 +391,49 @@ function makeIllu(item) {
     }, STROKE_DUR * 1000 + 50);
   }
 
-  playIllu(false);
-  card.addEventListener('click', () => playIllu(true));
-  return card;
-}
-
-const grid = document.getElementById('iconGrid');
-CATALOG.forEach(cfg => grid.appendChild(makeCard(cfg)));
-const illuGrid = document.getElementById('illuGrid');
-ILLU.forEach(item => illuGrid.appendChild(makeIllu(item)));
-
-document.getElementById('stats').textContent = CATALOG.length + ' 图标 + ' + ILLU.length + ' 插画元素';
-
-document.getElementById('btnReplayAll').addEventListener('click', () => {
-  grid.querySelectorAll('.card svg.preview').forEach((svg, idx) => {
-    playIconAnim(svg, CATALOG[idx], { replay: true });
-  });
-  illuGrid.querySelectorAll('.card').forEach(card => card.click());
-});
-
-if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  grid.querySelectorAll('.card svg.preview').forEach((svg, idx) => settleIcon(svg, CATALOG[idx]));
-  illuGrid.querySelectorAll('.card svg.preview').forEach(svg => {
-    const card = svg.closest('.card');
-    const el = svg.firstElementChild;
+  function settleIllu() {
     card.classList.add('is-settled');
     el.style.animation = 'none';
     el.style.opacity = '1';
     el.style.strokeDashoffset = '0';
     el.style.transform = 'scale(1)';
-    if (el.classList.contains('art-dash')) el.style.strokeDasharray = '5 4';
+    if (dashPattern) el.style.strokeDasharray = dashPattern;
+    else {
+      const len = lengthOf(el);
+      el.style.strokeDasharray = String(len);
+    }
+  }
+  settleIllu();
+  card.addEventListener('click', () => playIllu(true));
+  return { card, replay: () => playIllu(true) };
+}
+
+const grid = document.getElementById('iconGrid');
+CATALOG.forEach(cfg => grid.appendChild(makeCard(cfg)));
+const illuGrid = document.getElementById('illuGrid');
+const illuReplays = [];
+ILLU.forEach(item => {
+  const { card, replay } = makeIllu(item);
+  illuGrid.appendChild(card);
+  illuReplays.push(replay);
+});
+
+document.getElementById('stats').textContent = CATALOG.length + ' 图标 + ' + ILLU.length + ' 插画元素';
+
+function replayAllIcons() {
+  grid.querySelectorAll('.card svg.preview').forEach((svg, idx) => {
+    playIconAnim(svg, CATALOG[idx], { replay: true });
+  });
+  illuReplays.forEach(replay => replay());
+}
+
+document.getElementById('btnReplayAll').addEventListener('click', replayAllIcons);
+
+if (!reducedMotion) {
+  window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
+      window.setTimeout(replayAllIcons, ENTRANCE_DELAY_MS);
+    });
   });
 }
 
