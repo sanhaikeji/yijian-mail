@@ -4,13 +4,14 @@
 
 | 文件 | 说明 |
 |------|------|
-| `yijian-mail_1.2.2_amd64.deb` | **当前** Ubuntu/Debian 64 位（包名 `yijian-mail`） |
+| `yijian-mail_1.2.3_amd64.deb` | **当前** Ubuntu/Debian 64 位（包名 `yijian-mail`） |
+| `yijian-mail_1.2.2_amd64.deb` | 上一版 |
 | `yijian-mail_1.1.1_amd64.deb` | 旧版留存 |
 
-SHA256（1.2.2）：
+SHA256（1.2.3）：
 
 ```
-e20d4c6a26762ef1d04fc82f37a44ca6dca4580527071fa71bd456c818a14d37
+8e8bc05317f958215c15aae8851d5918d795943a08cd8e7e033b9e7a4660c68e
 ```
 
 安装（只拉本目录，不要整仓克隆）：
@@ -21,7 +22,7 @@ origin auth login   # 已登录可跳过
 git clone --depth 1 https://origin.cursor.com/sanhaikeji/yijian-mail.git yijian-mail
 cd yijian-mail
 bash scripts/install-linux-deps.sh   # WebKitGTK 4.1 等运行库
-sudo dpkg -i releases/yijian-mail_1.2.2_amd64.deb
+sudo dpkg -i releases/yijian-mail_1.2.3_amd64.deb
 sudo apt-get install -f   # 仅当仍有缺包
 ```
 
@@ -32,7 +33,7 @@ HTTPS 拉不下来时：
 ```bash
 origin repo clone sanhaikeji/yijian-mail
 cd yijian-mail
-sudo dpkg -i releases/yijian-mail_1.2.2_amd64.deb
+sudo dpkg -i releases/yijian-mail_1.2.3_amd64.deb
 ```
 
 自行从源码打包：

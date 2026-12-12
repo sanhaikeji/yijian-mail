@@ -1,6 +1,6 @@
 [package]
 name = "yijian-mail"
-version = "1.2.2"
+version = "1.2.3"
 description = "驿简 Mail — Linux IMAP/SMTP 邮件客户端"
 authors = ["sanhaikeji"]
 edition = "2021"

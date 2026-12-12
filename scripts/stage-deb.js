@@ -25,8 +25,15 @@ if (!debs.length) {
   process.exit(1);
 }
 
+const preferred = debs.find((f) => f === outName) || debs.find((f) => f.includes(`_${version}_`));
+const chosen = preferred || debs.sort((a, b) => {
+  const ta = fs.statSync(path.join(bundleDir, a)).mtimeMs;
+  const tb = fs.statSync(path.join(bundleDir, b)).mtimeMs;
+  return tb - ta;
+})[0];
+
 fs.mkdirSync(outDir, { recursive: true });
-const src = path.join(bundleDir, debs[0]);
+const src = path.join(bundleDir, chosen);
 const dest = path.join(outDir, outName);
 fs.copyFileSync(src, dest);
-console.log(`已复制到 ${path.relative(root, dest)}`);
+console.log(`已复制到 ${path.relative(root, dest)}（来源 ${chosen}）`);
