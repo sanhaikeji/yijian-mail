@@ -1254,12 +1254,12 @@ html[data-theme="dark"] .icon-moon { display: none; }
         <button class="icon-btn" id="settingsBtn" data-tip="外观与密度" aria-label="打开外观设置" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-settings"></use></svg></button>
       </div>
       <div class="storage">
-        <span>已用 3.2 GB · 剩余 11.8 GB</span>
-        <div class="storage-bar" aria-hidden="true"><i style="flex:3.2"></i><b style="flex:11.8"></b></div>
+        <span id="storageLabel">邮箱容量由服务商提供</span>
+        <div class="storage-bar" aria-hidden="true" id="storageBar" hidden></div>
       </div>
       <button class="rail-user" id="userBtn" aria-label="账户与外观设置">
-        <span class="avatar sm tone-product">我</span>
-        <span class="user-text"><span class="user-name">周屿</span><span class="user-mail">zoe@yijian.design</span></span>
+        <span class="avatar sm tone-product" id="railAvatar">?</span>
+        <span class="user-text"><span class="user-name" id="railUserName">未登录</span><span class="user-mail" id="railUserMail">请绑定邮箱</span></span>
         <svg class="ic ic-xs user-caret" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
       </button>
     </div>
@@ -1570,8 +1570,18 @@ html[data-theme="dark"] .icon-moon { display: none; }
   let MAILS = [];
   let mailLive = { configured: false, apiBase: '/api' };
 
+  function tauriInvokeFn() {
+    const core = window.__TAURI__ && window.__TAURI__.core;
+    if (core && typeof core.invoke === 'function') return core.invoke.bind(core);
+    const internals = window.__TAURI_INTERNALS__;
+    if (internals && typeof internals.invoke === 'function') {
+      return (cmd, args, options) => internals.invoke(cmd, args, options);
+    }
+    return null;
+  }
+
   async function apiJson(path, opts) {
-    const tauriInvoke = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
+    const tauriInvoke = tauriInvokeFn();
     if (typeof tauriInvoke === 'function') {
       const method = (opts && opts.method) || 'GET';
       let body = null;
@@ -1603,7 +1613,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (state.label) params.set('label', state.label);
     const data = await apiJson('/mail?' + params.toString());
     applyMailsFromServer(data.mails);
-    if (data.status) mailLive.configured = !!data.status.configured;
+    if (data.status) {
+      mailLive.configured = !!data.status.configured;
+      applyAccountChrome(data.status);
+    }
     return data;
   }
 
@@ -2732,17 +2745,22 @@ html[data-theme="dark"] .icon-moon { display: none; }
   }
 
   function applyAccountChrome(st) {
-    const nameEl = document.querySelector('.user-name');
-    const mailEl = document.querySelector('.user-mail');
     if (!st || !st.configured || !st.email) return;
-    const email = st.email;
-    const name = st.displayName || email.split('@')[0];
+    const email = String(st.email).trim();
+    const name = (st.displayName && String(st.displayName).trim()) || email.split('@')[0];
     const letter = accountAvatarLetter(name, email);
+    const nameEl = $('#railUserName') || document.querySelector('.user-name');
+    const mailEl = $('#railUserMail') || document.querySelector('.user-mail');
     if (nameEl) nameEl.textContent = name;
     if (mailEl) mailEl.textContent = email;
-    const railAvatar = document.querySelector('.rail-user .avatar');
+    const railAvatar = $('#railAvatar') || document.querySelector('.rail-user .avatar');
     if (railAvatar) railAvatar.textContent = letter;
     if (els.replyAvatar) els.replyAvatar.textContent = letter;
+    ME.name = name;
+    ME.email = email;
+    ME.avatar = letter;
+    const storageBar = $('#storageBar');
+    if (storageBar) storageBar.hidden = true;
   }
 
   function toastAfterMailboxSync(syncMeta) {
@@ -3513,8 +3531,9 @@ html[data-theme="dark"] .icon-moon { display: none; }
         openAccountOverlay(true);
       }
     } catch (err) {
-      const inTauri = !!(window.__TAURI__ && window.__TAURI__.core);
-      toast(inTauri ? '邮件引擎启动失败' : '邮件服务未启动：请运行 npm run dev', { tone: 'alert' });
+      const inTauri = !!tauriInvokeFn();
+      toast(inTauri ? '邮件引擎启动失败，请重启应用' : '邮件服务未启动：请运行 npm run dev 或使用桌面安装包', { tone: 'alert' });
+      if (!mailLive.configured) openAccountOverlay(true);
     }
     renderList();
     const list = visibleMails();
