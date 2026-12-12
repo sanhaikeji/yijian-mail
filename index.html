@@ -1154,6 +1154,26 @@ kbd {
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 .is-spinning { animation: spin 0.75s linear infinite; }
+@keyframes ic-loop-stroke-short {
+  0% { stroke-dashoffset: var(--len); opacity: 0.48; }
+  18% { opacity: 1; }
+  22%, 72% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: var(--len); opacity: 0.48; }
+}
+@keyframes ic-dot-pulse {
+  0%, 100% { opacity: 0.25; transform: scale(0.6); }
+  45%, 55% { opacity: 1; transform: scale(1); }
+}
+@keyframes ic-star-pop {
+  0%, 100% { transform: scale(0.92); }
+  50% { transform: scale(1.06); }
+}
+@keyframes ic-chevron-nudge {
+  0%, 100% { transform: translate(var(--nudge-x, 0), var(--nudge-y, 0)); }
+  50% { transform: translate(0, 0); }
+}
+@keyframes ic-loop-spin { to { transform: rotate(360deg); } }
+.ic-stroke path, .ic-stroke rect, .ic-stroke circle { vector-effect: none; }
 html[data-theme="light"] .icon-sun { display: none; }
 html[data-theme="dark"] .icon-moon { display: none; }
 
@@ -1519,6 +1539,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <div class="theme-wipe" id="themeWipe" hidden></div>
 
+<script src="/icon-stroke-engine.js"></script>
 <script>
 (() => {
   'use strict';
@@ -1719,7 +1740,66 @@ html[data-theme="dark"] .icon-moon { display: none; }
     return tpl.innerHTML;
   }
   function icon(name, cls) {
-    return '<svg class="ic ' + (cls || '') + '" aria-hidden="true"><use href="#i-' + name + '"></use></svg>';
+    return '<svg class="ic ' + (cls || '') + '" data-ic="' + name + '" aria-hidden="true"><use href="#i-' + name + '"></use></svg>';
+  }
+
+  function strokeMotion() {
+    return prefs.motion > 0.08 &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
+      !!window.IconStroke;
+  }
+
+  function folderIconId(folderId) {
+    const f = FOLDERS.find(x => x.id === folderId);
+    return f ? f.icon : folderId;
+  }
+
+  function mountFolderIcons(playOnce) {
+    const IS = window.IconStroke;
+    $$('#folderList .folder svg').forEach((svg, i) => {
+      const btn = svg.closest('.folder');
+      if (!btn) return;
+      const ic = folderIconId(btn.dataset.folder);
+      if (!IS) return;
+      const node = IS.upgradeSvg(svg);
+      if (!playOnce || !strokeMotion()) {
+        IS.settle(node, ic);
+        return;
+      }
+      setTimeout(() => IS.once(node, ic), 48 + i * 68);
+    });
+  }
+
+  function animateActiveFolderIcon() {
+    if (!strokeMotion()) return;
+    const btn = document.querySelector('.folder[aria-current="true"]');
+    if (!btn) return;
+    const svg = btn.querySelector('svg');
+    if (!svg) return;
+    window.IconStroke.once(window.IconStroke.upgradeSvg(svg), folderIconId(btn.dataset.folder));
+  }
+
+  function strokeMailIntro() {
+    if (!strokeMotion()) return;
+    const IS = window.IconStroke;
+    const steps = [
+      ['.brand-mark svg', 'mail', 0],
+      ['#composeBtn svg', 'plus', 100],
+      ['#refreshBtn svg', 'refresh', 180],
+      ['.search .ic', 'search', 260],
+      ['#settingsBtn svg', 'settings', 340],
+      ['#mobileComposeFab svg', 'plus', 420]
+    ];
+    steps.forEach(([sel, id, ms]) => {
+      const el = document.querySelector(sel);
+      if (!el) return;
+      setTimeout(() => IS.once(IS.upgradeSvg(el), id), ms);
+    });
+    mountFolderIcons(true);
+    const emptyArt = document.querySelector('.empty-art');
+    if (emptyArt) setTimeout(() => IS.onceEmpty(emptyArt), 480);
+    state.strokeReady = true;
+    state._folderAnimKey = state.folder + '|' + (state.label || '');
   }
   function mailTone(mail) {
     return mail.tone || TAG_TONE[mail.tags[0]] || 'system';
@@ -1752,6 +1832,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       '<span class="f-count" data-count="' + f.id + '">' + countForFolder(f.id) + '</span>' +
       '</button></li>'
     ).join('');
+    mountFolderIcons(false);
     els.labelList.innerHTML = LABELS.map(l =>
       '<li><button class="label-item tone-' + l.tone + '" type="button" data-label="' + l.id + '" aria-current="' +
       (state.label === l.id ? 'true' : 'false') + '">' +
@@ -1807,6 +1888,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
     $$('.label-item').forEach(btn => {
       btn.setAttribute('aria-current', String(btn.dataset.label === state.label));
     });
+    const folderKey = state.folder + '|' + (state.label || '');
+    if (state.strokeReady && state._folderAnimKey !== folderKey) {
+      state._folderAnimKey = folderKey;
+      if (!state.label) requestAnimationFrame(() => animateActiveFolderIcon());
+    }
   }
 
   function markSelected(id) {
@@ -2315,7 +2401,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
     btn.dataset.busy = 'true';
     const glyph = btn.querySelector('svg');
-    glyph.classList.add('is-spinning');
+    const IS = window.IconStroke;
+    const useStrokeLoop = strokeMotion() && IS;
+    if (useStrokeLoop) IS.loop(IS.upgradeSvg(glyph), 'refresh');
+    else glyph.classList.add('is-spinning');
     clearTimeout(refreshTimer);
     syncMailboxRemote()
       .then(() => {
@@ -2332,7 +2421,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
         toast(err.message || '同步失败', { tone: 'alert' });
       })
       .finally(() => {
-        glyph.classList.remove('is-spinning');
+        if (useStrokeLoop) IS.settle(glyph, 'refresh');
+        else glyph.classList.remove('is-spinning');
         delete btn.dataset.busy;
       });
   }
@@ -3234,6 +3324,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     else clearReading();
     if (isNarrow()) els.app.classList.remove('reading-open');
     syncMobileTabs();
+    strokeMailIntro();
   }
 
   window.MailUI = {
