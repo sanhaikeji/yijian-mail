@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>驿简 Mail · SVG 线条动画一览</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #faf9f5;
+      --surface: #fffefb;
+      --fg: #191919;
+      --muted: #625e56;
+      --line: #e5e1d6;
+      --accent: #6f6a8a;
+      --dur: 2.8s;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #191919;
+        --surface: #202020;
+        --fg: #ededed;
+        --muted: #a6a29a;
+        --line: #2f2e2a;
+        --accent: #b3aecf;
+      }
+    }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: ui-sans-serif, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 48px; }
+  h1 { font-size: 1.35rem; font-weight: 650; margin: 0 0 6px; }
+  .lead { color: var(--muted); font-size: 13.5px; margin: 0 0 20px; max-width: 52rem; }
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    margin-bottom: 22px; padding: 12px 14px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  }
+  .toolbar button {
+    font: inherit; font-size: 12.5px; font-weight: 600;
+    padding: 7px 14px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+    cursor: pointer;
+  }
+  .toolbar button:hover { border-color: var(--accent); color: var(--accent); }
+  .stats { margin-left: auto; font-size: 12px; color: var(--muted); }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); margin: 28px 0 12px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    gap: 10px;
+  }
+  .card {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    padding: 14px 10px 12px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    cursor: pointer;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); transform: translateY(-1px); }
+  .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .card svg.preview {
+    width: 40px; height: 40px;
+    color: var(--fg);
+  }
+  .card svg.preview * {
+    fill: none !important;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .card .name { font-size: 12.5px; font-weight: 600; text-align: center; }
+  .card .meta { font-size: 10px; color: var(--muted); text-align: center; line-height: 1.35; }
+  .card .anim-hint { font-size: 9.5px; color: color-mix(in srgb, var(--accent) 75%, var(--muted)); text-align: center; min-height: 2.6em; }
+
+  .card[data-kind="star"] svg { transform-origin: 50% 50%; }
+  .card[data-kind="chevron-left"] svg,
+  .card[data-kind="chevron-right"] svg,
+  .card[data-kind="chevron-down"] svg { transform-origin: 50% 55%; }
+
+  .illu-card svg.preview { width: 96px; height: 72px; }
+  .illu-card .art-dash { stroke-dasharray: 5 4; }
+
+  .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+  @keyframes stroke-reveal {
+    0% { stroke-dashoffset: var(--len, 48); opacity: 0.35; }
+    18% { opacity: 1; }
+    55%, 72% { stroke-dashoffset: 0; opacity: 1; }
+    100% { stroke-dashoffset: var(--len, 48); opacity: 0.35; }
+  }
+  @keyframes dot-pulse {
+    0%, 100% { opacity: 0.2; transform: scale(0.6); }
+    40%, 60% { opacity: 1; transform: scale(1); }
+  }
+  @keyframes star-pop {
+    0%, 100% { transform: scale(0.92); }
+    50% { transform: scale(1.06); }
+  }
+  @keyframes chevron-nudge {
+    0%, 100% { transform: translateX(0); }
+    50% { transform: translateX(var(--nudge, -2px)); }
+  }
+  @keyframes refresh-spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+  @keyframes dash-marquee {
+    0% { stroke-dashoffset: 0; }
+    100% { stroke-dashoffset: -36; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .card svg * { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; }
+    .card svg { transform: none !important; }
+  }
+  </style>
+</head>
+<body>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7.2 12 13l8.5-5.8"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3.5 12.5h4.6l1.7 2.6h4.4l1.7-2.6h4.6"/><path d="M4.4 12.5 6.6 5.4h10.8l2.2 7.1v5.3a1.8 1.8 0 0 1-1.8 1.8H6.2a1.8 1.8 0 0 1-1.8-1.8z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 10.5 13.5"/><path d="M21 3l-6.3 18-4.2-8-8-4.2z"/></symbol>
+  <symbol id="i-draft" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><path d="M3 6h18v4H3z"/><path d="M5 10v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9"/><path d="M10 14h4"/></symbol>
+  <symbol id="i-spam" viewBox="0 0 24 24"><path d="M12 3.5 21 19.5H3z"/><path d="M12 9.5v4"/><path d="M12 16.8h.01"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4.8h6V7"/><path d="M6.5 7l.9 12.1a1.8 1.8 0 0 0 1.8 1.7h5.6a1.8 1.8 0 0 0 1.8-1.7L17.5 7"/><path d="M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M20 13.2 13.2 20 4 10.8V4h6.8z"/><circle cx="8.2" cy="8.2" r="1.3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.4 4.4"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 1 0-2.4 5.9"/><path d="M20 4.5v7h-7"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+  <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.2"/></symbol>
+  <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5"/><path d="M4 12h10a6 6 0 0 1 6 6v1"/></symbol>
+  <symbol id="i-forward" viewBox="0 0 24 24"><path d="M15 7l5 5-5 5"/><path d="M20 12H10a6 6 0 0 0-6 6v1"/></symbol>
+  <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="M20 11.5l-8.1 8.1a5 5 0 0 1-7.1-7.1l9-9a3.4 3.4 0 0 1 4.8 4.8l-9 9a1.9 1.9 0 0 1-2.7-2.7l8-8"/></symbol>
+  <symbol id="i-bold" viewBox="0 0 24 24"><path d="M7 4.5h6.2a3.8 3.8 0 0 1 0 7.5H7z"/><path d="M7 12h7a3.9 3.9 0 0 1 0 7.8H7z"/></symbol>
+  <symbol id="i-italic" viewBox="0 0 24 24"><path d="M10 4.5h8M6 19.5h8M14.5 4.5l-5 15"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10.5 13.5a4.5 4.5 0 0 0 6.4 0l2.4-2.4a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M13.5 10.5a4.5 4.5 0 0 0-6.4 0l-2.4 2.4a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5L20 6.5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><path d="M19.3 13.6a7.6 7.6 0 0 0 0-3.2l1.8-1.4-2-3.4-2.1 1a7.6 7.6 0 0 0-2.8-1.6L14 2.4h-4l-.2 2.6a7.6 7.6 0 0 0-2.8 1.6l-2.1-1-2 3.4 1.8 1.4a7.6 7.6 0 0 0 0 3.2l-1.8 1.4 2 3.4 2.1-1a7.6 7.6 0 0 0 2.8 1.6l.2 2.6h4l.2-2.6a7.6 7.6 0 0 0 2.8-1.6l2.1 1 2-3.4z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 20h14"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 15.5H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 2.5v5.7c0 4.3-2.9 7.9-7 9.3-4.1-1.4-7-5-7-9.3V5.5z"/><path d="M9 12l2.2 2.2L15.5 10"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><path d="M16 5.6a3.2 3.2 0 0 1 0 6.2M17.5 14.5a5.5 5.5 0 0 1 3 5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.2l2.6 2.6 5-5.2"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+</svg>
+
+<div class="wrap">
+  <h1>SVG 线条动画一览</h1>
+  <p class="lead">39 个 UI 图标 + 空状态插画，各有一套独立描边时间轴。点击卡片可重播。完整列表见仓库 <code>docs/svg-icon-catalog.md</code>。</p>
+  <div class="toolbar">
+    <button type="button" id="btnReplayAll">重播全部</button>
+    <button type="button" id="btnPause">暂停循环</button>
+    <span class="stats" id="stats"></span>
+  </div>
+  <h2>图标符号 · 39</h2>
+  <div class="grid" id="iconGrid"></div>
+  <h2>空状态插画 · empty-art</h2>
+  <div class="grid" id="illuGrid" style="grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));"></div>
+</div>
+
+<script>
+const CATALOG = [
+  { id: 'mail', name: '邮件', group: '邮箱', hint: '外框 → 封口', delays: [0, 0.42] },
+  { id: 'inbox', name: '收件箱', group: '邮箱', hint: '檐口 → 箱体', delays: [0, 0.38] },
+  { id: 'star', name: '星标', group: '邮箱', hint: '星形描边 + 搏动', delays: [0], kind: 'star' },
+  { id: 'send', name: '发送', group: '邮箱', hint: '机头 → 机身', delays: [0, 0.35] },
+  { id: 'draft', name: '草稿', group: '邮箱', hint: '纸 → 角 → 线', delays: [0, 0.32, 0.58] },
+  { id: 'archive', name: '归档', group: '邮箱', hint: '盖 → 柜 → 线', delays: [0, 0.36, 0.62] },
+  { id: 'spam', name: '垃圾', group: '邮箱', hint: '三角 → 叹号', delays: [0, 0.45, 0.62], dots: [2] },
+  { id: 'trash', name: '删除', group: '邮箱', hint: '盖 → 桶 → 纹', delays: [0, 0.28, 0.52, 0.68] },
+  { id: 'tag', name: '标签', group: '邮箱', hint: '外形 → 圆点', delays: [0, 0.48], dots: [1] },
+  { id: 'plus', name: '加号', group: '操作', hint: '十字双笔', delays: [0, 0.22], splitPath: true },
+  { id: 'search', name: '搜索', group: '操作', hint: '圆 → 柄', delays: [0, 0.44] },
+  { id: 'refresh', name: '同步', group: '操作', hint: '弧旋 + 箭头', delays: [0, 0.55], kind: 'refresh' },
+  { id: 'panel', name: '侧栏', group: '导航', hint: '框 → 分隔', delays: [0, 0.4] },
+  { id: 'chevron-left', name: '左箭头', group: '导航', hint: '左向轻弹', delays: [0], kind: 'chevron-left', nudge: '-3px' },
+  { id: 'chevron-down', name: '下箭头', group: '导航', hint: '下向轻弹', delays: [0], kind: 'chevron-down', nudge: '0 3px' },
+  { id: 'chevron-right', name: '右箭头', group: '导航', hint: '右向轻弹', delays: [0], kind: 'chevron-right', nudge: '3px' },
+  { id: 'more', name: '更多', group: '操作', hint: '三点依次', delays: [0, 0.12, 0.24], dots: [0, 0, 0] },
+  { id: 'reply', name: '回复', group: '操作', hint: '折返 → 基线', delays: [0, 0.4] },
+  { id: 'forward', name: '转发', group: '操作', hint: '折返 → 基线', delays: [0.05, 0.42] },
+  { id: 'paperclip', name: '附件', group: '编辑', hint: '螺旋慢描', delays: [0], slow: 1.35 },
+  { id: 'bold', name: '加粗', group: '编辑', hint: '上弧 → 下弧', delays: [0, 0.38] },
+  { id: 'italic', name: '斜体', group: '编辑', hint: '三笔序绘', delays: [0, 0.25, 0.45], splitPath: true },
+  { id: 'link', name: '链接', group: '编辑', hint: '环 A → 环 B', delays: [0, 0.42] },
+  { id: 'close', name: '关闭', group: '操作', hint: 'X 两笔', delays: [0, 0.28], splitPath: true },
+  { id: 'check', name: '勾选', group: '操作', hint: '对勾一笔', delays: [0] },
+  { id: 'settings', name: '设置', group: '系统', hint: '芯 → 齿圈', delays: [0, 0.35] },
+  { id: 'sun', name: '太阳', group: '系统', hint: '日轮 → 光芒', delays: [0, 0.38] },
+  { id: 'moon', name: '月亮', group: '系统', hint: '月牙扫掠', delays: [0], slow: 1.2 },
+  { id: 'download', name: '下载', group: '系统', hint: '杆 → 头 → 盘', delays: [0, 0.32, 0.55] },
+  { id: 'sliders', name: '滑块', group: '系统', hint: '线钮序绘', delays: [0, 0.18, 0.42, 0.58] },
+  { id: 'alert', name: '警告', group: '系统', hint: '三角 → 叹号', delays: [0, 0.45, 0.62], dots: [2] },
+  { id: 'clock', name: '时钟', group: '系统', hint: '盘 → 针', delays: [0, 0.4] },
+  { id: 'shield', name: '安全', group: '系统', hint: '盾 → 勾', delays: [0, 0.48] },
+  { id: 'users', name: '用户', group: '系统', hint: '主 → 肩 → 副', delays: [0, 0.35, 0.55] },
+  { id: 'file', name: '文件', group: '系统', hint: '页 → 折角', delays: [0, 0.4] },
+  { id: 'arrow-left', name: '返回', group: '导航', hint: '杆 → 头', delays: [0, 0.32] },
+  { id: 'check-circle', name: '成功', group: '操作', hint: '圆 → 勾', delays: [0, 0.42] },
+  { id: 'filter', name: '筛选', group: '导航', hint: '三线展开', delays: [0.1, 0.22, 0.34], splitPath: true },
+  { id: 'menu', name: '菜单', group: '导航', hint: '三线滑入', delays: [0, 0.12, 0.24], splitPath: true },
+];
+
+const ILLU = [
+  { name: '虚线框', hint: '虚线奔跑', className: 'art-dash', tag: 'rect', html: '<rect x="18" y="26" width="114" height="70" rx="9" class="art-dash"/>' },
+  { name: '强调封口', hint: 'Accent 描边', className: 'art-accent', tag: 'path', html: '<path d="M18 34l57 36 57-36" class="art-accent"/>' },
+  { name: '叠纸轮廓', hint: '矩形描边', className: 'art-line', tag: 'rect', html: '<rect x="36" y="14" width="78" height="52" rx="7" class="art-line"/>' },
+  { name: '叠纸封口', hint: '折线描边', className: 'art-line', tag: 'path', html: '<path d="M36 20l39 25 39-25" class="art-line"/>' },
+  { name: '点缀圆', hint: '呼吸脉冲', className: 'art-dot', tag: 'circle', html: '<circle cx="75" cy="88" r="2.6" class="art-dot"/>', dot: true },
+];
+
+let paused = false;
+const DURATION = 2.8;
+
+function cloneIcon(id) {
+  const sym = document.getElementById('i-' + id);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.classList.add('preview');
+  svg.innerHTML = sym.innerHTML;
+  return svg;
+}
+
+function lengthOf(el) {
+  if (typeof el.getTotalLength === 'function') {
+    try { return el.getTotalLength(); } catch { /* */ }
+  }
+  if (el.tagName === 'circle') return 2 * Math.PI * Number(el.getAttribute('r') || 4);
+  if (el.tagName === 'rect') {
+    const w = Number(el.getAttribute('width') || 0);
+    const h = Number(el.getAttribute('height') || 0);
+    return 2 * (w + h);
+  }
+  return 48;
+}
+
+function applyStrokeAnim(svg, cfg, { reset } = {}) {
+  const shapes = [...svg.querySelectorAll('path, rect, circle')];
+  const dur = DURATION * (cfg.slow || 1);
+  shapes.forEach((el, i) => {
+    const len = lengthOf(el);
+    el.style.setProperty('--len', String(len));
+    el.style.strokeDasharray = String(len);
+    if (cfg.dots && cfg.dots.includes(i)) {
+      el.style.strokeDasharray = 'none';
+      el.style.animation = `dot-pulse ${dur}s ease-in-out ${(cfg.delays[i] || 0) * dur}s infinite`;
+      return;
+    }
+    const delay = (cfg.delays[i] ?? cfg.delays[cfg.delays.length - 1] ?? i * 0.15) * dur;
+    el.style.animation = reset
+      ? 'none'
+      : (paused ? 'none' : `stroke-reveal ${dur}s cubic-bezier(.35,.05,.2,1) ${delay}s infinite`);
+    if (reset) void el.offsetWidth;
+    if (!paused && reset) {
+      el.style.animation = `stroke-reveal ${dur}s cubic-bezier(.35,.05,.2,1) ${delay}s infinite`;
+    }
+  });
+  if (cfg.kind === 'star') {
+    svg.style.animation = paused ? 'none' : `star-pop ${dur}s ease-in-out infinite`;
+  }
+  if (cfg.kind === 'refresh') {
+    svg.style.animation = paused ? 'none' : `refresh-spin ${dur * 1.1}s linear infinite`;
+  }
+  if (cfg.kind && cfg.kind.startsWith('chevron')) {
+    svg.style.setProperty('--nudge', cfg.nudge || '-2px');
+    const isDown = cfg.kind === 'chevron-down';
+    svg.style.animation = paused ? 'none' : `chevron-nudge ${dur}s ease-in-out infinite`;
+    if (isDown) svg.style.setProperty('--nudge', '0 3px');
+  }
+}
+
+function makeCard(cfg) {
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'card';
+  card.dataset.kind = cfg.kind || cfg.id;
+  const svg = cloneIcon(cfg.id);
+  card.appendChild(svg);
+  const title = document.createElement('div');
+  title.className = 'name';
+  title.textContent = cfg.name;
+  const meta = document.createElement('span');
+  meta.className = 'meta';
+  meta.textContent = '#' + cfg.id;
+  const hint = document.createElement('span');
+  hint.className = 'anim-hint';
+  hint.textContent = cfg.hint;
+  card.append(title, meta, hint);
+  applyStrokeAnim(svg, cfg);
+  card.addEventListener('click', () => applyStrokeAnim(svg, cfg, { reset: true }));
+  return card;
+}
+
+function makeIllu(item) {
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'card illu-card';
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 150 112');
+  svg.classList.add('preview');
+  svg.innerHTML = item.html;
+  card.appendChild(svg);
+  const title = document.createElement('div');
+  title.className = 'name';
+  title.textContent = item.name;
+  const hint = document.createElement('span');
+  hint.className = 'anim-hint';
+  hint.textContent = item.hint;
+  card.append(title, hint);
+
+  const el = svg.firstElementChild;
+  if (item.dot) {
+    el.style.transformOrigin = '75px 88px';
+    el.style.animation = `dot-pulse ${DURATION}s ease-in-out infinite`;
+  } else if (item.className === 'art-dash') {
+    el.style.animation = `dash-marquee ${DURATION}s linear infinite`;
+  } else {
+    const len = lengthOf(el);
+    el.style.setProperty('--len', String(len));
+    el.style.strokeDasharray = String(len);
+    el.style.animation = `stroke-reveal ${DURATION}s ease-in-out infinite`;
+  }
+  card.addEventListener('click', () => {
+    el.style.animation = 'none';
+    void el.offsetWidth;
+    el.style.animation = el.style.animation; // replay via re-assign
+    if (item.dot) el.style.animation = `dot-pulse ${DURATION}s ease-in-out infinite`;
+    else if (item.className === 'art-dash') el.style.animation = `dash-marquee ${DURATION}s linear infinite`;
+    else el.style.animation = `stroke-reveal ${DURATION}s ease-in-out infinite`;
+  });
+  return card;
+}
+
+const grid = document.getElementById('iconGrid');
+CATALOG.forEach(cfg => grid.appendChild(makeCard(cfg)));
+const illuGrid = document.getElementById('illuGrid');
+ILLU.forEach(item => illuGrid.appendChild(makeIllu(item)));
+
+document.getElementById('stats').textContent = CATALOG.length + ' 图标 + ' + ILLU.length + ' 插画元素';
+
+document.getElementById('btnReplayAll').addEventListener('click', () => {
+  grid.querySelectorAll('svg').forEach((svg, idx) => {
+    applyStrokeAnim(svg, CATALOG[idx], { reset: true });
+  });
+});
+
+document.getElementById('btnPause').addEventListener('click', (e) => {
+  paused = !paused;
+  e.target.textContent = paused ? '继续循环' : '暂停循环';
+  CATALOG.forEach((cfg, idx) => {
+    const svg = grid.querySelectorAll('svg')[idx];
+    applyStrokeAnim(svg, cfg, { reset: true });
+  });
+});
+</script>
+</body>
+</html>
