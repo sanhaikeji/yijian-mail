@@ -150,11 +150,18 @@
   .card svg.preview * {
     transition: stroke-dashoffset 0s;
   }
-  .card.is-settled svg.preview * {
+  .card.is-settled svg.preview *,
+  .card.is-hold-complete svg.preview * {
+    stroke-dasharray: none !important;
     stroke-dashoffset: 0 !important;
     opacity: 1 !important;
     animation: none !important;
     transform: none !important;
+  }
+  .card.is-settled .art-dash,
+  .card.is-hold-complete .art-dash {
+    stroke-dasharray: 5 4 !important;
+    stroke-dashoffset: 0 !important;
   }
   .card.is-settled svg.preview {
     animation: none !important;
@@ -217,7 +224,7 @@
 
 <div class="wrap">
   <h1>SVG 线条动画一览</h1>
-  <p class="lead">默认<strong>静止完整线稿</strong>。每个图标下可点 <strong>循环</strong>（描边往复 / 轻动效）或 <strong>一次</strong>（播完落定）。完整列表见 <code>docs/svg-icon-catalog.md</code>。</p>
+  <p class="lead">默认是完整线稿。点 <strong>一次</strong>：笔画首尾相接画完，停在与静态图标相同的完成态。点 <strong>循环</strong>：连续画出 → 停住完整图标约 1 秒 → 再按反序擦除后重来。完整列表见 <code>docs/svg-icon-catalog.md</code>。</p>
   <div class="toolbar">
     <button type="button" id="btnLoopAll">全部循环</button>
     <button type="button" id="btnOnceAll">全部播一次</button>
@@ -323,74 +330,184 @@ function cloneIcon(id) {
   return svg;
 }
 
-function lengthOf(el) {
-  if (typeof el.getTotalLength === 'function') {
-    try { return el.getTotalLength(); } catch { /* */ }
+function smoothstep(t) {
+  const x = Math.max(0, Math.min(1, t));
+  return x * x * (3 - 2 * x);
+}
+
+function stopTimeline(svg) {
+  if (svg._anim) {
+    cancelAnimationFrame(svg._anim.raf);
+    svg._anim = null;
   }
-  if (el.tagName === 'circle') return 2 * Math.PI * Number(el.getAttribute('r') || 4);
-  if (el.tagName === 'rect') {
-    const w = Number(el.getAttribute('width') || 0);
-    const h = Number(el.getAttribute('height') || 0);
-    return 2 * (w + h);
-  }
-  return 48;
-}
-
-function pathStrokeLen(el) {
-  return Math.max(0.5, lengthOf(el));
-}
-
-/** Single-segment dash length for draw-on (no alternating gap). */
-function dashForDraw(el) {
-  return pathStrokeLen(el);
-}
-
-function solidStrokeStyle(el, { dashed } = {}) {
-  if (dashed) {
-    return { strokeDasharray: dashed, strokeDashoffset: '0' };
-  }
-  const len = pathStrokeLen(el);
-  return { strokeDasharray: String(len), strokeDashoffset: '0' };
-}
-
-function applySettledStroke(el, { dashed } = {}) {
-  el.style.animation = 'none';
-  el.style.transition = '';
-  el.style.opacity = '1';
-  el.style.transform = 'none';
-  const style = solidStrokeStyle(el, { dashed });
-  el.style.strokeDasharray = style.strokeDasharray;
-  el.style.strokeDashoffset = style.strokeDashoffset;
-}
-
-function mergeElToSettled(el, dashed) {
-  el.style.transition = `stroke-dashoffset ${MERGE_MS}ms ${ONCE_EASE}`;
-  el.style.strokeDashoffset = '0';
-  window.setTimeout(() => {
-    el.style.transition = '';
-    applySettledStroke(el, { dashed });
-  }, MERGE_MS + 30);
-}
-
-function delayFrac(cfg, index, slow) {
-  const delays = cfg.delays || [0];
-  const frac = delays[index] ?? delays[delays.length - 1] ?? index * 0.15;
-  return frac * TIMELINE * slow;
-}
-
-function clearCardTimers(svg) {
-  window.clearTimeout(svg._onceTimer);
-  svg._onceTimer = null;
 }
 
 function haltDrawing(svg) {
-  clearCardTimers(svg);
+  stopTimeline(svg);
   svg.style.animation = 'none';
   svg.style.transform = 'none';
   svg.querySelectorAll('path, rect, circle').forEach((el) => {
     el.style.animation = 'none';
-    el.style.transition = '';
+    el.style.transition = 'none';
   });
+}
+
+function commitComplete(slots, dashed) {
+  slots.forEach((slot) => {
+    const el = slot.el;
+    el.style.animation = 'none';
+    el.style.transition = 'none';
+    el.style.opacity = '1';
+    el.style.transform = 'none';
+    el.removeAttribute('pathLength');
+    if (dashed && !slot.dot) {
+      el.style.strokeDasharray = dashed;
+      el.style.strokeDashoffset = '0';
+      return;
+    }
+    el.style.strokeDasharray = 'none';
+    el.style.strokeDashoffset = '0';
+  });
+}
+
+function primeDraw(slot) {
+  const el = slot.el;
+  el.style.animation = 'none';
+  el.style.transition = 'none';
+  el.style.transform = 'none';
+  if (slot.dot) {
+    el.style.strokeDasharray = 'none';
+    el.style.strokeDashoffset = '0';
+    el.style.opacity = '0';
+    el.style.transformBox = 'fill-box';
+    el.style.transformOrigin = 'center';
+    return;
+  }
+  el.setAttribute('pathLength', '1');
+  el.style.strokeDasharray = '1';
+  el.style.strokeDashoffset = '1';
+  el.style.opacity = '1';
+}
+
+function paintProgress(slot, p) {
+  const el = slot.el;
+  if (slot.dot) {
+    el.style.opacity = String(p);
+    el.style.transform = `scale(${0.72 + 0.28 * p})`;
+    return;
+  }
+  el.setAttribute('pathLength', '1');
+  el.style.strokeDasharray = '1';
+  el.style.strokeDashoffset = String(1 - p);
+  el.style.opacity = '1';
+}
+
+/**
+ * Strokes play back-to-back on one clock (no gap, no dash jump).
+ * Loop: draw → hold the real finished glyph → erase in reverse → repeat.
+ * Once: draw → lock stroke-dasharray:none so the glyph matches the static icon.
+ */
+function runStrokeTimeline(svg, cfg, { loop, dashed } = {}) {
+  haltDrawing(svg);
+  const card = svg.closest('.card');
+  if (card) {
+    card.classList.remove('is-settled', 'is-hold-complete');
+    setCardMode(card, loop ? 'loop' : 'once');
+  }
+  const shapes = [...svg.querySelectorAll('path, rect, circle')];
+  const slots = shapes.map((el, i) => ({
+    el,
+    dot: !!(cfg.dots && cfg.dots.includes(i)),
+  }));
+  if (!slots.length) return;
+
+  const slow = cfg.slow || 1;
+  const strokeMs = 720 * slow;
+  const holdMs = 1100;
+  const drawMs = slots.length * strokeMs;
+  const eraseMs = drawMs;
+  const cycle = drawMs + holdMs + eraseMs;
+  slots.forEach(primeDraw);
+
+  const state = { raf: 0 };
+  svg._anim = state;
+  const t0 = performance.now();
+
+  function applyKind(holding) {
+    svg.style.animation = 'none';
+    svg.style.transform = 'none';
+    if (!holding || !loop) return;
+    if (cfg.kind === 'star') {
+      svg.style.animation = 'star-pop 1.6s ease-in-out infinite';
+    } else if (cfg.kind === 'refresh') {
+      svg.style.animation = 'refresh-spin 2.4s linear infinite';
+    } else if (cfg.kind && cfg.kind.startsWith('chevron') && cfg.nudge) {
+      const [x, y] = cfg.nudge;
+      svg.style.setProperty('--nudge-x', `${x}px`);
+      svg.style.setProperty('--nudge-y', `${y}px`);
+      svg.style.animation = 'chevron-nudge 1.4s ease-in-out infinite';
+    }
+  }
+
+  function drawAt(local) {
+    slots.forEach((slot, i) => {
+      paintProgress(slot, smoothstep((local - i * strokeMs) / strokeMs));
+    });
+  }
+
+  function eraseAt(local) {
+    const slice = eraseMs / slots.length;
+    slots.forEach((slot, i) => {
+      const order = slots.length - 1 - i;
+      paintProgress(slot, 1 - smoothstep((local - order * slice) / slice));
+    });
+  }
+
+  function finishOnce() {
+    if (svg._anim !== state) return;
+    svg._anim = null;
+    commitComplete(slots, dashed);
+    applyKind(false);
+    if (card) {
+      card.classList.add('is-settled');
+      card.classList.remove('is-hold-complete');
+      setCardMode(card, 'idle');
+    }
+  }
+
+  function frame(now) {
+    if (svg._anim !== state) return;
+    const elapsed = now - t0;
+    if (!loop) {
+      if (elapsed >= drawMs) {
+        finishOnce();
+        return;
+      }
+      if (card) card.classList.remove('is-hold-complete');
+      drawAt(elapsed);
+      applyKind(false);
+      state.raf = requestAnimationFrame(frame);
+      return;
+    }
+
+    const m = elapsed % cycle;
+    if (m < drawMs) {
+      if (card) card.classList.remove('is-hold-complete');
+      drawAt(m);
+      applyKind(false);
+    } else if (m < drawMs + holdMs) {
+      commitComplete(slots, dashed);
+      if (card) card.classList.add('is-hold-complete');
+      applyKind(true);
+    } else {
+      if (card) card.classList.remove('is-hold-complete');
+      eraseAt(m - drawMs - holdMs);
+      applyKind(false);
+    }
+    state.raf = requestAnimationFrame(frame);
+  }
+
+  state.raf = requestAnimationFrame(frame);
 }
 
 function setCardMode(card, mode) {
@@ -402,124 +519,29 @@ function setCardMode(card, mode) {
   if (onceBtn) onceBtn.setAttribute('aria-pressed', mode === 'once' ? 'true' : 'false');
 }
 
-function applySvgMotionKind(svg, cfg, { loop, dur }) {
+function settleIcon(svg, cfg, dashed) {
+  const card = svg.closest('.card');
+  const slots = [...svg.querySelectorAll('path, rect, circle')].map((el, i) => ({
+    el,
+    dot: !!(cfg?.dots && cfg.dots.includes(i)),
+  }));
+  haltDrawing(svg);
+  commitComplete(slots, dashed);
   svg.style.animation = 'none';
   svg.style.transform = 'none';
-  if (!loop) return;
-  if (cfg.kind === 'star') {
-    svg.style.animation = `star-pop ${dur}s ease-in-out infinite`;
-    return;
-  }
-  if (cfg.kind === 'refresh') {
-    svg.style.animation = `refresh-spin ${dur * 1.05}s linear infinite`;
-    return;
-  }
-  if (cfg.kind && cfg.kind.startsWith('chevron') && cfg.nudge) {
-    const [x, y] = cfg.nudge;
-    svg.style.setProperty('--nudge-x', `${x}px`);
-    svg.style.setProperty('--nudge-y', `${y}px`);
-    svg.style.animation = `chevron-nudge ${dur}s ease-in-out infinite`;
-  }
-}
-
-function settleIcon(svg, cfg) {
-  const card = svg.closest('.card');
-  clearCardTimers(svg);
   if (card) {
+    card.classList.remove('is-hold-complete');
     card.classList.add('is-settled');
     setCardMode(card, 'idle');
   }
-  svg.style.animation = 'none';
-  svg.style.transform = 'none';
-  svg.querySelectorAll('path, rect, circle').forEach((el) => {
-    el.style.setProperty('--len', String(dashForDraw(el)));
-    applySettledStroke(el);
-  });
 }
 
-function applyLoopAnim(svg, cfg) {
-  haltDrawing(svg);
-  const card = svg.closest('.card');
-  if (card) {
-    card.classList.remove('is-settled');
-    setCardMode(card, 'loop');
-  }
-  const shapes = [...svg.querySelectorAll('path, rect, circle')];
-  const slow = cfg.slow || 1;
-  const dur = LOOP_PERIOD * slow;
-  shapes.forEach((el, i) => {
-    const dash = dashForDraw(el);
-    el.style.setProperty('--len', String(dash));
-    const delaySec = delayFrac(cfg, i, slow);
-    if (cfg.dots && cfg.dots.includes(i)) {
-      el.style.strokeDasharray = 'none';
-      el.style.strokeDashoffset = '0';
-      el.style.animation = `dot-pulse ${dur}s ease-in-out ${delaySec}s infinite`;
-      return;
-    }
-    el.style.strokeDasharray = String(dash);
-    el.style.strokeDashoffset = String(dash);
-    el.style.animation =
-      `stroke-reveal-loop ${dur}s ${ONCE_EASE} ${delaySec}s infinite`;
-  });
-  applySvgMotionKind(svg, cfg, { loop: true, dur });
+function applyLoopAnim(svg, cfg, dashed) {
+  runStrokeTimeline(svg, cfg, { loop: true, dashed });
 }
 
-function playIconOnce(svg, cfg) {
-  haltDrawing(svg);
-  const card = svg.closest('.card');
-  if (card) {
-    card.classList.remove('is-settled');
-    setCardMode(card, 'once');
-  }
-  const shapes = [...svg.querySelectorAll('path, rect, circle')];
-  const slow = cfg.slow || 1;
-  const strokeDur = STROKE_DUR * slow;
-  void svg.offsetWidth;
-  svg.style.animation = 'none';
-  svg.style.transform = 'none';
-
-  let endMs = 0;
-  shapes.forEach((el, i) => {
-    const dash = dashForDraw(el);
-    el.style.setProperty('--len', String(dash));
-    const delaySec = delayFrac(cfg, i, slow);
-    endMs = Math.max(endMs, (delaySec + strokeDur) * 1000);
-    el.style.transition = '';
-    if (cfg.dots && cfg.dots.includes(i)) {
-      applySettledStroke(el);
-      el.style.opacity = '0.2';
-      el.style.transform = 'scale(0.55)';
-      el.style.animation = `dot-in-once 0.52s ease ${delaySec}s forwards`;
-      return;
-    }
-    el.style.strokeDasharray = String(dash);
-    el.style.strokeDashoffset = String(dash);
-    el.style.animation =
-      `stroke-draw-once ${strokeDur}s ${ONCE_EASE} ${delaySec}s forwards`;
-  });
-
-  if (cfg.kind === 'star') {
-    const t = maxDelay(cfg) + strokeDur * 0.55;
-    endMs = Math.max(endMs, (t + 0.55) * 1000);
-    svg.style.animation = `star-settle-once 0.55s ease ${t}s forwards`;
-  } else {
-    applySvgMotionKind(svg, cfg, { loop: false, dur: 0 });
-  }
-
-  svg._onceTimer = window.setTimeout(() => {
-    shapes.forEach((el, i) => {
-      if (cfg.dots && cfg.dots.includes(i)) applySettledStroke(el);
-      else mergeElToSettled(el);
-    });
-    const cardRef = svg.closest('.card');
-    if (cardRef) {
-      cardRef.classList.add('is-settled');
-      setCardMode(cardRef, 'idle');
-    }
-    svg.style.animation = 'none';
-    svg.style.transform = 'none';
-  }, endMs + 60);
+function playIconOnce(svg, cfg, dashed) {
+  runStrokeTimeline(svg, cfg, { loop: false, dashed });
 }
 
 function makeModeRow(svg, cfg, handlers) {
@@ -599,64 +621,19 @@ function makeIllu(item) {
   hint.textContent = item.hint;
   card.append(title, hint);
 
-  const el = svg.firstElementChild;
-  const dashPattern = item.className === 'art-dash' ? '5 4' : null;
+  const dashPattern = item.className === 'art-dash' ? '5 4' : undefined;
+  const illuCfg = { dots: item.dot ? [0] : [], slow: 1 };
 
   function settleIllu() {
-    clearCardTimers(svg);
-    card.classList.add('is-settled');
-    setCardMode(card, 'idle');
-    applySettledStroke(el, { dashed: dashPattern || undefined });
+    settleIcon(svg, illuCfg, dashPattern);
   }
 
   function loopIllu() {
-    haltDrawing(svg);
-    card.classList.remove('is-settled');
-    setCardMode(card, 'loop');
-    void el.offsetWidth;
-    if (item.dot) {
-      el.style.transformOrigin = '75px 88px';
-      el.style.strokeDasharray = 'none';
-      el.style.animation = `dot-pulse ${LOOP_PERIOD}s ease-in-out infinite`;
-      return;
-    }
-    if (dashPattern) {
-      el.style.strokeDasharray = dashPattern;
-      el.style.animation = `dash-marquee ${LOOP_PERIOD}s linear infinite`;
-      return;
-    }
-    const dash = dashForDraw(el);
-    el.style.setProperty('--len', String(dash));
-    el.style.strokeDasharray = String(dash);
-    el.style.strokeDashoffset = String(dash);
-    el.style.animation = `stroke-reveal-loop ${LOOP_PERIOD}s ${ONCE_EASE} infinite`;
+    applyLoopAnim(svg, illuCfg, dashPattern);
   }
 
   function onceIllu() {
-    haltDrawing(svg);
-    card.classList.remove('is-settled');
-    setCardMode(card, 'once');
-    void el.offsetWidth;
-    if (item.dot) {
-      el.style.transformOrigin = '75px 88px';
-      el.style.animation = 'dot-in-once 0.52s ease forwards';
-      svg._onceTimer = window.setTimeout(settleIllu, 540);
-      return;
-    }
-    const dash = dashForDraw(el);
-    el.style.setProperty('--len', String(dash));
-    if (dashPattern) {
-      el.style.strokeDasharray = dashPattern;
-      el.style.strokeDashoffset = String(dash);
-    } else {
-      el.style.strokeDasharray = String(dash);
-      el.style.strokeDashoffset = String(dash);
-    }
-    el.style.animation = `stroke-draw-once ${STROKE_DUR}s ${ONCE_EASE} forwards`;
-    svg._onceTimer = window.setTimeout(() => {
-      mergeElToSettled(el, dashPattern || undefined);
-      window.setTimeout(settleIllu, MERGE_MS + 40);
-    }, STROKE_DUR * 1000 + 80);
+    playIconOnce(svg, illuCfg, dashPattern);
   }
 
   const handlers = {
