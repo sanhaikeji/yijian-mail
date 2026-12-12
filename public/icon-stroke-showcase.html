@@ -92,31 +92,28 @@
 
   .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 
-  @keyframes stroke-reveal {
-    0% { stroke-dashoffset: var(--len, 48); opacity: 0.35; }
-    18% { opacity: 1; }
-    55%, 72% { stroke-dashoffset: 0; opacity: 1; }
-    100% { stroke-dashoffset: var(--len, 48); opacity: 0.35; }
+  @keyframes stroke-draw-once {
+    0% { stroke-dashoffset: var(--len, 48); opacity: 0.4; }
+    100% { stroke-dashoffset: 0; opacity: 1; }
   }
-  @keyframes dot-pulse {
-    0%, 100% { opacity: 0.2; transform: scale(0.6); }
-    40%, 60% { opacity: 1; transform: scale(1); }
+  @keyframes dot-in-once {
+    0% { opacity: 0.2; transform: scale(0.55); }
+    100% { opacity: 1; transform: scale(1); }
   }
-  @keyframes star-pop {
-    0%, 100% { transform: scale(0.92); }
-    50% { transform: scale(1.06); }
+  @keyframes star-settle-once {
+    0% { transform: scale(0.94); }
+    65% { transform: scale(1.05); }
+    100% { transform: scale(1); }
   }
-  @keyframes chevron-nudge {
-    0%, 100% { transform: translateX(0); }
-    50% { transform: translateX(var(--nudge, -2px)); }
+  .card.is-settled svg.preview * {
+    stroke-dashoffset: 0 !important;
+    opacity: 1 !important;
+    animation: none !important;
+    transform: none !important;
   }
-  @keyframes refresh-spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
-  }
-  @keyframes dash-marquee {
-    0% { stroke-dashoffset: 0; }
-    100% { stroke-dashoffset: -36; }
+  .card.is-settled svg.preview {
+    animation: none !important;
+    transform: none !important;
   }
   @media (prefers-reduced-motion: reduce) {
     .card svg * { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; }
@@ -169,10 +166,10 @@
 
 <div class="wrap">
   <h1>SVG 线条动画一览</h1>
-  <p class="lead">39 个 UI 图标 + 空状态插画，各有一套独立描边时间轴。点击卡片可重播。完整列表见仓库 <code>docs/svg-icon-catalog.md</code>。</p>
+  <p class="lead">39 个 UI 图标 + 空状态插画：入场时按各自节奏描边<strong>一次</strong>，结束后停在完整线稿。点击卡片可重播。完整列表见 <code>docs/svg-icon-catalog.md</code>。</p>
   <div class="toolbar">
     <button type="button" id="btnReplayAll">重播全部</button>
-    <button type="button" id="btnPause">暂停循环</button>
+    <button type="button" id="btnSettleAll">直接显示完整图标</button>
     <span class="stats" id="stats"></span>
   </div>
   <h2>图标符号 · 39</h2>
@@ -185,7 +182,7 @@
 const CATALOG = [
   { id: 'mail', name: '邮件', group: '邮箱', hint: '外框 → 封口', delays: [0, 0.42] },
   { id: 'inbox', name: '收件箱', group: '邮箱', hint: '檐口 → 箱体', delays: [0, 0.38] },
-  { id: 'star', name: '星标', group: '邮箱', hint: '星形描边 + 搏动', delays: [0], kind: 'star' },
+  { id: 'star', name: '星标', group: '邮箱', hint: '星形描边 → 落定', delays: [0], kind: 'star' },
   { id: 'send', name: '发送', group: '邮箱', hint: '机头 → 机身', delays: [0, 0.35] },
   { id: 'draft', name: '草稿', group: '邮箱', hint: '纸 → 角 → 线', delays: [0, 0.32, 0.58] },
   { id: 'archive', name: '归档', group: '邮箱', hint: '盖 → 柜 → 线', delays: [0, 0.36, 0.62] },
@@ -194,11 +191,11 @@ const CATALOG = [
   { id: 'tag', name: '标签', group: '邮箱', hint: '外形 → 圆点', delays: [0, 0.48], dots: [1] },
   { id: 'plus', name: '加号', group: '操作', hint: '十字双笔', delays: [0, 0.22], splitPath: true },
   { id: 'search', name: '搜索', group: '操作', hint: '圆 → 柄', delays: [0, 0.44] },
-  { id: 'refresh', name: '同步', group: '操作', hint: '弧旋 + 箭头', delays: [0, 0.55], kind: 'refresh' },
+  { id: 'refresh', name: '同步', group: '操作', hint: '弧 → 箭头（静态）', delays: [0, 0.55] },
   { id: 'panel', name: '侧栏', group: '导航', hint: '框 → 分隔', delays: [0, 0.4] },
-  { id: 'chevron-left', name: '左箭头', group: '导航', hint: '左向轻弹', delays: [0], kind: 'chevron-left', nudge: '-3px' },
-  { id: 'chevron-down', name: '下箭头', group: '导航', hint: '下向轻弹', delays: [0], kind: 'chevron-down', nudge: '0 3px' },
-  { id: 'chevron-right', name: '右箭头', group: '导航', hint: '右向轻弹', delays: [0], kind: 'chevron-right', nudge: '3px' },
+  { id: 'chevron-left', name: '左箭头', group: '导航', hint: 'V 形一笔', delays: [0] },
+  { id: 'chevron-down', name: '下箭头', group: '导航', hint: 'V 形一笔', delays: [0] },
+  { id: 'chevron-right', name: '右箭头', group: '导航', hint: 'V 形一笔', delays: [0] },
   { id: 'more', name: '更多', group: '操作', hint: '三点依次', delays: [0, 0.12, 0.24], dots: [0, 0, 0] },
   { id: 'reply', name: '回复', group: '操作', hint: '折返 → 基线', delays: [0, 0.4] },
   { id: 'forward', name: '转发', group: '操作', hint: '折返 → 基线', delays: [0.05, 0.42] },
@@ -225,15 +222,20 @@ const CATALOG = [
 ];
 
 const ILLU = [
-  { name: '虚线框', hint: '虚线奔跑', className: 'art-dash', tag: 'rect', html: '<rect x="18" y="26" width="114" height="70" rx="9" class="art-dash"/>' },
+  { name: '虚线框', hint: '虚线描边一次', className: 'art-dash', tag: 'rect', html: '<rect x="18" y="26" width="114" height="70" rx="9" class="art-dash"/>' },
   { name: '强调封口', hint: 'Accent 描边', className: 'art-accent', tag: 'path', html: '<path d="M18 34l57 36 57-36" class="art-accent"/>' },
   { name: '叠纸轮廓', hint: '矩形描边', className: 'art-line', tag: 'rect', html: '<rect x="36" y="14" width="78" height="52" rx="7" class="art-line"/>' },
   { name: '叠纸封口', hint: '折线描边', className: 'art-line', tag: 'path', html: '<path d="M36 20l39 25 39-25" class="art-line"/>' },
-  { name: '点缀圆', hint: '呼吸脉冲', className: 'art-dot', tag: 'circle', html: '<circle cx="75" cy="88" r="2.6" class="art-dot"/>', dot: true },
+  { name: '点缀圆', hint: '圆点浮现', className: 'art-dot', tag: 'circle', html: '<circle cx="75" cy="88" r="2.6" class="art-dot"/>', dot: true },
 ];
 
-let paused = false;
-const DURATION = 2.8;
+const TIMELINE = 2.8;
+const STROKE_DUR = 0.52;
+
+function maxDelay(cfg) {
+  const d = cfg.delays || [0];
+  return Math.max(...d) * TIMELINE * (cfg.slow || 1);
+}
 
 function cloneIcon(id) {
   const sym = document.getElementById('i-' + id);
@@ -257,39 +259,64 @@ function lengthOf(el) {
   return 48;
 }
 
-function applyStrokeAnim(svg, cfg, { reset } = {}) {
+function settleIcon(svg, cfg) {
+  const card = svg.closest('.card');
+  if (card) card.classList.add('is-settled');
+  svg.style.animation = 'none';
+  svg.style.transform = 'none';
+  svg.querySelectorAll('path, rect, circle').forEach((el, i) => {
+    const len = lengthOf(el);
+    el.style.setProperty('--len', String(len));
+    el.style.animation = 'none';
+    if (cfg?.dots && cfg.dots.includes(i)) {
+      el.style.strokeDasharray = 'none';
+      el.style.opacity = '1';
+      el.style.transform = 'scale(1)';
+    } else {
+      el.style.strokeDasharray = String(len);
+      el.style.strokeDashoffset = '0';
+      el.style.opacity = '1';
+    }
+  });
+}
+
+function playIconAnim(svg, cfg, { replay } = {}) {
+  const card = svg.closest('.card');
+  if (card) card.classList.remove('is-settled');
   const shapes = [...svg.querySelectorAll('path, rect, circle')];
-  const dur = DURATION * (cfg.slow || 1);
+  const slow = cfg.slow || 1;
+  const strokeDur = STROKE_DUR * slow;
+  svg.style.animation = 'none';
+  svg.style.transform = 'none';
+  if (replay) void svg.offsetWidth;
+
+  let endMs = 0;
   shapes.forEach((el, i) => {
     const len = lengthOf(el);
     el.style.setProperty('--len', String(len));
-    el.style.strokeDasharray = String(len);
+    const delaySec =
+      (cfg.delays[i] ?? cfg.delays[cfg.delays.length - 1] ?? i * 0.15) * TIMELINE * slow;
+    endMs = Math.max(endMs, (delaySec + strokeDur) * 1000);
+    el.style.animation = 'none';
     if (cfg.dots && cfg.dots.includes(i)) {
       el.style.strokeDasharray = 'none';
-      el.style.animation = `dot-pulse ${dur}s ease-in-out ${(cfg.delays[i] || 0) * dur}s infinite`;
+      el.style.strokeDashoffset = '0';
+      el.style.animation = `dot-in-once 0.38s ease ${delaySec}s forwards`;
       return;
     }
-    const delay = (cfg.delays[i] ?? cfg.delays[cfg.delays.length - 1] ?? i * 0.15) * dur;
-    el.style.animation = reset
-      ? 'none'
-      : (paused ? 'none' : `stroke-reveal ${dur}s cubic-bezier(.35,.05,.2,1) ${delay}s infinite`);
-    if (reset) void el.offsetWidth;
-    if (!paused && reset) {
-      el.style.animation = `stroke-reveal ${dur}s cubic-bezier(.35,.05,.2,1) ${delay}s infinite`;
-    }
+    el.style.strokeDasharray = String(len);
+    el.style.strokeDashoffset = String(len);
+    el.style.animation =
+      `stroke-draw-once ${strokeDur}s cubic-bezier(.35,.05,.2,1) ${delaySec}s forwards`;
   });
+
   if (cfg.kind === 'star') {
-    svg.style.animation = paused ? 'none' : `star-pop ${dur}s ease-in-out infinite`;
+    const t = maxDelay(cfg) + strokeDur * 0.55;
+    endMs = Math.max(endMs, (t + 0.45) * 1000);
+    svg.style.animation = `star-settle-once 0.45s ease ${t}s forwards`;
   }
-  if (cfg.kind === 'refresh') {
-    svg.style.animation = paused ? 'none' : `refresh-spin ${dur * 1.1}s linear infinite`;
-  }
-  if (cfg.kind && cfg.kind.startsWith('chevron')) {
-    svg.style.setProperty('--nudge', cfg.nudge || '-2px');
-    const isDown = cfg.kind === 'chevron-down';
-    svg.style.animation = paused ? 'none' : `chevron-nudge ${dur}s ease-in-out infinite`;
-    if (isDown) svg.style.setProperty('--nudge', '0 3px');
-  }
+
+  window.setTimeout(() => settleIcon(svg, cfg), endMs + 40);
 }
 
 function makeCard(cfg) {
@@ -309,8 +336,8 @@ function makeCard(cfg) {
   hint.className = 'anim-hint';
   hint.textContent = cfg.hint;
   card.append(title, meta, hint);
-  applyStrokeAnim(svg, cfg);
-  card.addEventListener('click', () => applyStrokeAnim(svg, cfg, { reset: true }));
+  playIconAnim(svg, cfg);
+  card.addEventListener('click', () => playIconAnim(svg, cfg, { replay: true }));
   return card;
 }
 
@@ -332,25 +359,38 @@ function makeIllu(item) {
   card.append(title, hint);
 
   const el = svg.firstElementChild;
-  if (item.dot) {
-    el.style.transformOrigin = '75px 88px';
-    el.style.animation = `dot-pulse ${DURATION}s ease-in-out infinite`;
-  } else if (item.className === 'art-dash') {
-    el.style.animation = `dash-marquee ${DURATION}s linear infinite`;
-  } else {
+  const dashPattern = item.className === 'art-dash' ? '5 4' : null;
+
+  function playIllu(replay) {
+    card.classList.remove('is-settled');
+    el.style.animation = 'none';
+    if (replay) void el.offsetWidth;
+    if (item.dot) {
+      el.style.transformOrigin = '75px 88px';
+      el.style.animation = 'dot-in-once 0.4s ease forwards';
+      window.setTimeout(() => {
+        card.classList.add('is-settled');
+        el.style.animation = 'none';
+        el.style.opacity = '1';
+        el.style.transform = 'scale(1)';
+      }, 420);
+      return;
+    }
     const len = lengthOf(el);
     el.style.setProperty('--len', String(len));
-    el.style.strokeDasharray = String(len);
-    el.style.animation = `stroke-reveal ${DURATION}s ease-in-out infinite`;
+    el.style.strokeDasharray = dashPattern || String(len);
+    el.style.strokeDashoffset = dashPattern ? String(len) : String(len);
+    el.style.animation = `stroke-draw-once ${STROKE_DUR}s ease forwards`;
+    window.setTimeout(() => {
+      card.classList.add('is-settled');
+      el.style.strokeDashoffset = '0';
+      if (dashPattern) el.style.strokeDasharray = dashPattern;
+      el.style.animation = 'none';
+    }, STROKE_DUR * 1000 + 50);
   }
-  card.addEventListener('click', () => {
-    el.style.animation = 'none';
-    void el.offsetWidth;
-    el.style.animation = el.style.animation; // replay via re-assign
-    if (item.dot) el.style.animation = `dot-pulse ${DURATION}s ease-in-out infinite`;
-    else if (item.className === 'art-dash') el.style.animation = `dash-marquee ${DURATION}s linear infinite`;
-    else el.style.animation = `stroke-reveal ${DURATION}s ease-in-out infinite`;
-  });
+
+  playIllu(false);
+  card.addEventListener('click', () => playIllu(true));
   return card;
 }
 
@@ -362,17 +402,39 @@ ILLU.forEach(item => illuGrid.appendChild(makeIllu(item)));
 document.getElementById('stats').textContent = CATALOG.length + ' 图标 + ' + ILLU.length + ' 插画元素';
 
 document.getElementById('btnReplayAll').addEventListener('click', () => {
-  grid.querySelectorAll('svg').forEach((svg, idx) => {
-    applyStrokeAnim(svg, CATALOG[idx], { reset: true });
+  grid.querySelectorAll('.card svg.preview').forEach((svg, idx) => {
+    playIconAnim(svg, CATALOG[idx], { replay: true });
   });
+  illuGrid.querySelectorAll('.card').forEach(card => card.click());
 });
 
-document.getElementById('btnPause').addEventListener('click', (e) => {
-  paused = !paused;
-  e.target.textContent = paused ? '继续循环' : '暂停循环';
-  CATALOG.forEach((cfg, idx) => {
-    const svg = grid.querySelectorAll('svg')[idx];
-    applyStrokeAnim(svg, cfg, { reset: true });
+if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  grid.querySelectorAll('.card svg.preview').forEach((svg, idx) => settleIcon(svg, CATALOG[idx]));
+  illuGrid.querySelectorAll('.card svg.preview').forEach(svg => {
+    const card = svg.closest('.card');
+    const el = svg.firstElementChild;
+    card.classList.add('is-settled');
+    el.style.animation = 'none';
+    el.style.opacity = '1';
+    el.style.strokeDashoffset = '0';
+    el.style.transform = 'scale(1)';
+    if (el.classList.contains('art-dash')) el.style.strokeDasharray = '5 4';
+  });
+}
+
+document.getElementById('btnSettleAll').addEventListener('click', () => {
+  grid.querySelectorAll('.card svg.preview').forEach((svg, idx) => {
+    settleIcon(svg, CATALOG[idx]);
+  });
+  illuGrid.querySelectorAll('.card svg.preview').forEach(svg => {
+    const card = svg.closest('.card');
+    const el = svg.firstElementChild;
+    card.classList.add('is-settled');
+    el.style.animation = 'none';
+    el.style.opacity = '1';
+    el.style.strokeDashoffset = '0';
+    el.style.transform = 'scale(1)';
+    if (el.classList.contains('art-dash')) el.style.strokeDasharray = '5 4';
   });
 });
 </script>
