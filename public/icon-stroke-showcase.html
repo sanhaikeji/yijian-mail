@@ -68,6 +68,7 @@
   .card svg.preview {
     width: 40px; height: 40px;
     color: var(--fg);
+    overflow: visible;
   }
   .card svg.preview * {
     fill: none !important;
@@ -145,9 +146,40 @@
     0%, 100% { transform: translate(var(--nudge-x, 0), var(--nudge-y, 0)); }
     50% { transform: translate(0, 0); }
   }
-  @keyframes dash-marquee {
-    0% { stroke-dashoffset: 0; }
-    100% { stroke-dashoffset: -36; }
+  @keyframes loop-flap {
+    0%, 12% { transform: rotate(0deg); }
+    42%, 62% { transform: rotate(-62deg); }
+    100% { transform: rotate(0deg); }
+  }
+  @keyframes loop-spin { to { transform: rotate(360deg); } }
+  @keyframes loop-spin-ccw { to { transform: rotate(-360deg); } }
+  @keyframes loop-leave-ne {
+    0% { transform: translate(0, 0); opacity: 1; }
+    78% { opacity: 1; }
+    100% { transform: translate(9px, -9px); opacity: 0; }
+  }
+  @keyframes loop-leave-down {
+    0% { transform: translateY(0); opacity: 1; }
+    78% { opacity: 1; }
+    100% { transform: translateY(10px); opacity: 0; }
+  }
+  @keyframes loop-leave-left {
+    0% { transform: translateX(0); opacity: 1; }
+    78% { opacity: 1; }
+    100% { transform: translateX(-10px); opacity: 0; }
+  }
+  @keyframes loop-leave-right {
+    0% { transform: translateX(0); opacity: 1; }
+    78% { opacity: 1; }
+    100% { transform: translateX(10px); opacity: 0; }
+  }
+  @keyframes loop-leave-up {
+    0% { transform: translateY(0); opacity: 1; }
+    78% { opacity: 1; }
+    100% { transform: translateY(-9px); opacity: 0; }
+  }
+  .card.is-looping svg.preview * {
+    transform-box: view-box;
   }
   .card svg.preview * {
     transition: stroke-dashoffset 0s;
@@ -226,7 +258,7 @@
 
 <div class="wrap">
   <h1>SVG 线条动画一览</h1>
-  <p class="lead">默认是完整线稿。点 <strong>一次</strong>：笔画首尾相接画完，停在与静态图标相同的完成态。点 <strong>循环</strong>：连续画出 → 停住完整图标约 1 秒 → 再按反序擦除后重来。完整列表见 <code>docs/svg-icon-catalog.md</code>。</p>
+  <p class="lead">默认静止。<strong>一次</strong>是描边画完并落定。<strong>循环</strong>是按图标另做的动作：封口翻面、飞机飞走、光芒公转、指针空转、箭头穿出后再从另一侧进入，不会把描边原路擦回去。</p>
   <div class="toolbar">
     <button type="button" id="btnLoopAll">全部循环</button>
     <button type="button" id="btnOnceAll">全部播一次</button>
@@ -344,15 +376,124 @@ function stopTimeline(svg) {
   }
 }
 
+function unwrapPivots(svg) {
+  svg.querySelectorAll('g.loop-pivot').forEach((g) => {
+    const parent = g.parentNode;
+    while (g.firstChild) parent.insertBefore(g.firstChild, g);
+    g.remove();
+  });
+}
+
 function haltDrawing(svg) {
   stopTimeline(svg);
+  unwrapPivots(svg);
   svg.style.animation = 'none';
   svg.style.transform = 'none';
   svg.querySelectorAll('path, rect, circle').forEach((el) => {
     el.style.animation = 'none';
     el.style.transition = 'none';
+    el.style.transform = 'none';
+    el.style.transformOrigin = '';
   });
 }
+
+const LOOP_PARTS = {
+  mail: [{ i: 1, anim: 'loop-flap', origin: '50% 30%', dur: '2.4s' }],
+  inbox: [{ i: 0, anim: 'loop-leave-down', origin: 'center', dur: '2.2s' }],
+  star: [{ i: 0, anim: 'loop-spin', origin: 'center', dur: '3.6s' }],
+  send: [
+    { i: 0, anim: 'loop-leave-ne', origin: 'center', dur: '1.7s' },
+    { i: 1, anim: 'loop-leave-ne', origin: 'center', dur: '1.7s', delay: '0.08s' },
+  ],
+  draft: [
+    { i: 2, anim: 'loop-leave-right', origin: 'center', dur: '2s' },
+    { i: 3, anim: 'loop-leave-right', origin: 'center', dur: '2s', delay: '0.35s' },
+  ],
+  archive: [{ i: 0, anim: 'loop-spin', origin: '50% 28%', dur: '2.4s' }],
+  spam: [{ i: 1, anim: 'loop-leave-up', origin: 'center', dur: '1.6s' }, { i: 2, anim: 'loop-leave-up', origin: 'center', dur: '1.6s', delay: '0.2s' }],
+  trash: [
+    { i: 0, anim: 'loop-spin', origin: '50% 30%', dur: '2.2s' },
+    { i: 1, anim: 'loop-spin', origin: '50% 30%', dur: '2.2s' },
+  ],
+  tag: [{ i: 1, anim: 'loop-spin', origin: '42% 42%', dur: '2.4s' }],
+  plus: [{ i: 0, anim: 'loop-spin', origin: 'center', dur: '2.8s' }, { i: 1, anim: 'loop-spin', origin: 'center', dur: '2.8s' }],
+  search: [{ i: 1, anim: 'loop-spin', origin: '46% 46%', dur: '2s' }],
+  refresh: [{ i: 0, anim: 'loop-spin', origin: 'center', dur: '1.6s' }, { i: 1, anim: 'loop-spin', origin: 'center', dur: '1.6s' }],
+  panel: [{ i: 1, anim: 'loop-leave-right', origin: 'center', dur: '2.1s' }],
+  'chevron-left': [{ i: 0, anim: 'loop-leave-left', origin: 'center', dur: '1.5s' }],
+  'chevron-down': [{ i: 0, anim: 'loop-leave-down', origin: 'center', dur: '1.5s' }],
+  'chevron-right': [{ i: 0, anim: 'loop-leave-right', origin: 'center', dur: '1.5s' }],
+  more: [
+    { i: 0, anim: 'loop-leave-right', origin: 'center', dur: '1.8s' },
+    { i: 1, anim: 'loop-leave-right', origin: 'center', dur: '1.8s', delay: '0.25s' },
+    { i: 2, anim: 'loop-leave-right', origin: 'center', dur: '1.8s', delay: '0.5s' },
+  ],
+  reply: [{ i: 0, anim: 'loop-leave-left', origin: 'center', dur: '1.7s' }],
+  forward: [{ i: 0, anim: 'loop-leave-right', origin: 'center', dur: '1.7s' }],
+  paperclip: [{ i: 0, anim: 'loop-spin', origin: 'center', dur: '3s' }],
+  bold: [
+    { i: 0, anim: 'loop-spin', origin: 'center', dur: '3.2s' },
+    { i: 1, anim: 'loop-spin-ccw', origin: 'center', dur: '3.2s' },
+  ],
+  italic: [
+    { i: 0, anim: 'loop-leave-right', origin: 'center', dur: '2s' },
+    { i: 1, anim: 'loop-leave-right', origin: 'center', dur: '2s', delay: '0.2s' },
+    { i: 2, anim: 'loop-leave-right', origin: 'center', dur: '2s', delay: '0.45s' },
+  ],
+  link: [
+    { i: 0, anim: 'loop-spin', origin: '62% 38%', dur: '2.6s' },
+    { i: 1, anim: 'loop-spin-ccw', origin: '38% 62%', dur: '2.6s' },
+  ],
+  close: [
+    { i: 0, anim: 'loop-spin', origin: 'center', dur: '2.4s' },
+    { i: 1, anim: 'loop-spin', origin: 'center', dur: '2.4s' },
+  ],
+  check: [{ i: 0, anim: 'loop-leave-ne', origin: 'center', dur: '1.6s' }],
+  settings: [
+    { i: 0, anim: 'loop-spin-ccw', origin: 'center', dur: '3.4s' },
+    { i: 1, anim: 'loop-spin', origin: 'center', dur: '4.8s' },
+  ],
+  sun: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ i, anim: 'loop-spin', origin: 'center', dur: '6s' })),
+  moon: [{ i: 0, anim: 'loop-spin', origin: 'center', dur: '5s' }],
+  download: [
+    { i: 0, anim: 'loop-leave-down', origin: 'center', dur: '1.6s' },
+    { i: 1, anim: 'loop-leave-down', origin: 'center', dur: '1.6s' },
+  ],
+  sliders: [
+    { i: 4, anim: 'loop-leave-right', origin: 'center', dur: '2s' },
+    { i: 5, anim: 'loop-leave-left', origin: 'center', dur: '2s' },
+  ],
+  alert: [
+    { i: 1, anim: 'loop-leave-up', origin: 'center', dur: '1.5s' },
+    { i: 2, anim: 'loop-leave-up', origin: 'center', dur: '1.5s', delay: '0.15s' },
+  ],
+  clock: [{ i: 1, anim: 'loop-spin', origin: 'center', dur: '2.8s' }],
+  shield: [{ i: 1, anim: 'loop-spin', origin: 'center', dur: '2.4s' }],
+  users: [
+    { i: 2, anim: 'loop-leave-right', origin: 'center', dur: '2.2s' },
+    { i: 3, anim: 'loop-leave-right', origin: 'center', dur: '2.2s', delay: '0.15s' },
+  ],
+  file: [{ i: 1, anim: 'loop-spin', origin: '62% 22%', dur: '2.2s' }],
+  'arrow-left': [
+    { i: 0, anim: 'loop-leave-left', origin: 'center', dur: '1.6s', delay: '0.12s' },
+    { i: 1, anim: 'loop-leave-left', origin: 'center', dur: '1.6s' },
+  ],
+  'check-circle': [{ i: 1, anim: 'loop-leave-ne', origin: 'center', dur: '1.7s' }],
+  filter: [
+    { i: 0, anim: 'loop-leave-right', origin: 'center', dur: '1.8s' },
+    { i: 1, anim: 'loop-leave-right', origin: 'center', dur: '1.8s', delay: '0.2s' },
+    { i: 2, anim: 'loop-leave-right', origin: 'center', dur: '1.8s', delay: '0.4s' },
+  ],
+  menu: [
+    { i: 0, anim: 'loop-leave-right', origin: 'center', dur: '1.8s' },
+    { i: 1, anim: 'loop-leave-right', origin: 'center', dur: '1.8s', delay: '0.18s' },
+    { i: 2, anim: 'loop-leave-right', origin: 'center', dur: '1.8s', delay: '0.36s' },
+  ],
+  'illu-dash': [{ i: 0, anim: 'loop-spin', origin: 'center', dur: '8s' }],
+  'illu-flap': [{ i: 0, anim: 'loop-spin', origin: '50% 32%', dur: '2.8s' }],
+  'illu-sheet': [{ i: 0, anim: 'loop-leave-up', origin: 'center', dur: '2.4s' }],
+  'illu-dot': [{ i: 0, anim: 'loop-spin', origin: '50% 42%', dur: '2.6s' }],
+};
 
 function commitComplete(slots, dashed) {
   slots.forEach((slot) => {
@@ -427,12 +568,12 @@ function paintProgress(slot, p) {
  * Loop: draw → hold the real finished glyph → erase in reverse → repeat.
  * Once: draw → lock stroke-dasharray:none so the glyph matches the static icon.
  */
-function runStrokeTimeline(svg, cfg, { loop, dashed } = {}) {
+function runStrokeTimeline(svg, cfg, { dashed } = {}) {
   haltDrawing(svg);
   const card = svg.closest('.card');
   if (card) {
     card.classList.remove('is-settled', 'is-hold-complete');
-    setCardMode(card, loop ? 'loop' : 'once');
+    setCardMode(card, 'once');
   }
   const shapes = [...svg.querySelectorAll('path, rect, circle')];
   const slots = shapes.map((el, i) => ({
@@ -442,7 +583,6 @@ function runStrokeTimeline(svg, cfg, { loop, dashed } = {}) {
   if (!slots.length) return;
 
   const slow = cfg.slow || 1;
-  const holdMs = 1100;
   slots.forEach(primeDraw);
   const weights = slots.map((slot) => Math.max(slot.dot ? 6 : slot.len, 4));
   const weightSum = weights.reduce((sum, n) => sum + n, 0);
@@ -453,28 +593,9 @@ function runStrokeTimeline(svg, cfg, { loop, dashed } = {}) {
     slot.dur = drawMs * (weights[i] / weightSum);
     cursor += slot.dur;
   });
-  const eraseMs = drawMs;
-  const cycle = drawMs + holdMs + eraseMs;
-
   const state = { raf: 0 };
   svg._anim = state;
   const t0 = performance.now();
-
-  function applyKind(holding) {
-    svg.style.animation = 'none';
-    svg.style.transform = 'none';
-    if (!holding || !loop) return;
-    if (cfg.kind === 'star') {
-      svg.style.animation = 'star-pop 1.6s ease-in-out infinite';
-    } else if (cfg.kind === 'refresh') {
-      svg.style.animation = 'refresh-spin 2.4s linear infinite';
-    } else if (cfg.kind && cfg.kind.startsWith('chevron') && cfg.nudge) {
-      const [x, y] = cfg.nudge;
-      svg.style.setProperty('--nudge-x', `${x}px`);
-      svg.style.setProperty('--nudge-y', `${y}px`);
-      svg.style.animation = 'chevron-nudge 1.4s ease-in-out infinite';
-    }
-  }
 
   function drawAt(local) {
     slots.forEach((slot) => {
@@ -482,18 +603,10 @@ function runStrokeTimeline(svg, cfg, { loop, dashed } = {}) {
     });
   }
 
-  function eraseAt(local) {
-    slots.forEach((slot) => {
-      const start = drawMs - (slot.start + slot.dur);
-      paintProgress(slot, 1 - smoothstep((local - start) / slot.dur));
-    });
-  }
-
   function finishOnce() {
     if (svg._anim !== state) return;
     svg._anim = null;
     commitComplete(slots, dashed);
-    applyKind(false);
     if (card) {
       card.classList.add('is-settled');
       card.classList.remove('is-hold-complete');
@@ -504,32 +617,11 @@ function runStrokeTimeline(svg, cfg, { loop, dashed } = {}) {
   function frame(now) {
     if (svg._anim !== state) return;
     const elapsed = now - t0;
-    if (!loop) {
-      if (elapsed >= drawMs) {
-        finishOnce();
-        return;
-      }
-      if (card) card.classList.remove('is-hold-complete');
-      drawAt(elapsed);
-      applyKind(false);
-      state.raf = requestAnimationFrame(frame);
+    if (elapsed >= drawMs) {
+      finishOnce();
       return;
     }
-
-    const m = elapsed % cycle;
-    if (m < drawMs) {
-      if (card) card.classList.remove('is-hold-complete');
-      drawAt(m);
-      applyKind(false);
-    } else if (m < drawMs + holdMs) {
-      commitComplete(slots, dashed);
-      if (card) card.classList.add('is-hold-complete');
-      applyKind(true);
-    } else {
-      if (card) card.classList.remove('is-hold-complete');
-      eraseAt(m - drawMs - holdMs);
-      applyKind(false);
-    }
+    drawAt(elapsed);
     state.raf = requestAnimationFrame(frame);
   }
 
@@ -563,11 +655,34 @@ function settleIcon(svg, cfg, dashed) {
 }
 
 function applyLoopAnim(svg, cfg, dashed) {
-  runStrokeTimeline(svg, cfg, { loop: true, dashed });
+  const card = svg.closest('.card');
+  const slots = [...svg.querySelectorAll('path, rect, circle')].map((el, i) => ({
+    el,
+    dot: !!(cfg?.dots && cfg.dots.includes(i)),
+  }));
+  haltDrawing(svg);
+  commitComplete(slots, dashed);
+  if (card) {
+    card.classList.remove('is-settled', 'is-hold-complete');
+    setCardMode(card, 'loop');
+  }
+  const plan = LOOP_PARTS[cfg.id] || [{ i: 0, anim: 'loop-spin', origin: 'center', dur: '3s' }];
+  plan.forEach((step) => {
+    const targets = step.i < 0 ? slots.map((slot) => slot.el) : [slots[step.i]?.el].filter(Boolean);
+    targets.forEach((el) => {
+      const pivot = document.createElementNS(SVG_NS, 'g');
+      pivot.classList.add('loop-pivot');
+      pivot.style.transformBox = 'view-box';
+      pivot.style.transformOrigin = step.origin || '50% 50%';
+      pivot.style.animation = `${step.anim} ${step.dur || '2.4s'} linear ${step.delay || '0s'} infinite`;
+      el.parentNode.insertBefore(pivot, el);
+      pivot.appendChild(el);
+    });
+  });
 }
 
 function playIconOnce(svg, cfg, dashed) {
-  runStrokeTimeline(svg, cfg, { loop: false, dashed });
+  runStrokeTimeline(svg, cfg, { dashed });
 }
 
 function makeModeRow(svg, cfg, handlers) {
@@ -648,7 +763,11 @@ function makeIllu(item) {
   card.append(title, hint);
 
   const dashPattern = item.className === 'art-dash' ? '5 4' : undefined;
-  const illuCfg = { dots: item.dot ? [0] : [], slow: 1 };
+  const illuCfg = {
+    id: item.dot ? 'illu-dot' : (item.className === 'art-dash' ? 'illu-dash' : (item.name.includes('封口') ? 'illu-flap' : 'illu-sheet')),
+    dots: item.dot ? [0] : [],
+    slow: 1,
+  };
 
   function settleIllu() {
     settleIcon(svg, illuCfg, dashPattern);
