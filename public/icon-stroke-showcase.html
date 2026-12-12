@@ -61,7 +61,6 @@
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: 12px;
-    cursor: pointer;
     transition: border-color 0.15s, transform 0.15s;
   }
   .card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); transform: translateY(-1px); }
@@ -81,6 +80,21 @@
   .card .name { font-size: 12.5px; font-weight: 600; text-align: center; }
   .card .meta { font-size: 10px; color: var(--muted); text-align: center; line-height: 1.35; }
   .card .anim-hint { font-size: 9.5px; color: color-mix(in srgb, var(--accent) 75%, var(--muted)); text-align: center; min-height: 2.6em; }
+  .mode-row {
+    display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 2px;
+  }
+  .mode-row button {
+    font: inherit; font-size: 10.5px; font-weight: 600;
+    padding: 4px 9px; border-radius: 7px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--muted);
+    cursor: pointer;
+  }
+  .mode-row button:hover { border-color: var(--accent); color: var(--accent); }
+  .mode-row button[aria-pressed="true"] {
+    border-color: var(--accent); color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  }
+  .card.is-looping { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
 
   .card[data-kind="star"] svg { transform-origin: 50% 50%; }
   .card[data-kind="chevron-left"] svg,
@@ -93,7 +107,8 @@
   .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 
   @keyframes stroke-draw-once {
-    0% { stroke-dashoffset: var(--len, 48); opacity: 0.4; }
+    0% { stroke-dashoffset: var(--len, 48); opacity: 0.55; }
+    72% { stroke-dashoffset: 0; opacity: 1; }
     100% { stroke-dashoffset: 0; opacity: 1; }
   }
   @keyframes dot-in-once {
@@ -105,8 +120,34 @@
     65% { transform: scale(1.05); }
     100% { transform: scale(1); }
   }
+  @keyframes stroke-reveal-loop {
+    0% { stroke-dashoffset: var(--len, 48); opacity: 0.45; }
+    14% { opacity: 1; }
+    42%, 78% { stroke-dashoffset: 0; opacity: 1; }
+    94% { stroke-dashoffset: 0; opacity: 1; }
+    100% { stroke-dashoffset: var(--len, 48); opacity: 0.45; }
+  }
+  @keyframes dot-pulse {
+    0%, 100% { opacity: 0.25; transform: scale(0.6); }
+    45%, 55% { opacity: 1; transform: scale(1); }
+  }
+  @keyframes star-pop {
+    0%, 100% { transform: scale(0.92); }
+    50% { transform: scale(1.06); }
+  }
+  @keyframes refresh-spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+  @keyframes chevron-nudge {
+    0%, 100% { transform: translate(var(--nudge-x, 0), var(--nudge-y, 0)); }
+    50% { transform: translate(0, 0); }
+  }
+  @keyframes dash-marquee {
+    0% { stroke-dashoffset: 0; }
+    100% { stroke-dashoffset: -36; }
+  }
   .card.is-settled svg.preview * {
-    stroke-dasharray: none !important;
     stroke-dashoffset: 0 !important;
     opacity: 1 !important;
     animation: none !important;
@@ -173,10 +214,11 @@
 
 <div class="wrap">
   <h1>SVG 线条动画一览</h1>
-  <p class="lead">打开页面会先显示<strong>完整线稿</strong>，约 0.4 秒后自动播放入场描边（各播一次并落定）。点击卡片可单独重播。完整列表见 <code>docs/svg-icon-catalog.md</code>。</p>
+  <p class="lead">默认<strong>静止完整线稿</strong>。每个图标下可点 <strong>循环</strong>（描边往复 / 轻动效）或 <strong>一次</strong>（播完落定）。完整列表见 <code>docs/svg-icon-catalog.md</code>。</p>
   <div class="toolbar">
-    <button type="button" id="btnReplayAll">重播全部</button>
-    <button type="button" id="btnSettleAll">直接显示完整图标</button>
+    <button type="button" id="btnLoopAll">全部循环</button>
+    <button type="button" id="btnOnceAll">全部播一次</button>
+    <button type="button" id="btnSettleAll">全部停止并落定</button>
     <span class="stats" id="stats"></span>
   </div>
   <h2>图标符号 · 39</h2>
@@ -198,11 +240,11 @@ const CATALOG = [
   { id: 'tag', name: '标签', group: '邮箱', hint: '外形 → 圆点', delays: [0, 0.48], dots: [1] },
   { id: 'plus', name: '加号', group: '操作', hint: '十字双笔', delays: [0, 0.22], splitPath: true },
   { id: 'search', name: '搜索', group: '操作', hint: '圆 → 柄', delays: [0, 0.44] },
-  { id: 'refresh', name: '同步', group: '操作', hint: '弧 → 箭头（静态）', delays: [0, 0.55] },
+  { id: 'refresh', name: '同步', group: '操作', hint: '弧旋 + 箭头', delays: [0, 0.55], kind: 'refresh' },
   { id: 'panel', name: '侧栏', group: '导航', hint: '框 → 分隔', delays: [0, 0.4] },
-  { id: 'chevron-left', name: '左箭头', group: '导航', hint: 'V 形一笔', delays: [0] },
-  { id: 'chevron-down', name: '下箭头', group: '导航', hint: 'V 形一笔', delays: [0] },
-  { id: 'chevron-right', name: '右箭头', group: '导航', hint: 'V 形一笔', delays: [0] },
+  { id: 'chevron-left', name: '左箭头', group: '导航', hint: '描边 + 左弹', delays: [0], kind: 'chevron-left', nudge: [-3, 0] },
+  { id: 'chevron-down', name: '下箭头', group: '导航', hint: '描边 + 下弹', delays: [0], kind: 'chevron-down', nudge: [0, 3] },
+  { id: 'chevron-right', name: '右箭头', group: '导航', hint: '描边 + 右弹', delays: [0], kind: 'chevron-right', nudge: [3, 0] },
   { id: 'more', name: '更多', group: '操作', hint: '三点依次', delays: [0, 0.12, 0.24], dots: [0, 1, 2] },
   { id: 'reply', name: '回复', group: '操作', hint: '折返 → 基线', delays: [0, 0.4] },
   { id: 'forward', name: '转发', group: '操作', hint: '折返 → 基线', delays: [0.05, 0.42] },
@@ -236,9 +278,11 @@ const ILLU = [
   { name: '点缀圆', hint: '圆点浮现', className: 'art-dot', tag: 'circle', html: '<circle cx="75" cy="88" r="2.6" class="art-dot"/>', dot: true },
 ];
 
-const TIMELINE = 1;
-const STROKE_DUR = 0.55;
-const ENTRANCE_DELAY_MS = 420;
+const TIMELINE = 1.15;
+const STROKE_DUR = 0.95;
+const LOOP_PERIOD = 4.2;
+const MERGE_MS = 280;
+const ONCE_EASE = 'cubic-bezier(0.33, 1, 0.68, 1)';
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function maxDelay(cfg) {
@@ -289,81 +333,217 @@ function lengthOf(el) {
   return 48;
 }
 
-/** Dash length with slack so draw animation does not leave a gap at the tip. */
-function dashMeasure(el) {
-  return Math.ceil(lengthOf(el)) + 2;
+function pathStrokeLen(el) {
+  return Math.max(0.5, lengthOf(el));
+}
+
+/** Single-segment dash length for draw-on (no alternating gap). */
+function dashForDraw(el) {
+  return pathStrokeLen(el);
+}
+
+function solidStrokeStyle(el, { dashed } = {}) {
+  if (dashed) {
+    return { strokeDasharray: dashed, strokeDashoffset: '0' };
+  }
+  const len = pathStrokeLen(el);
+  return { strokeDasharray: String(len), strokeDashoffset: '0' };
 }
 
 function applySettledStroke(el, { dashed } = {}) {
   el.style.animation = 'none';
+  el.style.transition = '';
   el.style.opacity = '1';
   el.style.transform = 'none';
-  if (dashed) {
-    el.style.strokeDasharray = dashed;
-    el.style.strokeDashoffset = '0';
+  const style = solidStrokeStyle(el, { dashed });
+  el.style.strokeDasharray = style.strokeDasharray;
+  el.style.strokeDashoffset = style.strokeDashoffset;
+}
+
+function mergeElToSettled(el, dashed) {
+  el.style.transition = `stroke-dashoffset ${MERGE_MS}ms ${ONCE_EASE}`;
+  el.style.strokeDashoffset = '0';
+  window.setTimeout(() => {
+    el.style.transition = '';
+    applySettledStroke(el, { dashed });
+  }, MERGE_MS + 30);
+}
+
+function delayFrac(cfg, index, slow) {
+  const delays = cfg.delays || [0];
+  const frac = delays[index] ?? delays[delays.length - 1] ?? index * 0.15;
+  return frac * TIMELINE * slow;
+}
+
+function clearCardTimers(svg) {
+  window.clearTimeout(svg._onceTimer);
+  svg._onceTimer = null;
+}
+
+function setCardMode(card, mode) {
+  card.dataset.animMode = mode;
+  card.classList.toggle('is-looping', mode === 'loop');
+  const loopBtn = card.querySelector('[data-mode="loop"]');
+  const onceBtn = card.querySelector('[data-mode="once"]');
+  if (loopBtn) loopBtn.setAttribute('aria-pressed', mode === 'loop' ? 'true' : 'false');
+  if (onceBtn) onceBtn.setAttribute('aria-pressed', mode === 'once' ? 'true' : 'false');
+}
+
+function applySvgMotionKind(svg, cfg, { loop, dur }) {
+  svg.style.animation = 'none';
+  svg.style.transform = 'none';
+  if (!loop) return;
+  if (cfg.kind === 'star') {
+    svg.style.animation = `star-pop ${dur}s ease-in-out infinite`;
     return;
   }
-  el.style.strokeDasharray = 'none';
-  el.style.strokeDashoffset = '0';
+  if (cfg.kind === 'refresh') {
+    svg.style.animation = `refresh-spin ${dur * 1.05}s linear infinite`;
+    return;
+  }
+  if (cfg.kind && cfg.kind.startsWith('chevron') && cfg.nudge) {
+    const [x, y] = cfg.nudge;
+    svg.style.setProperty('--nudge-x', `${x}px`);
+    svg.style.setProperty('--nudge-y', `${y}px`);
+    svg.style.animation = `chevron-nudge ${dur}s ease-in-out infinite`;
+  }
 }
 
 function settleIcon(svg, cfg) {
   const card = svg.closest('.card');
-  if (card) card.classList.add('is-settled');
+  clearCardTimers(svg);
+  if (card) {
+    card.classList.add('is-settled');
+    setCardMode(card, 'idle');
+  }
   svg.style.animation = 'none';
   svg.style.transform = 'none';
-  svg.querySelectorAll('path, rect, circle').forEach((el, i) => {
-    el.style.setProperty('--len', String(dashMeasure(el)));
-    if (cfg?.dots && cfg.dots.includes(i)) applySettledStroke(el);
-    else applySettledStroke(el);
+  svg.querySelectorAll('path, rect, circle').forEach((el) => {
+    el.style.setProperty('--len', String(dashForDraw(el)));
+    applySettledStroke(el);
   });
 }
 
-function playIconAnim(svg, cfg, { replay } = {}) {
+function applyLoopAnim(svg, cfg) {
   const card = svg.closest('.card');
-  if (card) card.classList.remove('is-settled');
+  if (card) {
+    card.classList.remove('is-settled');
+    setCardMode(card, 'loop');
+  }
+  const shapes = [...svg.querySelectorAll('path, rect, circle')];
+  const slow = cfg.slow || 1;
+  const dur = LOOP_PERIOD * slow;
+  shapes.forEach((el, i) => {
+    const dash = dashForDraw(el);
+    el.style.setProperty('--len', String(dash));
+    const delaySec = delayFrac(cfg, i, slow);
+    if (cfg.dots && cfg.dots.includes(i)) {
+      el.style.strokeDasharray = 'none';
+      el.style.strokeDashoffset = '0';
+      el.style.animation = `dot-pulse ${dur}s ease-in-out ${delaySec}s infinite`;
+      return;
+    }
+    el.style.strokeDasharray = String(dash);
+    el.style.strokeDashoffset = String(dash);
+    el.style.animation =
+      `stroke-reveal-loop ${dur}s ${ONCE_EASE} ${delaySec}s infinite`;
+  });
+  applySvgMotionKind(svg, cfg, { loop: true, dur });
+}
+
+function playIconOnce(svg, cfg) {
+  const card = svg.closest('.card');
+  clearCardTimers(svg);
+  if (card) {
+    card.classList.remove('is-settled');
+    setCardMode(card, 'once');
+  }
   const shapes = [...svg.querySelectorAll('path, rect, circle')];
   const slow = cfg.slow || 1;
   const strokeDur = STROKE_DUR * slow;
+  void svg.offsetWidth;
   svg.style.animation = 'none';
   svg.style.transform = 'none';
-  if (replay) void svg.offsetWidth;
 
   let endMs = 0;
   shapes.forEach((el, i) => {
-    const dash = dashMeasure(el);
+    const dash = dashForDraw(el);
     el.style.setProperty('--len', String(dash));
-    const delaySec =
-      (cfg.delays[i] ?? cfg.delays[cfg.delays.length - 1] ?? i * 0.15) * TIMELINE * slow;
+    const delaySec = delayFrac(cfg, i, slow);
     endMs = Math.max(endMs, (delaySec + strokeDur) * 1000);
-    el.style.animation = 'none';
+    el.style.transition = '';
     if (cfg.dots && cfg.dots.includes(i)) {
       applySettledStroke(el);
       el.style.opacity = '0.2';
       el.style.transform = 'scale(0.55)';
-      el.style.animation = `dot-in-once 0.38s ease ${delaySec}s forwards`;
+      el.style.animation = `dot-in-once 0.52s ease ${delaySec}s forwards`;
       return;
     }
-    el.style.strokeDasharray = `${dash} ${dash}`;
+    el.style.strokeDasharray = String(dash);
     el.style.strokeDashoffset = String(dash);
     el.style.animation =
-      `stroke-draw-once ${strokeDur}s cubic-bezier(.35,.05,.2,1) ${delaySec}s forwards`;
+      `stroke-draw-once ${strokeDur}s ${ONCE_EASE} ${delaySec}s forwards`;
   });
 
   if (cfg.kind === 'star') {
     const t = maxDelay(cfg) + strokeDur * 0.55;
-    endMs = Math.max(endMs, (t + 0.45) * 1000);
-    svg.style.animation = `star-settle-once 0.45s ease ${t}s forwards`;
+    endMs = Math.max(endMs, (t + 0.55) * 1000);
+    svg.style.animation = `star-settle-once 0.55s ease ${t}s forwards`;
+  } else {
+    applySvgMotionKind(svg, cfg, { loop: false, dur: 0 });
   }
 
-  window.setTimeout(() => settleIcon(svg, cfg), endMs + 40);
+  svg._onceTimer = window.setTimeout(() => {
+    shapes.forEach((el, i) => {
+      if (cfg.dots && cfg.dots.includes(i)) applySettledStroke(el);
+      else mergeElToSettled(el);
+    });
+    const cardRef = svg.closest('.card');
+    if (cardRef) {
+      cardRef.classList.add('is-settled');
+      setCardMode(cardRef, 'idle');
+    }
+    svg.style.animation = 'none';
+    svg.style.transform = 'none';
+  }, endMs + 60);
+}
+
+function makeModeRow(svg, cfg, handlers) {
+  const row = document.createElement('div');
+  row.className = 'mode-row';
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', `${cfg.name || handlers.label} 动画模式`);
+  const loopBtn = document.createElement('button');
+  loopBtn.type = 'button';
+  loopBtn.dataset.mode = 'loop';
+  loopBtn.textContent = '循环';
+  loopBtn.setAttribute('aria-pressed', 'false');
+  const onceBtn = document.createElement('button');
+  onceBtn.type = 'button';
+  onceBtn.dataset.mode = 'once';
+  onceBtn.textContent = '一次';
+  onceBtn.setAttribute('aria-pressed', 'false');
+  loopBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (reducedMotion) return;
+    const mode = svg.closest('.card')?.dataset.animMode;
+    if (mode === 'loop') handlers.stop();
+    else handlers.loop();
+  });
+  onceBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (reducedMotion) return;
+    handlers.once();
+  });
+  row.append(loopBtn, onceBtn);
+  return row;
 }
 
 function makeCard(cfg) {
-  const card = document.createElement('button');
-  card.type = 'button';
-  card.className = 'card';
+  const card = document.createElement('div');
+  card.className = 'card is-settled';
   card.dataset.kind = cfg.kind || cfg.id;
+  card.dataset.animMode = 'idle';
   const svg = cloneIcon(cfg.id);
   card.appendChild(svg);
   const title = document.createElement('div');
@@ -375,16 +555,21 @@ function makeCard(cfg) {
   const hint = document.createElement('span');
   hint.className = 'anim-hint';
   hint.textContent = cfg.hint;
-  card.append(title, meta, hint);
+  const handlers = {
+    label: cfg.name,
+    loop: () => applyLoopAnim(svg, cfg),
+    once: () => playIconOnce(svg, cfg),
+    stop: () => settleIcon(svg, cfg),
+  };
+  card.append(title, meta, hint, makeModeRow(svg, cfg, handlers));
   settleIcon(svg, cfg);
-  card.addEventListener('click', () => playIconAnim(svg, cfg, { replay: true }));
-  return card;
+  return { card, handlers };
 }
 
 function makeIllu(item) {
-  const card = document.createElement('button');
-  card.type = 'button';
-  card.className = 'card illu-card';
+  const card = document.createElement('div');
+  card.className = 'card illu-card is-settled';
+  card.dataset.animMode = 'idle';
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 150 112');
   svg.classList.add('preview');
@@ -401,83 +586,108 @@ function makeIllu(item) {
   const el = svg.firstElementChild;
   const dashPattern = item.className === 'art-dash' ? '5 4' : null;
 
-  function playIllu(replay) {
+  function settleIllu() {
+    clearCardTimers(svg);
+    card.classList.add('is-settled');
+    setCardMode(card, 'idle');
+    applySettledStroke(el, { dashed: dashPattern || undefined });
+  }
+
+  function loopIllu() {
+    clearCardTimers(svg);
     card.classList.remove('is-settled');
-    el.style.animation = 'none';
-    if (replay) void el.offsetWidth;
+    setCardMode(card, 'loop');
+    void el.offsetWidth;
     if (item.dot) {
       el.style.transformOrigin = '75px 88px';
-      el.style.animation = 'dot-in-once 0.4s ease forwards';
-      window.setTimeout(() => {
-        card.classList.add('is-settled');
-        el.style.animation = 'none';
-        el.style.opacity = '1';
-        el.style.transform = 'scale(1)';
-      }, 420);
+      el.style.strokeDasharray = 'none';
+      el.style.animation = `dot-pulse ${LOOP_PERIOD}s ease-in-out infinite`;
       return;
     }
-    const dash = dashMeasure(el);
+    if (dashPattern) {
+      el.style.strokeDasharray = dashPattern;
+      el.style.animation = `dash-marquee ${LOOP_PERIOD}s linear infinite`;
+      return;
+    }
+    const dash = dashForDraw(el);
+    el.style.setProperty('--len', String(dash));
+    el.style.strokeDasharray = String(dash);
+    el.style.strokeDashoffset = String(dash);
+    el.style.animation = `stroke-reveal-loop ${LOOP_PERIOD}s ${ONCE_EASE} infinite`;
+  }
+
+  function onceIllu() {
+    clearCardTimers(svg);
+    card.classList.remove('is-settled');
+    setCardMode(card, 'once');
+    void el.offsetWidth;
+    if (item.dot) {
+      el.style.transformOrigin = '75px 88px';
+      el.style.animation = 'dot-in-once 0.52s ease forwards';
+      svg._onceTimer = window.setTimeout(settleIllu, 540);
+      return;
+    }
+    const dash = dashForDraw(el);
     el.style.setProperty('--len', String(dash));
     if (dashPattern) {
       el.style.strokeDasharray = dashPattern;
       el.style.strokeDashoffset = String(dash);
     } else {
-      el.style.strokeDasharray = `${dash} ${dash}`;
+      el.style.strokeDasharray = String(dash);
       el.style.strokeDashoffset = String(dash);
     }
-    el.style.animation = `stroke-draw-once ${STROKE_DUR}s ease forwards`;
-    window.setTimeout(() => settleIllu(), STROKE_DUR * 1000 + 50);
+    el.style.animation = `stroke-draw-once ${STROKE_DUR}s ${ONCE_EASE} forwards`;
+    svg._onceTimer = window.setTimeout(() => {
+      mergeElToSettled(el, dashPattern || undefined);
+      window.setTimeout(settleIllu, MERGE_MS + 40);
+    }, STROKE_DUR * 1000 + 80);
   }
 
-  function settleIllu() {
-    card.classList.add('is-settled');
-    applySettledStroke(el, { dashed: dashPattern || undefined });
-  }
+  const handlers = {
+    label: item.name,
+    loop: loopIllu,
+    once: onceIllu,
+    stop: settleIllu,
+  };
+  card.append(makeModeRow(svg, { name: item.name }, handlers));
   settleIllu();
-  card.addEventListener('click', () => playIllu(true));
-  return { card, replay: () => playIllu(true) };
+  return { card, handlers };
 }
 
 const grid = document.getElementById('iconGrid');
-CATALOG.forEach(cfg => grid.appendChild(makeCard(cfg)));
+const iconHandlers = [];
+CATALOG.forEach(cfg => {
+  const { card, handlers } = makeCard(cfg);
+  grid.appendChild(card);
+  iconHandlers.push(handlers);
+});
 const illuGrid = document.getElementById('illuGrid');
-const illuReplays = [];
+const illuHandlers = [];
 ILLU.forEach(item => {
-  const { card, replay } = makeIllu(item);
+  const { card, handlers } = makeIllu(item);
   illuGrid.appendChild(card);
-  illuReplays.push(replay);
+  illuHandlers.push(handlers);
 });
 
 document.getElementById('stats').textContent = CATALOG.length + ' 图标 + ' + ILLU.length + ' 插画元素';
 
-function replayAllIcons() {
-  grid.querySelectorAll('.card svg.preview').forEach((svg, idx) => {
-    playIconAnim(svg, CATALOG[idx], { replay: true });
-  });
-  illuReplays.forEach(replay => replay());
+function stopAll() {
+  iconHandlers.forEach(h => h.stop());
+  illuHandlers.forEach(h => h.stop());
 }
 
-document.getElementById('btnReplayAll').addEventListener('click', replayAllIcons);
+document.getElementById('btnSettleAll').addEventListener('click', stopAll);
 
-if (!reducedMotion) {
-  window.requestAnimationFrame(() => {
-    window.requestAnimationFrame(() => {
-      window.setTimeout(replayAllIcons, ENTRANCE_DELAY_MS);
-    });
-  });
-}
+document.getElementById('btnOnceAll').addEventListener('click', () => {
+  if (reducedMotion) return;
+  iconHandlers.forEach(h => h.once());
+  illuHandlers.forEach(h => h.once());
+});
 
-document.getElementById('btnSettleAll').addEventListener('click', () => {
-  grid.querySelectorAll('.card svg.preview').forEach((svg, idx) => {
-    settleIcon(svg, CATALOG[idx]);
-  });
-  illuGrid.querySelectorAll('.card svg.preview').forEach(svg => {
-    const card = svg.closest('.card');
-    const el = svg.firstElementChild;
-    const dashed = el.classList.contains('art-dash') ? '5 4' : undefined;
-    card.classList.add('is-settled');
-    applySettledStroke(el, { dashed });
-  });
+document.getElementById('btnLoopAll').addEventListener('click', () => {
+  if (reducedMotion) return;
+  iconHandlers.forEach(h => h.loop());
+  illuHandlers.forEach(h => h.loop());
 });
 </script>
 </body>
