@@ -106,6 +106,7 @@
     100% { transform: scale(1); }
   }
   .card.is-settled svg.preview * {
+    stroke-dasharray: none !important;
     stroke-dashoffset: 0 !important;
     opacity: 1 !important;
     animation: none !important;
@@ -116,8 +117,14 @@
     transform: none !important;
   }
   @media (prefers-reduced-motion: reduce) {
-    .card svg * { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; }
+    .card svg * {
+      animation: none !important;
+      stroke-dasharray: none !important;
+      stroke-dashoffset: 0 !important;
+      opacity: 1 !important;
+    }
     .card svg { transform: none !important; }
+    .illu-card .art-dash { stroke-dasharray: 5 4 !important; }
   }
   </style>
 </head>
@@ -196,7 +203,7 @@ const CATALOG = [
   { id: 'chevron-left', name: '左箭头', group: '导航', hint: 'V 形一笔', delays: [0] },
   { id: 'chevron-down', name: '下箭头', group: '导航', hint: 'V 形一笔', delays: [0] },
   { id: 'chevron-right', name: '右箭头', group: '导航', hint: 'V 形一笔', delays: [0] },
-  { id: 'more', name: '更多', group: '操作', hint: '三点依次', delays: [0, 0.12, 0.24], dots: [0, 0, 0] },
+  { id: 'more', name: '更多', group: '操作', hint: '三点依次', delays: [0, 0.12, 0.24], dots: [0, 1, 2] },
   { id: 'reply', name: '回复', group: '操作', hint: '折返 → 基线', delays: [0, 0.4] },
   { id: 'forward', name: '转发', group: '操作', hint: '折返 → 基线', delays: [0.05, 0.42] },
   { id: 'paperclip', name: '附件', group: '编辑', hint: '螺旋慢描', delays: [0], slow: 1.35 },
@@ -206,7 +213,7 @@ const CATALOG = [
   { id: 'close', name: '关闭', group: '操作', hint: 'X 两笔', delays: [0, 0.28], splitPath: true },
   { id: 'check', name: '勾选', group: '操作', hint: '对勾一笔', delays: [0] },
   { id: 'settings', name: '设置', group: '系统', hint: '芯 → 齿圈', delays: [0, 0.35] },
-  { id: 'sun', name: '太阳', group: '系统', hint: '日轮 → 光芒', delays: [0, 0.38] },
+  { id: 'sun', name: '太阳', group: '系统', hint: '日轮 → 光芒', delays: [0, 0.22] },
   { id: 'moon', name: '月亮', group: '系统', hint: '月牙扫掠', delays: [0], slow: 1.2 },
   { id: 'download', name: '下载', group: '系统', hint: '杆 → 头 → 盘', delays: [0, 0.32, 0.55] },
   { id: 'sliders', name: '滑块', group: '系统', hint: '线钮序绘', delays: [0, 0.18, 0.42, 0.58] },
@@ -239,12 +246,33 @@ function maxDelay(cfg) {
   return Math.max(...d) * TIMELINE * (cfg.slow || 1);
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function splitMultiSubpaths(svg) {
+  [...svg.querySelectorAll('path')].forEach(path => {
+    const d = path.getAttribute('d') || '';
+    const chunks = d.match(/[Mm][^Mm]*/g);
+    if (!chunks || chunks.length <= 1) return;
+    const frag = document.createDocumentFragment();
+    chunks.forEach(chunk => {
+      const seg = document.createElementNS(SVG_NS, 'path');
+      [...path.attributes].forEach(attr => {
+        if (attr.name !== 'd') seg.setAttribute(attr.name, attr.value);
+      });
+      seg.setAttribute('d', chunk);
+      frag.appendChild(seg);
+    });
+    path.replaceWith(frag);
+  });
+}
+
 function cloneIcon(id) {
   const sym = document.getElementById('i-' + id);
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.classList.add('preview');
   svg.innerHTML = sym.innerHTML;
+  splitMultiSubpaths(svg);
   return svg;
 }
 
@@ -261,24 +289,33 @@ function lengthOf(el) {
   return 48;
 }
 
+/** Dash length with slack so draw animation does not leave a gap at the tip. */
+function dashMeasure(el) {
+  return Math.ceil(lengthOf(el)) + 2;
+}
+
+function applySettledStroke(el, { dashed } = {}) {
+  el.style.animation = 'none';
+  el.style.opacity = '1';
+  el.style.transform = 'none';
+  if (dashed) {
+    el.style.strokeDasharray = dashed;
+    el.style.strokeDashoffset = '0';
+    return;
+  }
+  el.style.strokeDasharray = 'none';
+  el.style.strokeDashoffset = '0';
+}
+
 function settleIcon(svg, cfg) {
   const card = svg.closest('.card');
   if (card) card.classList.add('is-settled');
   svg.style.animation = 'none';
   svg.style.transform = 'none';
   svg.querySelectorAll('path, rect, circle').forEach((el, i) => {
-    const len = lengthOf(el);
-    el.style.setProperty('--len', String(len));
-    el.style.animation = 'none';
-    if (cfg?.dots && cfg.dots.includes(i)) {
-      el.style.strokeDasharray = 'none';
-      el.style.opacity = '1';
-      el.style.transform = 'scale(1)';
-    } else {
-      el.style.strokeDasharray = String(len);
-      el.style.strokeDashoffset = '0';
-      el.style.opacity = '1';
-    }
+    el.style.setProperty('--len', String(dashMeasure(el)));
+    if (cfg?.dots && cfg.dots.includes(i)) applySettledStroke(el);
+    else applySettledStroke(el);
   });
 }
 
@@ -294,20 +331,21 @@ function playIconAnim(svg, cfg, { replay } = {}) {
 
   let endMs = 0;
   shapes.forEach((el, i) => {
-    const len = lengthOf(el);
-    el.style.setProperty('--len', String(len));
+    const dash = dashMeasure(el);
+    el.style.setProperty('--len', String(dash));
     const delaySec =
       (cfg.delays[i] ?? cfg.delays[cfg.delays.length - 1] ?? i * 0.15) * TIMELINE * slow;
     endMs = Math.max(endMs, (delaySec + strokeDur) * 1000);
     el.style.animation = 'none';
     if (cfg.dots && cfg.dots.includes(i)) {
-      el.style.strokeDasharray = 'none';
-      el.style.strokeDashoffset = '0';
+      applySettledStroke(el);
+      el.style.opacity = '0.2';
+      el.style.transform = 'scale(0.55)';
       el.style.animation = `dot-in-once 0.38s ease ${delaySec}s forwards`;
       return;
     }
-    el.style.strokeDasharray = String(len);
-    el.style.strokeDashoffset = String(len);
+    el.style.strokeDasharray = `${dash} ${dash}`;
+    el.style.strokeDashoffset = String(dash);
     el.style.animation =
       `stroke-draw-once ${strokeDur}s cubic-bezier(.35,.05,.2,1) ${delaySec}s forwards`;
   });
@@ -378,30 +416,22 @@ function makeIllu(item) {
       }, 420);
       return;
     }
-    const len = lengthOf(el);
-    el.style.setProperty('--len', String(len));
-    el.style.strokeDasharray = dashPattern || String(len);
-    el.style.strokeDashoffset = dashPattern ? String(len) : String(len);
+    const dash = dashMeasure(el);
+    el.style.setProperty('--len', String(dash));
+    if (dashPattern) {
+      el.style.strokeDasharray = dashPattern;
+      el.style.strokeDashoffset = String(dash);
+    } else {
+      el.style.strokeDasharray = `${dash} ${dash}`;
+      el.style.strokeDashoffset = String(dash);
+    }
     el.style.animation = `stroke-draw-once ${STROKE_DUR}s ease forwards`;
-    window.setTimeout(() => {
-      card.classList.add('is-settled');
-      el.style.strokeDashoffset = '0';
-      if (dashPattern) el.style.strokeDasharray = dashPattern;
-      el.style.animation = 'none';
-    }, STROKE_DUR * 1000 + 50);
+    window.setTimeout(() => settleIllu(), STROKE_DUR * 1000 + 50);
   }
 
   function settleIllu() {
     card.classList.add('is-settled');
-    el.style.animation = 'none';
-    el.style.opacity = '1';
-    el.style.strokeDashoffset = '0';
-    el.style.transform = 'scale(1)';
-    if (dashPattern) el.style.strokeDasharray = dashPattern;
-    else {
-      const len = lengthOf(el);
-      el.style.strokeDasharray = String(len);
-    }
+    applySettledStroke(el, { dashed: dashPattern || undefined });
   }
   settleIllu();
   card.addEventListener('click', () => playIllu(true));
@@ -444,12 +474,9 @@ document.getElementById('btnSettleAll').addEventListener('click', () => {
   illuGrid.querySelectorAll('.card svg.preview').forEach(svg => {
     const card = svg.closest('.card');
     const el = svg.firstElementChild;
+    const dashed = el.classList.contains('art-dash') ? '5 4' : undefined;
     card.classList.add('is-settled');
-    el.style.animation = 'none';
-    el.style.opacity = '1';
-    el.style.strokeDashoffset = '0';
-    el.style.transform = 'scale(1)';
-    if (el.classList.contains('art-dash')) el.style.strokeDasharray = '5 4';
+    applySettledStroke(el, { dashed });
   });
 });
 </script>
