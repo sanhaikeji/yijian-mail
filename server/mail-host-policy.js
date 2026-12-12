@@ -35,7 +35,12 @@ async function assertHostResolvable(host) {
     throw new Error("不允许使用该服务器地址");
   }
   if (net.isIP(h) && isBlockedIp(h)) {
-    throw new Error("不允许连接内网或本地地址");
+    const allowLocal =
+      process.env.NODE_ENV !== "production" && (h === "127.0.0.1" || h === "::1");
+    if (!allowLocal) throw new Error("不允许连接内网或本地地址");
+  }
+  if (process.env.NODE_ENV !== "production" && (h === "127.0.0.1" || h === "localhost" || h === "::1")) {
+    return;
   }
   const records = await dns.lookup(h, { all: true, verbatim: true });
   for (const rec of records) {
@@ -46,6 +51,7 @@ async function assertHostResolvable(host) {
 }
 
 function assertPort(port) {
+  if (process.env.NODE_ENV !== "production") return;
   const p = Number(port);
   if (!ALLOWED_PORTS.has(p)) {
     throw new Error("不支持的邮件端口");

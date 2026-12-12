@@ -11,7 +11,7 @@ import { rejectUntrustedWrite } from "./security.js";
 import { requireApiViewer } from "./auth.js";
 import { applyHostedMailPolicy, validateMailEndpoints } from "./mail-host-policy.js";
 import { allowSync } from "./rate-limit.js";
-import { getViewerId } from "./viewer-context.js";
+import { getViewerId, runWithViewer } from "./viewer-context.js";
 import * as mail from "./mail-service.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -36,11 +36,20 @@ app.get("/api/presets", (_req, res) => {
 const api = express.Router();
 api.use(requireApiViewer);
 
-api.get("/account/status", (_req, res) => {
-  res.json(mail.status());
-});
+function asViewer(handler) {
+  return (req, res, next) => {
+    const id = req.yijianViewerId || "dev-local";
+    runWithViewer(id, () => {
+      Promise.resolve(handler(req, res, next)).catch(next);
+    });
+  };
+}
 
-api.post("/account", async (req, res) => {
+api.get("/account/status", asViewer((_req, res) => {
+  res.json(mail.status());
+}));
+
+api.post("/account", asViewer(async (req, res) => {
   try {
     const body = req.body || {};
     const preset = body.preset || "custom";
@@ -78,14 +87,14 @@ api.post("/account", async (req, res) => {
   } catch (err) {
     res.status(400).json({ error: err.message || "连接失败" });
   }
-});
+}));
 
-api.delete("/account", (_req, res) => {
+api.delete("/account", asViewer((_req, res) => {
   clearAccount();
   res.json({ ok: true, configured: false });
-});
+}));
 
-api.post("/sync", async (_req, res) => {
+api.post("/sync", asViewer(async (_req, res) => {
   if (!allowSync(getViewerId())) {
     res.status(429).json({ error: "同步过于频繁，请稍后再试" });
     return;
@@ -97,9 +106,9 @@ api.post("/sync", async (_req, res) => {
     const code = err.code === "NO_ACCOUNT" ? 401 : 502;
     res.status(code).json({ error: err.message || "同步失败" });
   }
-});
+}));
 
-api.get("/mail", (req, res) => {
+api.get("/mail", asViewer((req, res) => {
   if (!loadAccount()) {
     res.status(401).json({ error: "尚未配置邮箱", mails: [] });
     return;
@@ -112,18 +121,18 @@ api.get("/mail", (req, res) => {
     view: req.query.view || "mail",
   });
   res.json({ mails: list, status: mail.status() });
-});
+}));
 
-api.get("/mail/:id", (req, res) => {
+api.get("/mail/:id", asViewer((req, res) => {
   const item = mail.getMailById(req.params.id);
   if (!item) {
     res.status(404).json({ error: "邮件不存在" });
     return;
   }
   res.json({ mail: item });
-});
+}));
 
-api.post("/mail/send", async (req, res) => {
+api.post("/mail/send", asViewer(async (req, res) => {
   try {
     const { to, subject, body } = req.body || {};
     if (!to || !subject || !body) {
@@ -135,9 +144,9 @@ api.post("/mail/send", async (req, res) => {
   } catch (err) {
     res.status(502).json({ error: err.message || "发送失败" });
   }
-});
+}));
 
-api.post("/mail/:id/move", async (req, res) => {
+api.post("/mail/:id/move", asViewer(async (req, res) => {
   try {
     const target = req.body?.target;
     if (!target) {
@@ -149,9 +158,9 @@ api.post("/mail/:id/move", async (req, res) => {
   } catch (err) {
     res.status(502).json({ error: err.message || "移动失败" });
   }
-});
+}));
 
-api.patch("/mail/:id", async (req, res) => {
+api.patch("/mail/:id", asViewer(async (req, res) => {
   try {
     const { starred, unread } = req.body || {};
     let updated = null;
@@ -165,7 +174,7 @@ api.patch("/mail/:id", async (req, res) => {
   } catch (err) {
     res.status(502).json({ error: err.message || "更新失败" });
   }
-});
+}));
 
 app.use("/api", api);
 

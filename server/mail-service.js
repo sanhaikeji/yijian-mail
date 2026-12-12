@@ -4,15 +4,7 @@ import { simpleParser } from "mailparser";
 import { loadAccount } from "./config.js";
 import { mapMessageToUi } from "./mapper.js";
 import { getViewerId } from "./viewer-context.js";
-
-const FOLDER_CANDIDATES = {
-  inbox: ["INBOX"],
-  sent: ["Sent", "Sent Items", "Sent Messages", "[Gmail]/Sent Mail", "已发送"],
-  drafts: ["Drafts", "[Gmail]/Drafts", "草稿箱"],
-  trash: ["Trash", "Deleted", "[Gmail]/Trash", "已删除邮件"],
-  archive: ["Archive", "[Gmail]/All Mail", "归档"],
-  spam: ["Spam", "Junk", "[Gmail]/Spam", "垃圾邮件"],
-};
+import { matchMailbox, imapFetchRange } from "./folder-match.js";
 
 const caches = new Map();
 
@@ -55,23 +47,9 @@ async function resolveMailbox(client, folderKey) {
   const state = mailCache();
   if (state.mailboxes[folderKey]) return state.mailboxes[folderKey];
   const list = await client.list();
-  const paths = list.map((m) => m.path);
-  const candidates = FOLDER_CANDIDATES[folderKey] || [];
-  for (const c of candidates) {
-    if (paths.includes(c)) {
-      state.mailboxes[folderKey] = c;
-      return c;
-    }
-  }
-  const lowered = paths.map((p) => [p, p.toLowerCase()]);
-  for (const c of candidates) {
-    const hit = lowered.find(([, low]) => low === c.toLowerCase() || low.endsWith(c.toLowerCase()));
-    if (hit) {
-      state.mailboxes[folderKey] = hit[0];
-      return hit[0];
-    }
-  }
-  return null;
+  const path = matchMailbox(folderKey, list);
+  if (path) state.mailboxes[folderKey] = path;
+  return path;
 }
 
 async function fetchFolder(client, folderKey, limit = 60) {
@@ -81,9 +59,8 @@ async function fetchFolder(client, folderKey, limit = 60) {
   try {
     const status = await client.status(path, { messages: true, unseen: true });
     const total = status.messages || 0;
-    if (!total) return [];
-    const start = Math.max(1, total - limit + 1);
-    const range = `${start}:${total}`;
+    const range = imapFetchRange(total, limit);
+    if (!range) return [];
     const out = [];
     let rank = 0;
     for await (const msg of client.fetch(range, {
@@ -93,11 +70,13 @@ async function fetchFolder(client, folderKey, limit = 60) {
       flags: true,
     })) {
       rank += 1;
+      if (!msg.source) continue;
       const parsed = await simpleParser(msg.source);
       const id = `${folderKey}:${msg.uid}`;
-      const starred = (msg.flags || []).includes("\\Flagged");
-      const unread = !(msg.flags || []).includes("\\Seen");
-      const draft = (msg.flags || []).includes("\\Draft");
+      const flagSet = msg.flags instanceof Set ? msg.flags : new Set(msg.flags || []);
+      const starred = flagSet.has("\\Flagged");
+      const unread = !flagSet.has("\\Seen");
+      const draft = flagSet.has("\\Draft");
       out.push(
         mapMessageToUi({
           id,
@@ -136,7 +115,10 @@ export async function syncAll() {
     const state = mailCache();
     state.mailboxes = {};
     const keys = ["inbox", "sent", "drafts", "archive", "spam", "trash"];
-    const batches = await Promise.all(keys.map((k) => fetchFolder(client, k)));
+    const batches = [];
+    for (const k of keys) {
+      batches.push(await fetchFolder(client, k));
+    }
     const merged = [];
     let rank = 0;
     for (const batch of batches) {
@@ -247,11 +229,15 @@ export async function setUnread(id, unread) {
 
 export async function sendMail({ to, subject, body }) {
   const account = accountOrThrow();
+  const smtpPort = Number(account.smtp.port);
+  const smtpSecure = account.smtp.secure !== false;
   const transporter = nodemailer.createTransport({
     host: account.smtp.host,
-    port: account.smtp.port,
-    secure: account.smtp.secure !== false,
+    port: smtpPort,
+    secure: smtpSecure,
     auth: { user: account.email, pass: account.password },
+    ignoreTLS: !smtpSecure && smtpPort !== 587,
+    requireTLS: !smtpSecure && smtpPort === 587,
   });
   await transporter.sendMail({
     from: account.displayName ? `"${account.displayName}" <${account.email}>` : account.email,

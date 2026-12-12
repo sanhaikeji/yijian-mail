@@ -14,6 +14,7 @@ export async function requireApiViewer(req, res, next) {
       res.status(401).json({ error: "请使用 Cursor 登录后打开本应用" });
       return;
     }
+    req.yijianViewerId = viewerId;
     runWithViewer(viewerId, () => next());
   } catch (err) {
     res.status(401).json({ error: "无法验证访问身份" });

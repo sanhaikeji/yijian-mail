@@ -54,15 +54,23 @@ export function mapMessageToUi({
   mailbox,
   draft,
 }) {
-  const from = envelope?.from?.[0];
-  const name = from?.name || from?.address?.split("@")[0] || "未知发件人";
-  const email = from?.address || "";
-  const subject = envelope?.subject || "(无主题)";
-  const date = envelope?.date ? new Date(envelope.date) : new Date();
+  const from = envelope?.from?.[0] || parsed?.from?.value?.[0] || parsed?.from;
+  const name =
+    from?.name ||
+    from?.address?.split("@")[0] ||
+    parsed?.from?.text ||
+    "未知发件人";
+  const email = from?.address || parsed?.from?.value?.[0]?.address || "";
+  const subject = envelope?.subject || parsed?.subject || "(无主题)";
+  const date = envelope?.date
+    ? new Date(envelope.date)
+    : parsed?.date
+      ? new Date(parsed.date)
+      : new Date();
   const text = parsed?.text || "";
   const html = parsed?.html || null;
   const snippet = (text || subject).replace(/\s+/g, " ").trim().slice(0, 120);
-  const toAddr = envelope?.to?.[0]?.address || "";
+  const toAddr = envelope?.to?.[0]?.address || parsed?.to?.value?.[0]?.address || "";
 
   const attachments = (parsed?.attachments || [])
     .filter((a) => a.filename)

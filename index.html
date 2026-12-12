@@ -2698,8 +2698,21 @@ html[data-theme="dark"] .icon-moon { display: none; }
         els.cmpTo.value = '';
         els.cmpSub.value = '';
         els.cmpBody.value = '';
+        if (state.folder !== 'sent') {
+          state.folder = 'sent';
+          state.label = null;
+          refreshCounts();
+          syncChrome();
+        }
         renderListNow();
-        toast('邮件已发送给 ' + to);
+        const sentCount = visibleMails().length;
+        if (sentCount) toast('邮件已发送给 ' + to);
+        else {
+          toast(
+            '邮件已通过 SMTP 发出。若「已发送」仍为空，多半是服务器文件夹名未匹配，请点同步或稍后重试。',
+            { tone: sentCount === 0 ? 'alert' : undefined }
+          );
+        }
       })
       .catch(err => toast(err.message || '发送失败', { tone: 'alert' }));
   }
@@ -2712,13 +2725,37 @@ html[data-theme="dark"] .icon-moon { display: none; }
     custom: '填写你的 IMAP/SMTP 服务器地址。'
   };
 
+  function accountAvatarLetter(name, email) {
+    const src = (name || email || '?').trim();
+    const ch = [...src][0] || '?';
+    return ch.toUpperCase();
+  }
+
   function applyAccountChrome(st) {
     const nameEl = document.querySelector('.user-name');
     const mailEl = document.querySelector('.user-mail');
-    if (st && st.configured) {
-      if (nameEl) nameEl.textContent = st.displayName || st.email.split('@')[0];
-      if (mailEl) mailEl.textContent = st.email;
+    if (!st || !st.configured || !st.email) return;
+    const email = st.email;
+    const name = st.displayName || email.split('@')[0];
+    const letter = accountAvatarLetter(name, email);
+    if (nameEl) nameEl.textContent = name;
+    if (mailEl) mailEl.textContent = email;
+    const railAvatar = document.querySelector('.rail-user .avatar');
+    if (railAvatar) railAvatar.textContent = letter;
+    if (els.replyAvatar) els.replyAvatar.textContent = letter;
+  }
+
+  function toastAfterMailboxSync(syncMeta) {
+    const count = syncMeta && (syncMeta.count ?? syncMeta.mailCount);
+    const n = typeof count === 'number' ? count : MAILS.length;
+    if (n === 0) {
+      toast(
+        '邮箱已连接，但本次同步到 0 封邮件。请确认收件箱是否有信、使用的是客户端授权码，并点顶部「同步」重试。',
+        { tone: 'alert' }
+      );
+      return;
     }
+    toast('邮箱已连接 · 已同步 ' + n + ' 封');
   }
 
   function openAccountOverlay(force) {
@@ -2766,19 +2803,24 @@ html[data-theme="dark"] .icon-moon { display: none; }
           mailLive.configured = true;
           applyAccountChrome(st);
           closeAccountOverlay();
-          return syncMailboxRemote();
+          return syncMailboxRemote().then(syncData => ({ st, syncData }));
         })
-        .then(() => {
+        .then(({ st, syncData }) => {
           renderFolders();
           refreshCounts();
           renderListNow();
           const list = visibleMails();
           if (list.length) selectMail(list[0].id, { markRead: false, animate: false });
-          toast('邮箱已连接');
+          const meta = Object.assign({}, st && st.sync, syncData, syncData && syncData.status);
+          toastAfterMailboxSync(meta);
         })
         .catch(err => {
           errEl.textContent = err.message || '连接失败';
           errEl.hidden = false;
+          apiJson('/account/status').then(s => {
+            mailLive.configured = !!s.configured;
+            if (s.configured) applyAccountChrome(s);
+          }).catch(() => {});
         })
         .finally(() => { $('#acctSave').disabled = false; });
     });

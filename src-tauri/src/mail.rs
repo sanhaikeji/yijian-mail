@@ -175,9 +175,30 @@ fn resolve_mailbox(paths: &[String], folder_key: &str, cache: &mut HashMap<Strin
     }
     for c in candidates {
         let cl = c.to_lowercase();
-        if let Some(hit) = paths.iter().find(|p| p.to_lowercase() == cl || p.to_lowercase().ends_with(&cl)) {
+        if let Some(hit) = paths
+            .iter()
+            .find(|p| p.to_lowercase() == cl || p.to_lowercase().ends_with(&cl))
+        {
             cache.insert(folder_key.to_string(), hit.clone());
             return Some(hit.clone());
+        }
+    }
+    let keywords: &[&str] = match folder_key {
+        "sent" => &["sent", "已发送", "发件"],
+        "drafts" => &["draft", "草稿"],
+        "trash" => &["trash", "deleted", "已删除", "删除"],
+        "archive" => &["archive", "归档", "all mail"],
+        "spam" => &["spam", "junk", "垃圾"],
+        "inbox" => &["inbox", "收件"],
+        _ => &[],
+    };
+    if !keywords.is_empty() {
+        for p in paths {
+            let low = p.to_lowercase();
+            if keywords.iter().any(|k| low.contains(k)) {
+                cache.insert(folder_key.to_string(), p.clone());
+                return Some(p.clone());
+            }
         }
     }
     None
@@ -335,7 +356,7 @@ fn fetch_folder(
     if exists == 0 {
         return Ok(vec![]);
     }
-    let start = exists.saturating_sub(59);
+    let start = if exists > 60 { exists - 59 } else { 1 };
     let seq = format!("{start}:{exists}");
     let fetches = session
         .fetch(seq, "(UID FLAGS BODY.PEEK[])")

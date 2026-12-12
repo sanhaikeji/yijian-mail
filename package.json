@@ -11,6 +11,7 @@
     "build": "vite build",
     "start": "NODE_ENV=production node server/index.js",
     "preview": "npm run build && NODE_ENV=production PORT=4318 node server/index.js",
+    "test:mail": "node scripts/verify-mail-pipeline.mjs",
     "electron:dev": "concurrently -k \"npm run dev\" \"wait-on http://127.0.0.1:4317 && electron .\"",
     "electron:pack": "npm run build && electron-builder --linux",
     "tauri": "tauri",

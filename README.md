@@ -46,6 +46,7 @@ sudo dpkg -i yijian-mail_1.1.1_amd64.deb
 
 ```bash
 npm install
+npm run test:mail   # 本地 mock IMAP/SMTP：绑定 → 收件 → 发送 → 已发送
 npm run dev
 ```
 
