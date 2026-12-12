@@ -162,7 +162,10 @@ if (isProd) {
   });
 }
 
-app.listen(PORT, "127.0.0.1", () => {
-  console.log(`驿简 Mail API 运行于 http://127.0.0.1:${PORT}`);
+const HOST =
+  process.env.HOST || (isProd ? "0.0.0.0" : "127.0.0.1");
+
+app.listen(PORT, HOST, () => {
+  console.log(`驿简 Mail 运行于 http://${HOST}:${PORT}`);
   if (!isProd) console.log("开发模式：请同时运行 Vite，或将 NODE_ENV=production 以托管 dist");
 });
