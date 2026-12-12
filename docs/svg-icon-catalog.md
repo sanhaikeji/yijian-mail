@@ -1,7 +1,7 @@
 # SVG 资产清单（驿简 Mail）
 
 来源：`index.html` 内联 **sprite**（`#i-*`）+ 阅读空状态 **插画**（`.empty-art`）。  
-UI 里通过 `<svg class="ic"><use href="#i-…"></use></svg>` 引用；每个符号对应一套**专属描边时间轴**（见 `public/icon-stroke-showcase.html`）。
+UI 里通过 `<svg class="ic"><use href="#i-…"></use></svg>` 引用；动画逻辑在 `public/icon-stroke-engine.js`（主页入场「一次」、同步按钮「循环」、切换文件夹重绘当前项）。参数与实验页见 `public/icon-stroke-showcase.html`。
 
 ## A. 图标符号（39 个）
 
