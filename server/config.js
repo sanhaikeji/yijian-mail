@@ -1,35 +1,92 @@
 import fs from "fs";
 import path from "path";
 import os from "os";
+import crypto from "node:crypto";
+import { getViewerId } from "./viewer-context.js";
 
 function configDir() {
   const base = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
   return path.join(base, "yijian-mail");
 }
 
-function configPath() {
-  return path.join(configDir(), "account.json");
+function accountPath() {
+  const viewerId = getViewerId();
+  if (viewerId === "dev-local") {
+    return path.join(configDir(), "account.json");
+  }
+  const hash = crypto.createHash("sha256").update(viewerId).digest("hex").slice(0, 32);
+  return path.join(configDir(), "accounts", `${hash}.json`);
+}
+
+function credentialKey() {
+  const raw = process.env.YIJIAN_CREDENTIAL_KEY;
+  if (!raw) return null;
+  return crypto.createHash("sha256").update(raw, "utf8").digest();
+}
+
+function encryptSecret(plain) {
+  const key = credentialKey();
+  if (!key || !plain) return { password: plain };
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const enc = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return {
+    passwordEnc: {
+      v: 1,
+      iv: iv.toString("base64"),
+      tag: tag.toString("base64"),
+      data: enc.toString("base64"),
+    },
+    password: undefined,
+  };
+}
+
+function decryptSecret(stored) {
+  if (stored?.password && typeof stored.password === "string") {
+    return stored.password;
+  }
+  const blob = stored?.passwordEnc;
+  const key = credentialKey();
+  if (!blob || !key) return null;
+  try {
+    const decipher = crypto.createDecipheriv(
+      "aes-256-gcm",
+      key,
+      Buffer.from(blob.iv, "base64"),
+    );
+    decipher.setAuthTag(Buffer.from(blob.tag, "base64"));
+    const dec = Buffer.concat([
+      decipher.update(Buffer.from(blob.data, "base64")),
+      decipher.final(),
+    ]);
+    return dec.toString("utf8");
+  } catch {
+    return null;
+  }
 }
 
 export function loadAccount() {
   try {
-    const raw = fs.readFileSync(configPath(), "utf8");
+    const raw = fs.readFileSync(accountPath(), "utf8");
     const data = JSON.parse(raw);
-    if (!data?.email || !data?.password) return null;
-    return data;
+    const password = decryptSecret(data);
+    if (!data?.email || !password) return null;
+    return { ...data, password };
   } catch {
     return null;
   }
 }
 
 export function saveAccount(account) {
-  const dir = configDir();
+  const dir = path.dirname(accountPath());
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = configPath();
-  fs.writeFileSync(file, JSON.stringify(account, null, 2), { mode: 0o600 });
+  const { password, ...rest } = account;
+  const toStore = { ...rest, ...encryptSecret(password) };
+  fs.writeFileSync(accountPath(), JSON.stringify(toStore, null, 2), { mode: 0o600 });
   try {
     fs.chmodSync(dir, 0o700);
-    fs.chmodSync(file, 0o600);
+    fs.chmodSync(accountPath(), 0o600);
   } catch {
     /* best effort on Windows */
   }
@@ -37,7 +94,7 @@ export function saveAccount(account) {
 
 export function clearAccount() {
   try {
-    fs.unlinkSync(configPath());
+    fs.unlinkSync(accountPath());
   } catch {
     /* ignore */
   }
@@ -72,6 +129,6 @@ export const PRESETS = {
     label: "自定义",
     imap: { host: "", port: 993, secure: true },
     smtp: { host: "", port: 465, secure: true },
-    hint: "填写你的 IMAP/SMTP 服务器地址。",
+    hint: "填写你的 IMAP/SMTP 服务器地址（桌面版 / 本地开发）。",
   },
 };

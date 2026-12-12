@@ -1,5 +1,6 @@
 mod config;
 mod mail;
+mod mail_host;
 
 use mail::{clear_account_state, filter_mails, save_account_from_json, send_mail, status, sync_all, patch_mail, move_mail, SharedState};
 use serde_json::{json, Value};

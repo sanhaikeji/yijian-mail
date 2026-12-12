@@ -1,3 +1,5 @@
+import { sanitizeMailHtml } from "./sanitize-mail.js";
+
 function avatarChar(name, email) {
   const src = (name || email || "?").trim();
   return src.slice(0, 1).toUpperCase();
@@ -81,7 +83,7 @@ export function mapMessageToUi({
     to: toAddr.includes("@") ? toAddr.split("@")[0] : toAddr || "我",
     text: bodyParagraphs.length ? bodyParagraphs : html ? ["(HTML 邮件，请在客户端查看原始内容)"] : [snippet || "(空正文)"],
   };
-  if (html && !text) msg.html = html;
+  if (html && !text) msg.html = sanitizeMailHtml(html);
 
   return {
     id,

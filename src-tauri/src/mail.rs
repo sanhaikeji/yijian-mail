@@ -535,6 +535,10 @@ pub fn send_mail(state: &mut AppState, to: &str, subject: &str, body: &str) -> R
 }
 
 pub fn test_connection(account: &Account) -> Result<(), String> {
+    crate::mail_host::validate_mail_host(&account.imap.host)?;
+    crate::mail_host::validate_mail_host(&account.smtp.host)?;
+    crate::mail_host::validate_mail_port(account.imap.port)?;
+    crate::mail_host::validate_mail_port(account.smtp.port)?;
     let mut session = connect_imap(account)?;
     session.logout().map_err(|e| e.to_string())?;
     Ok(())

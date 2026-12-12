@@ -1697,6 +1697,27 @@ html[data-theme="dark"] .icon-moon { display: none; }
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[ch]));
   }
+
+  function sanitizeMailHtml(raw) {
+    if (!raw) return '';
+    const tpl = document.createElement('template');
+    tpl.innerHTML = raw;
+    tpl.content.querySelectorAll('script,iframe,object,embed,link,style,meta,base,form').forEach(n => n.remove());
+    tpl.content.querySelectorAll('*').forEach(el => {
+      [...el.attributes].forEach(attr => {
+        const n = attr.name.toLowerCase();
+        const v = attr.value || '';
+        if (n.startsWith('on') || n === 'srcdoc' || n === 'xlink:href') {
+          el.removeAttribute(attr.name);
+          return;
+        }
+        if ((n === 'href' || n === 'src') && /^\s*javascript:/i.test(v)) {
+          el.removeAttribute(attr.name);
+        }
+      });
+    });
+    return tpl.innerHTML;
+  }
   function icon(name, cls) {
     return '<svg class="ic ' + (cls || '') + '" aria-hidden="true"><use href="#i-' + name + '"></use></svg>';
   }
@@ -1914,7 +1935,9 @@ html[data-theme="dark"] .icon-moon { display: none; }
   }
 
   function msgHTML(msg, index, mail, withAttachments) {
-    const body = msg.html ? msg.html : (msg.text || []).map(p => '<p>' + esc(p) + '</p>').join('');
+    const body = msg.html
+      ? sanitizeMailHtml(msg.html)
+      : (msg.text || []).map(p => '<p>' + esc(p) + '</p>').join('');
     const quote = msg.quote ? '<blockquote class="quote">' + esc(msg.quote) + '</blockquote>' : '';
     const atts = withAttachments && mail.attachments && mail.attachments.length
       ? '<div class="attachments msg-attachments">' + mail.attachments.map(attHTML).join('') + '</div>'
@@ -3187,6 +3210,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
     syncPreviewUI();
     applyRail();
     bindEvents();
+    const host = location.hostname;
+    if (host !== '127.0.0.1' && host !== 'localhost') {
+      const customOpt = $('#acctPreset')?.querySelector('option[value="custom"]');
+      if (customOpt) customOpt.remove();
+    }
     try {
       const st = await apiJson('/account/status');
       mailLive.configured = !!st.configured;

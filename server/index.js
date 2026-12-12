@@ -8,6 +8,10 @@ import {
   PRESETS,
 } from "./config.js";
 import { rejectUntrustedWrite } from "./security.js";
+import { requireApiViewer } from "./auth.js";
+import { applyHostedMailPolicy, validateMailEndpoints } from "./mail-host-policy.js";
+import { allowSync } from "./rate-limit.js";
+import { getViewerId } from "./viewer-context.js";
 import * as mail from "./mail-service.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -29,16 +33,19 @@ app.get("/api/presets", (_req, res) => {
   res.json(PRESETS);
 });
 
-app.get("/api/account/status", (_req, res) => {
+const api = express.Router();
+api.use(requireApiViewer);
+
+api.get("/account/status", (_req, res) => {
   res.json(mail.status());
 });
 
-app.post("/api/account", async (req, res) => {
+api.post("/account", async (req, res) => {
   try {
     const body = req.body || {};
     const preset = body.preset || "custom";
     const base = PRESETS[preset] || PRESETS.custom;
-    const account = {
+    let account = {
       preset,
       email: String(body.email || "").trim(),
       password: String(body.password || ""),
@@ -54,6 +61,7 @@ app.post("/api/account", async (req, res) => {
         secure: body.smtp?.secure ?? base.smtp.secure,
       },
     };
+    account = applyHostedMailPolicy(account);
     if (!account.email || !account.password) {
       res.status(400).json({ error: "请填写邮箱与密码（或授权码）" });
       return;
@@ -62,6 +70,7 @@ app.post("/api/account", async (req, res) => {
       res.status(400).json({ error: "请填写 IMAP 与 SMTP 服务器" });
       return;
     }
+    await validateMailEndpoints(account);
     await mail.testConnection(account);
     saveAccount(account);
     const sync = await mail.syncAll();
@@ -71,12 +80,16 @@ app.post("/api/account", async (req, res) => {
   }
 });
 
-app.delete("/api/account", (_req, res) => {
+api.delete("/account", (_req, res) => {
   clearAccount();
   res.json({ ok: true, configured: false });
 });
 
-app.post("/api/sync", async (_req, res) => {
+api.post("/sync", async (_req, res) => {
+  if (!allowSync(getViewerId())) {
+    res.status(429).json({ error: "同步过于频繁，请稍后再试" });
+    return;
+  }
   try {
     const sync = await mail.syncAll();
     res.json({ ok: true, ...sync, status: mail.status() });
@@ -86,7 +99,7 @@ app.post("/api/sync", async (_req, res) => {
   }
 });
 
-app.get("/api/mail", (req, res) => {
+api.get("/mail", (req, res) => {
   if (!loadAccount()) {
     res.status(401).json({ error: "尚未配置邮箱", mails: [] });
     return;
@@ -101,7 +114,7 @@ app.get("/api/mail", (req, res) => {
   res.json({ mails: list, status: mail.status() });
 });
 
-app.get("/api/mail/:id", (req, res) => {
+api.get("/mail/:id", (req, res) => {
   const item = mail.getMailById(req.params.id);
   if (!item) {
     res.status(404).json({ error: "邮件不存在" });
@@ -110,7 +123,7 @@ app.get("/api/mail/:id", (req, res) => {
   res.json({ mail: item });
 });
 
-app.post("/api/mail/send", async (req, res) => {
+api.post("/mail/send", async (req, res) => {
   try {
     const { to, subject, body } = req.body || {};
     if (!to || !subject || !body) {
@@ -124,7 +137,7 @@ app.post("/api/mail/send", async (req, res) => {
   }
 });
 
-app.post("/api/mail/:id/move", async (req, res) => {
+api.post("/mail/:id/move", async (req, res) => {
   try {
     const target = req.body?.target;
     if (!target) {
@@ -138,7 +151,7 @@ app.post("/api/mail/:id/move", async (req, res) => {
   }
 });
 
-app.patch("/api/mail/:id", async (req, res) => {
+api.patch("/mail/:id", async (req, res) => {
   try {
     const { starred, unread } = req.body || {};
     let updated = null;
@@ -153,6 +166,8 @@ app.patch("/api/mail/:id", async (req, res) => {
     res.status(502).json({ error: err.message || "更新失败" });
   }
 });
+
+app.use("/api", api);
 
 const isProd = process.env.NODE_ENV === "production";
 if (isProd) {

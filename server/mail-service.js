@@ -3,6 +3,7 @@ import nodemailer from "nodemailer";
 import { simpleParser } from "mailparser";
 import { loadAccount } from "./config.js";
 import { mapMessageToUi } from "./mapper.js";
+import { getViewerId } from "./viewer-context.js";
 
 const FOLDER_CANDIDATES = {
   inbox: ["INBOX"],
@@ -13,11 +14,15 @@ const FOLDER_CANDIDATES = {
   spam: ["Spam", "Junk", "[Gmail]/Spam", "垃圾邮件"],
 };
 
-let cache = {
-  syncedAt: null,
-  mailboxes: {},
-  mails: [],
-};
+const caches = new Map();
+
+function mailCache() {
+  const id = getViewerId();
+  if (!caches.has(id)) {
+    caches.set(id, { syncedAt: null, mailboxes: {}, mails: [] });
+  }
+  return caches.get(id);
+}
 
 function accountOrThrow() {
   const account = loadAccount();
@@ -47,13 +52,14 @@ async function withClient(fn) {
 }
 
 async function resolveMailbox(client, folderKey) {
-  if (cache.mailboxes[folderKey]) return cache.mailboxes[folderKey];
+  const state = mailCache();
+  if (state.mailboxes[folderKey]) return state.mailboxes[folderKey];
   const list = await client.list();
   const paths = list.map((m) => m.path);
   const candidates = FOLDER_CANDIDATES[folderKey] || [];
   for (const c of candidates) {
     if (paths.includes(c)) {
-      cache.mailboxes[folderKey] = c;
+      state.mailboxes[folderKey] = c;
       return c;
     }
   }
@@ -61,7 +67,7 @@ async function resolveMailbox(client, folderKey) {
   for (const c of candidates) {
     const hit = lowered.find(([, low]) => low === c.toLowerCase() || low.endsWith(c.toLowerCase()));
     if (hit) {
-      cache.mailboxes[folderKey] = hit[0];
+      state.mailboxes[folderKey] = hit[0];
       return hit[0];
     }
   }
@@ -127,7 +133,8 @@ export async function testConnection(account) {
 
 export async function syncAll() {
   return withClient(async (client) => {
-    cache.mailboxes = {};
+    const state = mailCache();
+    state.mailboxes = {};
     const keys = ["inbox", "sent", "drafts", "archive", "spam", "trash"];
     const batches = await Promise.all(keys.map((k) => fetchFolder(client, k)));
     const merged = [];
@@ -143,14 +150,15 @@ export async function syncAll() {
     for (const m of starred) {
       if (!merged.find((x) => x.id === m.id)) merged.push(m);
     }
-    cache.mails = merged;
-    cache.syncedAt = new Date().toISOString();
-    return { count: merged.length, syncedAt: cache.syncedAt };
+    state.mails = merged;
+    state.syncedAt = new Date().toISOString();
+    return { count: merged.length, syncedAt: state.syncedAt };
   });
 }
 
 export function getMails({ folder, label, filter, query, view }) {
-  let list = cache.mails.slice();
+  const state = mailCache();
+  let list = state.mails.slice();
   if (label) {
     list = list.filter((m) => m.tags.includes(label) && m.folder !== "trash");
   } else if (folder === "starred") {
@@ -176,7 +184,7 @@ export function getMails({ folder, label, filter, query, view }) {
 }
 
 export function getMailById(id) {
-  return cache.mails.find((m) => m.id === id) || null;
+  return mailCache().mails.find((m) => m.id === id) || null;
 }
 
 function targetFolderForAction(target) {
@@ -197,7 +205,10 @@ export async function moveMail(id, target) {
       lock.release();
     }
     mail.folder = destKey;
-    if (target === "trash") cache.mails = cache.mails.filter((m) => m.id !== id);
+    if (target === "trash") {
+      const state = mailCache();
+      state.mails = state.mails.filter((m) => m.id !== id);
+    }
     return mail;
   });
 }
@@ -253,11 +264,12 @@ export async function sendMail({ to, subject, body }) {
 
 export function status() {
   const account = loadAccount();
+  const state = mailCache();
   return {
     configured: !!account,
     email: account?.email || null,
     displayName: account?.displayName || null,
-    syncedAt: cache.syncedAt,
-    mailCount: cache.mails.length,
+    syncedAt: state.syncedAt,
+    mailCount: state.mails.length,
   };
 }
