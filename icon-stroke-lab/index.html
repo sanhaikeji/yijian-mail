@@ -1,0 +1,832 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>驿简 Mail · SVG 线条动画一览</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #faf9f5;
+      --surface: #fffefb;
+      --fg: #191919;
+      --muted: #625e56;
+      --line: #e5e1d6;
+      --accent: #6f6a8a;
+      --dur: 2.8s;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #191919;
+        --surface: #202020;
+        --fg: #ededed;
+        --muted: #a6a29a;
+        --line: #2f2e2a;
+        --accent: #b3aecf;
+      }
+    }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: ui-sans-serif, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 48px; }
+  h1 { font-size: 1.35rem; font-weight: 650; margin: 0 0 6px; }
+  .lead { color: var(--muted); font-size: 13.5px; margin: 0 0 20px; max-width: 52rem; }
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    margin-bottom: 22px; padding: 12px 14px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  }
+  .toolbar button {
+    font: inherit; font-size: 12.5px; font-weight: 600;
+    padding: 7px 14px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+    cursor: pointer;
+  }
+  .toolbar button:hover { border-color: var(--accent); color: var(--accent); }
+  .stats { margin-left: auto; font-size: 12px; color: var(--muted); }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); margin: 28px 0 12px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    gap: 10px;
+  }
+  .card {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    padding: 14px 10px 12px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); transform: translateY(-1px); }
+  .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .card svg.preview {
+    width: 40px; height: 40px;
+    color: var(--fg);
+    overflow: visible;
+  }
+  .card svg.preview * {
+    fill: none !important;
+    stroke: currentColor;
+    stroke-width: 1.05;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .illu-card svg.preview * {
+    stroke-width: 2.4;
+  }
+  .card .name { font-size: 12.5px; font-weight: 600; text-align: center; }
+  .card .meta { font-size: 10px; color: var(--muted); text-align: center; line-height: 1.35; }
+  .card .anim-hint { font-size: 9.5px; color: color-mix(in srgb, var(--accent) 75%, var(--muted)); text-align: center; min-height: 2.6em; }
+  .mode-row {
+    display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 2px;
+  }
+  .mode-row button {
+    font: inherit; font-size: 10.5px; font-weight: 600;
+    padding: 4px 9px; border-radius: 7px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--muted);
+    cursor: pointer;
+  }
+  .mode-row button:hover { border-color: var(--accent); color: var(--accent); }
+  .mode-row button[aria-pressed="true"] {
+    border-color: var(--accent); color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  }
+  .card.is-looping { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+
+  .card[data-kind="star"] svg { transform-origin: 50% 50%; }
+  .card[data-kind="chevron-left"] svg,
+  .card[data-kind="chevron-right"] svg,
+  .card[data-kind="chevron-down"] svg { transform-origin: 50% 55%; }
+
+  .illu-card svg.preview { width: 96px; height: 72px; }
+  .illu-card .art-dash { stroke-dasharray: 5 4; }
+
+  .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+  @keyframes stroke-draw-once {
+    0% { stroke-dashoffset: var(--len, 48); opacity: 0.55; }
+    72% { stroke-dashoffset: 0; opacity: 1; }
+    100% { stroke-dashoffset: 0; opacity: 1; }
+  }
+  @keyframes dot-in-once {
+    0% { opacity: 0.2; transform: scale(0.55); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  @keyframes star-settle-once {
+    0% { transform: scale(0.94); }
+    65% { transform: scale(1.05); }
+    100% { transform: scale(1); }
+  }
+  @keyframes stroke-reveal-loop {
+    0% { stroke-dashoffset: var(--len, 48); opacity: 0.45; }
+    14% { opacity: 1; }
+    42%, 78% { stroke-dashoffset: 0; opacity: 1; }
+    94% { stroke-dashoffset: 0; opacity: 1; }
+    100% { stroke-dashoffset: var(--len, 48); opacity: 0.45; }
+  }
+  @keyframes dot-pulse {
+    0%, 100% { opacity: 0.25; transform: scale(0.6); }
+    45%, 55% { opacity: 1; transform: scale(1); }
+  }
+  @keyframes star-pop {
+    0%, 100% { transform: scale(0.92); }
+    50% { transform: scale(1.06); }
+  }
+  @keyframes refresh-spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+  @keyframes chevron-nudge {
+    0%, 100% { transform: translate(var(--nudge-x, 0), var(--nudge-y, 0)); }
+    50% { transform: translate(0, 0); }
+  }
+  @keyframes loop-flap {
+    0%, 12% { transform: rotate(0deg); }
+    42%, 62% { transform: rotate(-62deg); }
+    100% { transform: rotate(0deg); }
+  }
+  @keyframes loop-spin { to { transform: rotate(360deg); } }
+  @keyframes loop-spin-ccw { to { transform: rotate(-360deg); } }
+  @keyframes loop-leave-ne {
+    0% { transform: translate(0, 0); opacity: 1; }
+    78% { opacity: 1; }
+    100% { transform: translate(9px, -9px); opacity: 0; }
+  }
+  @keyframes loop-leave-down {
+    0% { transform: translateY(0); opacity: 1; }
+    78% { opacity: 1; }
+    100% { transform: translateY(10px); opacity: 0; }
+  }
+  @keyframes loop-leave-left {
+    0% { transform: translateX(0); opacity: 1; }
+    78% { opacity: 1; }
+    100% { transform: translateX(-10px); opacity: 0; }
+  }
+  @keyframes loop-leave-right {
+    0% { transform: translateX(0); opacity: 1; }
+    78% { opacity: 1; }
+    100% { transform: translateX(10px); opacity: 0; }
+  }
+  @keyframes loop-leave-up {
+    0% { transform: translateY(0); opacity: 1; }
+    78% { opacity: 1; }
+    100% { transform: translateY(-9px); opacity: 0; }
+  }
+  .card.is-looping svg.preview * {
+    transform-box: view-box;
+  }
+  .card svg.preview * {
+    transition: stroke-dashoffset 0s;
+  }
+  .card.is-settled svg.preview *,
+  .card.is-hold-complete svg.preview * {
+    stroke-dasharray: none !important;
+    stroke-dashoffset: 0 !important;
+    opacity: 1 !important;
+    animation: none !important;
+    transform: none !important;
+  }
+  .card.is-settled .art-dash,
+  .card.is-hold-complete .art-dash {
+    stroke-dasharray: 5 4 !important;
+    stroke-dashoffset: 0 !important;
+  }
+  .card.is-settled svg.preview {
+    animation: none !important;
+    transform: none !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .card svg * {
+      animation: none !important;
+      stroke-dasharray: none !important;
+      stroke-dashoffset: 0 !important;
+      opacity: 1 !important;
+    }
+    .card svg { transform: none !important; }
+    .illu-card .art-dash { stroke-dasharray: 5 4 !important; }
+  }
+  </style>
+</head>
+<body>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7.2 12 13l8.5-5.8"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3.5 12.5h4.6l1.7 2.6h4.4l1.7-2.6h4.6"/><path d="M4.4 12.5 6.6 5.4h10.8l2.2 7.1v5.3a1.8 1.8 0 0 1-1.8 1.8H6.2a1.8 1.8 0 0 1-1.8-1.8z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 10.5 13.5"/><path d="M21 3l-6.3 18-4.2-8-8-4.2z"/></symbol>
+  <symbol id="i-draft" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><path d="M3 6h18v4H3z"/><path d="M5 10v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9"/><path d="M10 14h4"/></symbol>
+  <symbol id="i-spam" viewBox="0 0 24 24"><path d="M12 3.5 21 19.5H3z"/><path d="M12 9.5v4"/><path d="M12 16.8h.01"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4.8h6V7"/><path d="M6.5 7l.9 12.1a1.8 1.8 0 0 0 1.8 1.7h5.6a1.8 1.8 0 0 0 1.8-1.7L17.5 7"/><path d="M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M20 13.2 13.2 20 4 10.8V4h6.8z"/><circle cx="8.2" cy="8.2" r="1.3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.4 4.4"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 1 0-2.4 5.9"/><path d="M20 4.5v7h-7"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+  <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.2"/></symbol>
+  <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5"/><path d="M4 12h10a6 6 0 0 1 6 6v1"/></symbol>
+  <symbol id="i-forward" viewBox="0 0 24 24"><path d="M15 7l5 5-5 5"/><path d="M20 12H10a6 6 0 0 0-6 6v1"/></symbol>
+  <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="M20 11.5l-8.1 8.1a5 5 0 0 1-7.1-7.1l9-9a3.4 3.4 0 0 1 4.8 4.8l-9 9a1.9 1.9 0 0 1-2.7-2.7l8-8"/></symbol>
+  <symbol id="i-bold" viewBox="0 0 24 24"><path d="M7 4.5h6.2a3.8 3.8 0 0 1 0 7.5H7z"/><path d="M7 12h7a3.9 3.9 0 0 1 0 7.8H7z"/></symbol>
+  <symbol id="i-italic" viewBox="0 0 24 24"><path d="M10 4.5h8M6 19.5h8M14.5 4.5l-5 15"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10.5 13.5a4.5 4.5 0 0 0 6.4 0l2.4-2.4a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M13.5 10.5a4.5 4.5 0 0 0-6.4 0l-2.4 2.4a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5L20 6.5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><path d="M19.3 13.6a7.6 7.6 0 0 0 0-3.2l1.8-1.4-2-3.4-2.1 1a7.6 7.6 0 0 0-2.8-1.6L14 2.4h-4l-.2 2.6a7.6 7.6 0 0 0-2.8 1.6l-2.1-1-2 3.4 1.8 1.4a7.6 7.6 0 0 0 0 3.2l-1.8 1.4 2 3.4 2.1-1a7.6 7.6 0 0 0 2.8 1.6l.2 2.6h4l.2-2.6a7.6 7.6 0 0 0 2.8-1.6l2.1 1 2-3.4z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 20h14"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 15.5H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 2.5v5.7c0 4.3-2.9 7.9-7 9.3-4.1-1.4-7-5-7-9.3V5.5z"/><path d="M9 12l2.2 2.2L15.5 10"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><path d="M16 5.6a3.2 3.2 0 0 1 0 6.2M17.5 14.5a5.5 5.5 0 0 1 3 5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.2l2.6 2.6 5-5.2"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+</svg>
+
+<div class="wrap">
+  <h1>SVG 线条动画一览</h1>
+  <p class="lead">默认静止。<strong>一次</strong>是描边画完并落定。<strong>循环</strong>是按图标另做的动作：封口翻面、飞机飞走、光芒公转、指针空转、箭头穿出后再从另一侧进入，不会把描边原路擦回去。</p>
+  <div class="toolbar">
+    <button type="button" id="btnLoopAll">全部循环</button>
+    <button type="button" id="btnOnceAll">全部播一次</button>
+    <button type="button" id="btnSettleAll">全部停止并落定</button>
+    <span class="stats" id="stats"></span>
+  </div>
+  <h2>图标符号 · 39</h2>
+  <div class="grid" id="iconGrid"></div>
+  <h2>空状态插画 · empty-art</h2>
+  <div class="grid" id="illuGrid" style="grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));"></div>
+</div>
+
+<script>
+const CATALOG = [
+  { id: 'mail', name: '邮件', group: '邮箱', hint: '外框 → 封口', delays: [0, 0.42] },
+  { id: 'inbox', name: '收件箱', group: '邮箱', hint: '檐口 → 箱体', delays: [0, 0.38] },
+  { id: 'star', name: '星标', group: '邮箱', hint: '星形描边 → 落定', delays: [0], kind: 'star' },
+  { id: 'send', name: '发送', group: '邮箱', hint: '机头 → 机身', delays: [0, 0.35] },
+  { id: 'draft', name: '草稿', group: '邮箱', hint: '纸 → 角 → 线', delays: [0, 0.32, 0.58] },
+  { id: 'archive', name: '归档', group: '邮箱', hint: '盖 → 柜 → 线', delays: [0, 0.36, 0.62] },
+  { id: 'spam', name: '垃圾', group: '邮箱', hint: '三角 → 叹号', delays: [0, 0.45, 0.62], dots: [2] },
+  { id: 'trash', name: '删除', group: '邮箱', hint: '盖 → 桶 → 纹', delays: [0, 0.28, 0.52, 0.68] },
+  { id: 'tag', name: '标签', group: '邮箱', hint: '外形 → 圆点', delays: [0, 0.48], dots: [1] },
+  { id: 'plus', name: '加号', group: '操作', hint: '十字双笔', delays: [0, 0.22], splitPath: true },
+  { id: 'search', name: '搜索', group: '操作', hint: '圆 → 柄', delays: [0, 0.44] },
+  { id: 'refresh', name: '同步', group: '操作', hint: '弧旋 + 箭头', delays: [0, 0.55], kind: 'refresh' },
+  { id: 'panel', name: '侧栏', group: '导航', hint: '框 → 分隔', delays: [0, 0.4] },
+  { id: 'chevron-left', name: '左箭头', group: '导航', hint: '描边 + 左弹', delays: [0], kind: 'chevron-left', nudge: [-3, 0] },
+  { id: 'chevron-down', name: '下箭头', group: '导航', hint: '描边 + 下弹', delays: [0], kind: 'chevron-down', nudge: [0, 3] },
+  { id: 'chevron-right', name: '右箭头', group: '导航', hint: '描边 + 右弹', delays: [0], kind: 'chevron-right', nudge: [3, 0] },
+  { id: 'more', name: '更多', group: '操作', hint: '三点依次', delays: [0, 0.12, 0.24], dots: [0, 1, 2] },
+  { id: 'reply', name: '回复', group: '操作', hint: '折返 → 基线', delays: [0, 0.4] },
+  { id: 'forward', name: '转发', group: '操作', hint: '折返 → 基线', delays: [0.05, 0.42] },
+  { id: 'paperclip', name: '附件', group: '编辑', hint: '螺旋慢描', delays: [0], slow: 1.35 },
+  { id: 'bold', name: '加粗', group: '编辑', hint: '上弧 → 下弧', delays: [0, 0.38] },
+  { id: 'italic', name: '斜体', group: '编辑', hint: '三笔序绘', delays: [0, 0.25, 0.45], splitPath: true },
+  { id: 'link', name: '链接', group: '编辑', hint: '环 A → 环 B', delays: [0, 0.42] },
+  { id: 'close', name: '关闭', group: '操作', hint: 'X 两笔', delays: [0, 0.28], splitPath: true },
+  { id: 'check', name: '勾选', group: '操作', hint: '对勾一笔', delays: [0] },
+  { id: 'settings', name: '设置', group: '系统', hint: '芯 → 齿圈', delays: [0, 0.35] },
+  { id: 'sun', name: '太阳', group: '系统', hint: '日轮 → 光芒', delays: [0, 0.22] },
+  { id: 'moon', name: '月亮', group: '系统', hint: '月牙扫掠', delays: [0], slow: 1.2 },
+  { id: 'download', name: '下载', group: '系统', hint: '杆 → 头 → 盘', delays: [0, 0.32, 0.55] },
+  { id: 'sliders', name: '滑块', group: '系统', hint: '线钮序绘', delays: [0, 0.18, 0.42, 0.58] },
+  { id: 'alert', name: '警告', group: '系统', hint: '三角 → 叹号', delays: [0, 0.45, 0.62], dots: [2] },
+  { id: 'clock', name: '时钟', group: '系统', hint: '盘 → 针', delays: [0, 0.4] },
+  { id: 'shield', name: '安全', group: '系统', hint: '盾 → 勾', delays: [0, 0.48] },
+  { id: 'users', name: '用户', group: '系统', hint: '主 → 肩 → 副', delays: [0, 0.35, 0.55] },
+  { id: 'file', name: '文件', group: '系统', hint: '页 → 折角', delays: [0, 0.4] },
+  { id: 'arrow-left', name: '返回', group: '导航', hint: '杆 → 头', delays: [0, 0.32] },
+  { id: 'check-circle', name: '成功', group: '操作', hint: '圆 → 勾', delays: [0, 0.42] },
+  { id: 'filter', name: '筛选', group: '导航', hint: '三线展开', delays: [0.1, 0.22, 0.34], splitPath: true },
+  { id: 'menu', name: '菜单', group: '导航', hint: '三线滑入', delays: [0, 0.12, 0.24], splitPath: true },
+];
+
+const ILLU = [
+  { name: '虚线框', hint: '虚线描边一次', className: 'art-dash', tag: 'rect', html: '<rect x="18" y="26" width="114" height="70" rx="9" class="art-dash"/>' },
+  { name: '强调封口', hint: 'Accent 描边', className: 'art-accent', tag: 'path', html: '<path d="M18 34l57 36 57-36" class="art-accent"/>' },
+  { name: '叠纸轮廓', hint: '矩形描边', className: 'art-line', tag: 'rect', html: '<rect x="36" y="14" width="78" height="52" rx="7" class="art-line"/>' },
+  { name: '叠纸封口', hint: '折线描边', className: 'art-line', tag: 'path', html: '<path d="M36 20l39 25 39-25" class="art-line"/>' },
+  { name: '点缀圆', hint: '圆点浮现', className: 'art-dot', tag: 'circle', html: '<circle cx="75" cy="88" r="2.6" class="art-dot"/>', dot: true },
+];
+
+const TIMELINE = 1.15;
+const STROKE_DUR = 0.95;
+const LOOP_PERIOD = 4.2;
+const MERGE_MS = 280;
+const ONCE_EASE = 'cubic-bezier(0.33, 1, 0.68, 1)';
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function maxDelay(cfg) {
+  const d = cfg.delays || [0];
+  return Math.max(...d) * TIMELINE * (cfg.slow || 1);
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function splitMultiSubpaths(svg) {
+  [...svg.querySelectorAll('path')].forEach(path => {
+    const d = path.getAttribute('d') || '';
+    const chunks = d.match(/[Mm][^Mm]*/g);
+    if (!chunks || chunks.length <= 1) return;
+    const frag = document.createDocumentFragment();
+    chunks.forEach(chunk => {
+      const seg = document.createElementNS(SVG_NS, 'path');
+      [...path.attributes].forEach(attr => {
+        if (attr.name !== 'd') seg.setAttribute(attr.name, attr.value);
+      });
+      seg.setAttribute('d', chunk);
+      frag.appendChild(seg);
+    });
+    path.replaceWith(frag);
+  });
+}
+
+function cloneIcon(id) {
+  const sym = document.getElementById('i-' + id);
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.classList.add('preview');
+  svg.innerHTML = sym.innerHTML;
+  splitMultiSubpaths(svg);
+  return svg;
+}
+
+function smoothstep(t) {
+  const x = Math.max(0, Math.min(1, t));
+  return x * x * (3 - 2 * x);
+}
+
+function stopTimeline(svg) {
+  if (svg._anim) {
+    cancelAnimationFrame(svg._anim.raf);
+    svg._anim = null;
+  }
+}
+
+function unwrapPivots(svg) {
+  svg.querySelectorAll('g.loop-pivot').forEach((g) => {
+    const parent = g.parentNode;
+    while (g.firstChild) parent.insertBefore(g.firstChild, g);
+    g.remove();
+  });
+}
+
+function haltDrawing(svg) {
+  stopTimeline(svg);
+  unwrapPivots(svg);
+  svg.style.animation = 'none';
+  svg.style.transform = 'none';
+  svg.querySelectorAll('path, rect, circle').forEach((el) => {
+    el.style.animation = 'none';
+    el.style.transition = 'none';
+    el.style.transform = 'none';
+    el.style.transformOrigin = '';
+  });
+}
+
+const LOOP_PARTS = {
+  mail: [{ i: 1, anim: 'loop-flap', origin: '50% 30%', dur: '2.4s' }],
+  inbox: [{ i: 0, anim: 'loop-leave-down', origin: 'center', dur: '2.2s' }],
+  star: [{ i: 0, anim: 'loop-spin', origin: 'center', dur: '3.6s' }],
+  send: [
+    { i: 0, anim: 'loop-leave-ne', origin: 'center', dur: '1.7s' },
+    { i: 1, anim: 'loop-leave-ne', origin: 'center', dur: '1.7s', delay: '0.08s' },
+  ],
+  draft: [
+    { i: 2, anim: 'loop-leave-right', origin: 'center', dur: '2s' },
+    { i: 3, anim: 'loop-leave-right', origin: 'center', dur: '2s', delay: '0.35s' },
+  ],
+  archive: [{ i: 0, anim: 'loop-spin', origin: '50% 28%', dur: '2.4s' }],
+  spam: [{ i: 1, anim: 'loop-leave-up', origin: 'center', dur: '1.6s' }, { i: 2, anim: 'loop-leave-up', origin: 'center', dur: '1.6s', delay: '0.2s' }],
+  trash: [
+    { i: 0, anim: 'loop-spin', origin: '50% 30%', dur: '2.2s' },
+    { i: 1, anim: 'loop-spin', origin: '50% 30%', dur: '2.2s' },
+  ],
+  tag: [{ i: 1, anim: 'loop-spin', origin: '42% 42%', dur: '2.4s' }],
+  plus: [{ i: 0, anim: 'loop-spin', origin: 'center', dur: '2.8s' }, { i: 1, anim: 'loop-spin', origin: 'center', dur: '2.8s' }],
+  search: [{ i: 1, anim: 'loop-spin', origin: '46% 46%', dur: '2s' }],
+  refresh: [{ i: 0, anim: 'loop-spin', origin: 'center', dur: '1.6s' }, { i: 1, anim: 'loop-spin', origin: 'center', dur: '1.6s' }],
+  panel: [{ i: 1, anim: 'loop-leave-right', origin: 'center', dur: '2.1s' }],
+  'chevron-left': [{ i: 0, anim: 'loop-leave-left', origin: 'center', dur: '1.5s' }],
+  'chevron-down': [{ i: 0, anim: 'loop-leave-down', origin: 'center', dur: '1.5s' }],
+  'chevron-right': [{ i: 0, anim: 'loop-leave-right', origin: 'center', dur: '1.5s' }],
+  more: [
+    { i: 0, anim: 'loop-leave-right', origin: 'center', dur: '1.8s' },
+    { i: 1, anim: 'loop-leave-right', origin: 'center', dur: '1.8s', delay: '0.25s' },
+    { i: 2, anim: 'loop-leave-right', origin: 'center', dur: '1.8s', delay: '0.5s' },
+  ],
+  reply: [{ i: 0, anim: 'loop-leave-left', origin: 'center', dur: '1.7s' }],
+  forward: [{ i: 0, anim: 'loop-leave-right', origin: 'center', dur: '1.7s' }],
+  paperclip: [{ i: 0, anim: 'loop-spin', origin: 'center', dur: '3s' }],
+  bold: [
+    { i: 0, anim: 'loop-spin', origin: 'center', dur: '3.2s' },
+    { i: 1, anim: 'loop-spin-ccw', origin: 'center', dur: '3.2s' },
+  ],
+  italic: [
+    { i: 0, anim: 'loop-leave-right', origin: 'center', dur: '2s' },
+    { i: 1, anim: 'loop-leave-right', origin: 'center', dur: '2s', delay: '0.2s' },
+    { i: 2, anim: 'loop-leave-right', origin: 'center', dur: '2s', delay: '0.45s' },
+  ],
+  link: [
+    { i: 0, anim: 'loop-spin', origin: '62% 38%', dur: '2.6s' },
+    { i: 1, anim: 'loop-spin-ccw', origin: '38% 62%', dur: '2.6s' },
+  ],
+  close: [
+    { i: 0, anim: 'loop-spin', origin: 'center', dur: '2.4s' },
+    { i: 1, anim: 'loop-spin', origin: 'center', dur: '2.4s' },
+  ],
+  check: [{ i: 0, anim: 'loop-leave-ne', origin: 'center', dur: '1.6s' }],
+  settings: [
+    { i: 0, anim: 'loop-spin-ccw', origin: 'center', dur: '3.4s' },
+    { i: 1, anim: 'loop-spin', origin: 'center', dur: '4.8s' },
+  ],
+  sun: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ i, anim: 'loop-spin', origin: 'center', dur: '6s' })),
+  moon: [{ i: 0, anim: 'loop-spin', origin: 'center', dur: '5s' }],
+  download: [
+    { i: 0, anim: 'loop-leave-down', origin: 'center', dur: '1.6s' },
+    { i: 1, anim: 'loop-leave-down', origin: 'center', dur: '1.6s' },
+  ],
+  sliders: [
+    { i: 4, anim: 'loop-leave-right', origin: 'center', dur: '2s' },
+    { i: 5, anim: 'loop-leave-left', origin: 'center', dur: '2s' },
+  ],
+  alert: [
+    { i: 1, anim: 'loop-leave-up', origin: 'center', dur: '1.5s' },
+    { i: 2, anim: 'loop-leave-up', origin: 'center', dur: '1.5s', delay: '0.15s' },
+  ],
+  clock: [{ i: 1, anim: 'loop-spin', origin: 'center', dur: '2.8s' }],
+  shield: [{ i: 1, anim: 'loop-spin', origin: 'center', dur: '2.4s' }],
+  users: [
+    { i: 2, anim: 'loop-leave-right', origin: 'center', dur: '2.2s' },
+    { i: 3, anim: 'loop-leave-right', origin: 'center', dur: '2.2s', delay: '0.15s' },
+  ],
+  file: [{ i: 1, anim: 'loop-spin', origin: '62% 22%', dur: '2.2s' }],
+  'arrow-left': [
+    { i: 0, anim: 'loop-leave-left', origin: 'center', dur: '1.6s', delay: '0.12s' },
+    { i: 1, anim: 'loop-leave-left', origin: 'center', dur: '1.6s' },
+  ],
+  'check-circle': [{ i: 1, anim: 'loop-leave-ne', origin: 'center', dur: '1.7s' }],
+  filter: [
+    { i: 0, anim: 'loop-leave-right', origin: 'center', dur: '1.8s' },
+    { i: 1, anim: 'loop-leave-right', origin: 'center', dur: '1.8s', delay: '0.2s' },
+    { i: 2, anim: 'loop-leave-right', origin: 'center', dur: '1.8s', delay: '0.4s' },
+  ],
+  menu: [
+    { i: 0, anim: 'loop-leave-right', origin: 'center', dur: '1.8s' },
+    { i: 1, anim: 'loop-leave-right', origin: 'center', dur: '1.8s', delay: '0.18s' },
+    { i: 2, anim: 'loop-leave-right', origin: 'center', dur: '1.8s', delay: '0.36s' },
+  ],
+  'illu-dash': [{ i: 0, anim: 'loop-spin', origin: 'center', dur: '8s' }],
+  'illu-flap': [{ i: 0, anim: 'loop-spin', origin: '50% 32%', dur: '2.8s' }],
+  'illu-sheet': [{ i: 0, anim: 'loop-leave-up', origin: 'center', dur: '2.4s' }],
+  'illu-dot': [{ i: 0, anim: 'loop-spin', origin: '50% 42%', dur: '2.6s' }],
+};
+
+function commitComplete(slots, dashed) {
+  slots.forEach((slot) => {
+    const el = slot.el;
+    el.style.animation = 'none';
+    el.style.transition = 'none';
+    el.style.opacity = '1';
+    el.style.transform = 'none';
+    if (dashed && !slot.dot) {
+      el.style.strokeDasharray = dashed;
+      el.style.strokeDashoffset = '0';
+      return;
+    }
+    el.style.strokeDasharray = 'none';
+    el.style.strokeDashoffset = '0';
+  });
+}
+
+function measureLen(el) {
+  if (typeof el.getTotalLength === 'function') {
+    try {
+      const n = el.getTotalLength();
+      if (n > 0.2) return n;
+    } catch { /* rect/circle fallback below */ }
+  }
+  if (el.tagName === 'circle') return 2 * Math.PI * Number(el.getAttribute('r') || 4);
+  if (el.tagName === 'rect') {
+    const w = Number(el.getAttribute('width') || 0);
+    const h = Number(el.getAttribute('height') || 0);
+    return 2 * (w + h);
+  }
+  return 8;
+}
+
+function primeDraw(slot) {
+  const el = slot.el;
+  el.style.animation = 'none';
+  el.style.transition = 'none';
+  el.style.transform = 'none';
+  el.removeAttribute('pathLength');
+  if (slot.dot) {
+    el.style.strokeDasharray = 'none';
+    el.style.strokeDashoffset = '0';
+    el.style.opacity = '0';
+    el.style.transformBox = 'fill-box';
+    el.style.transformOrigin = 'center';
+    slot.len = 1;
+    return;
+  }
+  slot.len = measureLen(el);
+  const span = slot.len + 1.5;
+  el.style.strokeDasharray = String(span);
+  el.style.strokeDashoffset = String(span);
+  el.style.opacity = '1';
+}
+
+function paintProgress(slot, p) {
+  const el = slot.el;
+  if (slot.dot) {
+    el.style.opacity = String(p);
+    el.style.transform = `scale(${0.72 + 0.28 * p})`;
+    return;
+  }
+  const span = slot.len + 1.5;
+  el.style.strokeDasharray = String(span);
+  el.style.strokeDashoffset = String(span * (1 - p));
+  el.style.opacity = '1';
+}
+
+/**
+ * Strokes play back-to-back on one clock (no gap, no dash jump).
+ * Loop: draw → hold the real finished glyph → erase in reverse → repeat.
+ * Once: draw → lock stroke-dasharray:none so the glyph matches the static icon.
+ */
+function runStrokeTimeline(svg, cfg, { dashed } = {}) {
+  haltDrawing(svg);
+  const card = svg.closest('.card');
+  if (card) {
+    card.classList.remove('is-settled', 'is-hold-complete');
+    setCardMode(card, 'once');
+  }
+  const shapes = [...svg.querySelectorAll('path, rect, circle')];
+  const slots = shapes.map((el, i) => ({
+    el,
+    dot: !!(cfg.dots && cfg.dots.includes(i)),
+  }));
+  if (!slots.length) return;
+
+  const slow = cfg.slow || 1;
+  slots.forEach(primeDraw);
+  const weights = slots.map((slot) => Math.max(slot.dot ? 6 : slot.len, 4));
+  const weightSum = weights.reduce((sum, n) => sum + n, 0);
+  const drawMs = Math.min(3200, Math.max(1500, 1100 + slots.length * 90)) * slow;
+  let cursor = 0;
+  slots.forEach((slot, i) => {
+    slot.start = cursor;
+    slot.dur = drawMs * (weights[i] / weightSum);
+    cursor += slot.dur;
+  });
+  const state = { raf: 0 };
+  svg._anim = state;
+  const t0 = performance.now();
+
+  function drawAt(local) {
+    slots.forEach((slot) => {
+      paintProgress(slot, smoothstep((local - slot.start) / slot.dur));
+    });
+  }
+
+  function finishOnce() {
+    if (svg._anim !== state) return;
+    svg._anim = null;
+    commitComplete(slots, dashed);
+    if (card) {
+      card.classList.add('is-settled');
+      card.classList.remove('is-hold-complete');
+      setCardMode(card, 'idle');
+    }
+  }
+
+  function frame(now) {
+    if (svg._anim !== state) return;
+    const elapsed = now - t0;
+    if (elapsed >= drawMs) {
+      finishOnce();
+      return;
+    }
+    drawAt(elapsed);
+    state.raf = requestAnimationFrame(frame);
+  }
+
+  state.raf = requestAnimationFrame(frame);
+}
+
+function setCardMode(card, mode) {
+  card.dataset.animMode = mode;
+  card.classList.toggle('is-looping', mode === 'loop');
+  const loopBtn = card.querySelector('[data-mode="loop"]');
+  const onceBtn = card.querySelector('[data-mode="once"]');
+  if (loopBtn) loopBtn.setAttribute('aria-pressed', mode === 'loop' ? 'true' : 'false');
+  if (onceBtn) onceBtn.setAttribute('aria-pressed', mode === 'once' ? 'true' : 'false');
+}
+
+function settleIcon(svg, cfg, dashed) {
+  const card = svg.closest('.card');
+  const slots = [...svg.querySelectorAll('path, rect, circle')].map((el, i) => ({
+    el,
+    dot: !!(cfg?.dots && cfg.dots.includes(i)),
+  }));
+  haltDrawing(svg);
+  commitComplete(slots, dashed);
+  svg.style.animation = 'none';
+  svg.style.transform = 'none';
+  if (card) {
+    card.classList.remove('is-hold-complete');
+    card.classList.add('is-settled');
+    setCardMode(card, 'idle');
+  }
+}
+
+function applyLoopAnim(svg, cfg, dashed) {
+  const card = svg.closest('.card');
+  const slots = [...svg.querySelectorAll('path, rect, circle')].map((el, i) => ({
+    el,
+    dot: !!(cfg?.dots && cfg.dots.includes(i)),
+  }));
+  haltDrawing(svg);
+  commitComplete(slots, dashed);
+  if (card) {
+    card.classList.remove('is-settled', 'is-hold-complete');
+    setCardMode(card, 'loop');
+  }
+  const plan = LOOP_PARTS[cfg.id] || [{ i: 0, anim: 'loop-spin', origin: 'center', dur: '3s' }];
+  plan.forEach((step) => {
+    const targets = step.i < 0 ? slots.map((slot) => slot.el) : [slots[step.i]?.el].filter(Boolean);
+    targets.forEach((el) => {
+      const pivot = document.createElementNS(SVG_NS, 'g');
+      pivot.classList.add('loop-pivot');
+      pivot.style.transformBox = 'view-box';
+      pivot.style.transformOrigin = step.origin || '50% 50%';
+      pivot.style.animation = `${step.anim} ${step.dur || '2.4s'} linear ${step.delay || '0s'} infinite`;
+      el.parentNode.insertBefore(pivot, el);
+      pivot.appendChild(el);
+    });
+  });
+}
+
+function playIconOnce(svg, cfg, dashed) {
+  runStrokeTimeline(svg, cfg, { dashed });
+}
+
+function makeModeRow(svg, cfg, handlers) {
+  const row = document.createElement('div');
+  row.className = 'mode-row';
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', `${cfg.name || handlers.label} 动画模式`);
+  const loopBtn = document.createElement('button');
+  loopBtn.type = 'button';
+  loopBtn.dataset.mode = 'loop';
+  loopBtn.textContent = '循环';
+  loopBtn.setAttribute('aria-pressed', 'false');
+  const onceBtn = document.createElement('button');
+  onceBtn.type = 'button';
+  onceBtn.dataset.mode = 'once';
+  onceBtn.textContent = '一次';
+  onceBtn.setAttribute('aria-pressed', 'false');
+  loopBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (reducedMotion) return;
+    const mode = svg.closest('.card')?.dataset.animMode;
+    if (mode === 'loop') handlers.stop();
+    else handlers.loop();
+  });
+  onceBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (reducedMotion) return;
+    const mode = svg.closest('.card')?.dataset.animMode;
+    if (mode === 'loop') handlers.stop();
+    handlers.once();
+  });
+  row.append(loopBtn, onceBtn);
+  return row;
+}
+
+function makeCard(cfg) {
+  const card = document.createElement('div');
+  card.className = 'card is-settled';
+  card.dataset.kind = cfg.kind || cfg.id;
+  card.dataset.animMode = 'idle';
+  const svg = cloneIcon(cfg.id);
+  card.appendChild(svg);
+  const title = document.createElement('div');
+  title.className = 'name';
+  title.textContent = cfg.name;
+  const meta = document.createElement('span');
+  meta.className = 'meta';
+  meta.textContent = '#' + cfg.id;
+  const hint = document.createElement('span');
+  hint.className = 'anim-hint';
+  hint.textContent = cfg.hint;
+  const handlers = {
+    label: cfg.name,
+    loop: () => applyLoopAnim(svg, cfg),
+    once: () => playIconOnce(svg, cfg),
+    stop: () => settleIcon(svg, cfg),
+  };
+  card.append(title, meta, hint, makeModeRow(svg, cfg, handlers));
+  settleIcon(svg, cfg);
+  return { card, handlers };
+}
+
+function makeIllu(item) {
+  const card = document.createElement('div');
+  card.className = 'card illu-card is-settled';
+  card.dataset.animMode = 'idle';
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 150 112');
+  svg.classList.add('preview');
+  svg.innerHTML = item.html;
+  card.appendChild(svg);
+  const title = document.createElement('div');
+  title.className = 'name';
+  title.textContent = item.name;
+  const hint = document.createElement('span');
+  hint.className = 'anim-hint';
+  hint.textContent = item.hint;
+  card.append(title, hint);
+
+  const dashPattern = item.className === 'art-dash' ? '5 4' : undefined;
+  const illuCfg = {
+    id: item.dot ? 'illu-dot' : (item.className === 'art-dash' ? 'illu-dash' : (item.name.includes('封口') ? 'illu-flap' : 'illu-sheet')),
+    dots: item.dot ? [0] : [],
+    slow: 1,
+  };
+
+  function settleIllu() {
+    settleIcon(svg, illuCfg, dashPattern);
+  }
+
+  function loopIllu() {
+    applyLoopAnim(svg, illuCfg, dashPattern);
+  }
+
+  function onceIllu() {
+    playIconOnce(svg, illuCfg, dashPattern);
+  }
+
+  const handlers = {
+    label: item.name,
+    loop: loopIllu,
+    once: onceIllu,
+    stop: settleIllu,
+  };
+  card.append(makeModeRow(svg, { name: item.name }, handlers));
+  settleIllu();
+  return { card, handlers };
+}
+
+const grid = document.getElementById('iconGrid');
+const iconHandlers = [];
+CATALOG.forEach(cfg => {
+  const { card, handlers } = makeCard(cfg);
+  grid.appendChild(card);
+  iconHandlers.push(handlers);
+});
+const illuGrid = document.getElementById('illuGrid');
+const illuHandlers = [];
+ILLU.forEach(item => {
+  const { card, handlers } = makeIllu(item);
+  illuGrid.appendChild(card);
+  illuHandlers.push(handlers);
+});
+
+document.getElementById('stats').textContent = CATALOG.length + ' 图标 + ' + ILLU.length + ' 插画元素';
+
+function stopAll() {
+  iconHandlers.forEach(h => h.stop());
+  illuHandlers.forEach(h => h.stop());
+}
+
+document.getElementById('btnSettleAll').addEventListener('click', stopAll);
+
+document.getElementById('btnOnceAll').addEventListener('click', () => {
+  if (reducedMotion) return;
+  iconHandlers.forEach(h => h.once());
+  illuHandlers.forEach(h => h.once());
+});
+
+document.getElementById('btnLoopAll').addEventListener('click', () => {
+  if (reducedMotion) return;
+  iconHandlers.forEach(h => h.loop());
+  illuHandlers.forEach(h => h.loop());
+});
+</script>
+</body>
+</html>
