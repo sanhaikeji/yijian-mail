@@ -46,14 +46,14 @@ sudo dpkg -i yijian-mail_1.1.1_amd64.deb
 
 ## GitHub Release
 
-当前发布：**[v1.2.1](https://github.com/sanhaikeji/yijian-mail/releases/tag/v1.2.1)**（含 **Windows `*-setup.exe`**；Linux deb 仍为 `releases/yijian-mail_1.1.1_amd64.deb`，可本地 `npm run build:deb` 打 1.2.1）
+当前发布：**[v1.2.2](https://github.com/sanhaikeji/yijian-mail/releases/tag/v1.2.2)**（Linux deb：`releases/yijian-mail_1.2.2_amd64.deb`；Windows 安装包见 CI / v1.2.1+ 标签）
 
-直链下载 deb（无需整仓克隆）：
+直链下载 deb（推送到 GitHub 后）：
 
 ```bash
-wget https://github.com/sanhaikeji/yijian-mail/releases/download/v1.1.1/yijian-mail_1.1.1_amd64.deb
+wget https://github.com/sanhaikeji/yijian-mail/releases/download/v1.2.2/yijian-mail_1.2.2_amd64.deb
 bash -c 'curl -fsSL https://raw.githubusercontent.com/sanhaikeji/yijian-mail/main/scripts/install-linux-deps.sh | bash'
-sudo dpkg -i yijian-mail_1.1.1_amd64.deb
+sudo dpkg -i yijian-mail_1.2.2_amd64.deb
 ```
 
 维护者在本地打新 Release：`gh release create vX.Y.Z releases/yijian-mail_X.Y.Z_amd64.deb --title "…" --notes "…"`
