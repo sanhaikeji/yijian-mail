@@ -766,18 +766,34 @@ html[data-theme="dark"] .update-pill { color: #93c5fd; border-color: color-mix(i
 .msg-mail { font-size: 10.5px; color: var(--fg-3); }
 .msg-to { font-size: 10.5px; color: var(--fg-3); }
 .msg-time { margin-left: auto; font-size: 10px; color: var(--fg-3); white-space: nowrap; }
-.msg-body { max-width: 72ch; font-size: 13.5px; line-height: 1.84; color: var(--fg); }
+.msg-body { max-width: none; width: 100%; font-size: 13.5px; line-height: 1.84; color: var(--fg); }
 .msg-body p { margin: 0 0 9px; }
 .msg-body p:last-child { margin-bottom: 0; }
 .msg-body ul { margin: 4px 0 9px; padding-left: 18px; list-style: disc; }
 .msg-body li { margin-bottom: 3px; }
 .msg-body strong { font-weight: 650; }
-.mail-html-host { max-width: 72ch; }
-.mail-html-toolbar { margin: 0 0 6px; }
+.mail-html-host { max-width: none; width: 100%; }
+.mail-html-toolbar { margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .mail-html-frame {
-  display: block; width: 100%; max-width: 100%; min-height: 80px; max-height: 70vh;
-  border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface);
+  display: block; width: 100%; max-width: 100%; min-height: 96px; border: 0; border-radius: var(--r-2);
+  background: transparent; overflow: hidden;
 }
+.otp-strip {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px;
+  margin: 0 var(--sp-5); padding: 10px 12px; border-radius: var(--r-2);
+  background: color-mix(in srgb, var(--seed-violet) 8%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--seed-violet) 22%, var(--line));
+}
+.otp-strip[hidden] { display: none !important; }
+.otp-strip-label { font-size: 11.5px; font-weight: 650; color: var(--fg-2); }
+.otp-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; font-weight: 650;
+  letter-spacing: 0.14em; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--fg); cursor: pointer;
+}
+.otp-chip:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.otp-chip small { font-size: 10px; font-weight: 500; letter-spacing: 0; color: var(--fg-3); }
 
 /* nested sent reply */
 .msg-reply {
@@ -1127,7 +1143,11 @@ html[data-theme="dark"] .update-pill { color: #93c5fd; border-color: color-mix(i
 
 @media (max-width: 1240px) { .app { --list-w: 356px; } }
 @media (max-width: 1080px) { .app { --list-w: 330px; } }
-@media (max-width: 980px) { .mail-head { padding: var(--sp-3) var(--sp-4); } .thread { padding: var(--sp-3) var(--sp-4) var(--sp-5); } }
+@media (max-width: 980px) {
+  .mail-head { padding: var(--sp-3) var(--sp-4); }
+  .thread { padding: var(--sp-3) var(--sp-4) var(--sp-5); }
+  .otp-strip { margin-left: var(--sp-4); margin-right: var(--sp-4); }
+}
 @media (max-width: 880px) {
   .app { grid-template-columns: 72px minmax(0, 1fr); }
   .reading {
@@ -1477,6 +1497,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
         </div>
       </header>
 
+      <div class="otp-strip" id="otpStrip" hidden>
+        <span class="otp-strip-label">识别到验证码</span>
+        <div class="otp-strip-codes" id="otpStripCodes"></div>
+      </div>
+
       <div class="thread" id="thread" tabindex="-1"></div>
 
       <div class="reply" id="reply" data-open="false">
@@ -1692,6 +1717,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
 <div class="theme-wipe" id="themeWipe" hidden></div>
 
 <script src="/icon-stroke-engine.js"></script>
+<script src="/mail-otp.js"></script>
 <script>
 (() => {
   'use strict';
@@ -2366,8 +2392,32 @@ html[data-theme="dark"] .icon-moon { display: none; }
     return /<img[\s\S]*?\ssrc\s*=\s*["']?\s*https?:/i.test(raw || '');
   }
 
+  function normalizeMailHtmlLayout(html) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    tpl.content.querySelectorAll('table[width]').forEach((el) => el.removeAttribute('width'));
+    tpl.content.querySelectorAll('td[width], th[width]').forEach((el) => el.removeAttribute('width'));
+    tpl.content.querySelectorAll('table[align="center"]').forEach((el) => el.removeAttribute('align'));
+    return tpl.innerHTML;
+  }
+
+  function mailFrameThemeVars() {
+    const s = getComputedStyle(document.documentElement);
+    const pick = (name, fallback) => {
+      const v = s.getPropertyValue(name).trim();
+      return v || fallback;
+    };
+    return {
+      fg: pick('--fg', '#191919'),
+      fgMuted: pick('--fg-3', '#6b7280'),
+      link: pick('--seed-active-accent', '#4f46e5'),
+      line: pick('--line', '#e5e2d8'),
+      surface: pick('--surface', '#fffefb'),
+    };
+  }
+
   function prepareMailHtmlForFrame(raw, allowImages) {
-    let html = sanitizeMailHtml(raw);
+    let html = normalizeMailHtmlLayout(sanitizeMailHtml(raw));
     if (!allowImages) {
       const tpl = document.createElement('template');
       tpl.innerHTML = html;
@@ -2387,15 +2437,16 @@ html[data-theme="dark"] .icon-moon { display: none; }
   }
 
   function buildMailHtmlDocument(innerHtml) {
-    const dark = document.documentElement.dataset.theme === 'dark';
-    const fg = dark ? '#e8eaed' : '#1a1a1a';
-    const bg = dark ? '#141414' : '#ffffff';
+    const t = mailFrameThemeVars();
     return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; base-uri \'none\'; form-action \'none\'; img-src data: https: http: blob:; style-src \'unsafe-inline\'; font-src data: https:;">' +
       '<style>' +
-      'body{margin:0;padding:12px 14px;font:13.5px/1.84 system-ui,sans-serif;color:' + fg + ';background:' + bg + ';word-wrap:break-word;}' +
-      'img{max-width:100%;height:auto;}a{color:#2563eb;}blockquote{margin:8px 0;padding-left:12px;border-left:3px solid #94a3b8;}' +
-      '</style></head><body>' + innerHtml + '</body></html>';
+      'html{-webkit-text-size-adjust:100%;}body{margin:0;padding:2px 4px 8px;font:15px/1.72 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:' + t.fg + ';background:transparent;word-wrap:break-word;overflow-wrap:anywhere;}' +
+      '.yijian-mail-root{max-width:100%;}table{max-width:100%!important;width:100%!important;border-collapse:collapse;}td,th{max-width:100%;word-break:break-word;vertical-align:top;}' +
+      'img{max-width:100%!important;height:auto!important;border:0;}a{color:' + t.link + ';text-decoration:underline;text-underline-offset:2px;}p{margin:0 0 0.85em;}p:last-child{margin-bottom:0;}' +
+      'blockquote{margin:10px 0;padding:8px 12px;border-left:3px solid ' + t.line + ';color:' + t.fgMuted + ';}' +
+      'pre,code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.92em;}h1,h2,h3{font-size:1.05em;font-weight:650;margin:0.6em 0 0.4em;}' +
+      'font{font-family:inherit!important;}</style></head><body><div class="yijian-mail-root">' + innerHtml + '</div></body></html>';
   }
 
   function setMailFrameDocument(iframe, innerHtml) {
@@ -2409,10 +2460,46 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
   function resizeMailHtmlFrame(iframe) {
     try {
-      const body = iframe.contentDocument && iframe.contentDocument.body;
-      const h = body ? body.scrollHeight : 0;
-      if (h > 0) iframe.style.height = Math.min(Math.max(h + 10, 88), 2400) + 'px';
+      const doc = iframe.contentDocument;
+      const body = doc && doc.body;
+      const root = body && body.querySelector('.yijian-mail-root');
+      const h = (root || body) ? (root || body).scrollHeight : 0;
+      if (h > 0) iframe.style.height = Math.max(h + 16, 96) + 'px';
     } catch (_) { /* sandbox */ }
+  }
+
+  function refreshOpenMailHtmlFrames() {
+    if (!els.thread) return;
+    els.thread.querySelectorAll('.mail-html-frame').forEach((iframe) => {
+      const host = iframe.closest('.mail-html-host');
+      const key = host && host.dataset.htmlKey;
+      const entry = key && mailHtmlCache.get(key);
+      if (!entry) return;
+      setMailFrameDocument(iframe, prepareMailHtmlForFrame(entry.raw, entry.allowImages));
+      observeMailHtmlFrame(iframe);
+    });
+  }
+
+  function observeMailHtmlFrame(iframe) {
+    if (iframe._mailRo) {
+      iframe._mailRo.disconnect();
+      iframe._mailRo = null;
+    }
+    const onLoad = () => {
+      try {
+        const body = iframe.contentDocument && iframe.contentDocument.body;
+        if (!body || typeof ResizeObserver === 'undefined') {
+          resizeMailHtmlFrame(iframe);
+          return;
+        }
+        const ro = new ResizeObserver(() => resizeMailHtmlFrame(iframe));
+        ro.observe(body);
+        iframe._mailRo = ro;
+        resizeMailHtmlFrame(iframe);
+      } catch (_) { resizeMailHtmlFrame(iframe); }
+    };
+    iframe.addEventListener('load', onLoad, { once: true });
+    if (iframe.contentDocument && iframe.contentDocument.readyState === 'complete') onLoad();
   }
 
   function mountMailHtmlFrames(root) {
@@ -2439,8 +2526,33 @@ html[data-theme="dark"] .icon-moon { display: none; }
       host.appendChild(toolbar);
       host.appendChild(iframe);
       setMailFrameDocument(iframe, prepareMailHtmlForFrame(entry.raw, entry.allowImages));
-      iframe.addEventListener('load', () => resizeMailHtmlFrame(iframe));
+      observeMailHtmlFrame(iframe);
     });
+  }
+
+  function renderOtpStrip(mail) {
+    const strip = $('#otpStrip');
+    const host = $('#otpStripCodes');
+    if (!strip || !host) return;
+    host.innerHTML = '';
+    const MailOtp = window.MailOtp;
+    const hits = MailOtp && typeof MailOtp.extractFromMail === 'function'
+      ? MailOtp.extractFromMail(mail)
+      : [];
+    if (!hits.length) {
+      strip.hidden = true;
+      return;
+    }
+    hits.forEach((hit, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'otp-chip';
+      btn.dataset.copyOtp = hit.code;
+      btn.title = '点击复制';
+      btn.innerHTML = esc(hit.code) + (i === 0 ? ' <small>推荐</small>' : '');
+      host.appendChild(btn);
+    });
+    strip.hidden = false;
   }
 
   function icon(name, cls) {
@@ -2944,6 +3056,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     els.reply.hidden = !!mail.draft;
     els.reply.dataset.open = 'false';
     els.replyArea.value = '';
+    renderOtpStrip(mail);
     els.thread.innerHTML = buildThread(mail);
     mountMailHtmlFrames(els.thread);
     els.thread.scrollTop = 0;
@@ -2961,6 +3074,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
   function clearReading() {
     state.selectedId = null;
+    const otpStrip = $('#otpStrip');
+    if (otpStrip) otpStrip.hidden = true;
     els.mailView.hidden = true;
     els.readingEmpty.hidden = false;
     els.app.classList.remove('reading-open');
@@ -3709,6 +3824,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       document.documentElement.dataset.theme = theme;
       syncThemeUI();
       syncSettingsUI();
+      refreshOpenMailHtmlFrames();
     };
     if (reduceMotion()) {
       swap();
@@ -3955,6 +4071,14 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
   function bindEvents() {
     bindStrokeClicks();
+    $('#otpStrip')?.addEventListener('click', (e) => {
+      const otpChip = e.target.closest('[data-copy-otp]');
+      if (!otpChip) return;
+      const code = otpChip.dataset.copyOtp || '';
+      if (code && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(() => toast('已复制验证码 ' + code)).catch(() => toast('复制失败', { tone: 'alert' }));
+      } else if (code) toast('验证码：' + code);
+    });
     els.folderList.addEventListener('click', e => {
       const btn = e.target.closest('[data-folder]');
       if (btn) switchFolder(btn.dataset.folder);
@@ -4053,7 +4177,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
         const iframe = host && host.querySelector('.mail-html-frame');
         if (iframe) {
           setMailFrameDocument(iframe, prepareMailHtmlForFrame(entry.raw, true));
-          iframe.addEventListener('load', () => resizeMailHtmlFrame(iframe), { once: true });
+          observeMailHtmlFrame(iframe);
         }
         const toolbar = imgBtn.closest('.mail-html-toolbar');
         if (toolbar) toolbar.hidden = true;
