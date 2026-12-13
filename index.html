@@ -1865,26 +1865,26 @@ html[data-theme="dark"] .icon-moon { display: none; }
     (mails || []).forEach(m => MAILS.push(m));
   }
 
-  async function pullMailboxList() {
+  /** 拉取全邮箱缓存（所有文件夹），供侧栏计数与本地筛选使用 */
+  async function pullFullMailboxCache() {
     const params = new URLSearchParams({
-      folder: state.folder,
-      filter: state.filter,
+      folder: 'all',
+      filter: 'all',
       view: state.view,
-      query: state.query
     });
-    if (state.label) params.set('label', state.label);
     const data = await apiJson('/mail?' + params.toString());
     applyMailsFromServer(data.mails);
     if (data.status) {
       mailLive.configured = !!data.status.configured;
       applyAccountChrome(data.status);
     }
+    refreshCounts();
     return data;
   }
 
   async function syncMailboxRemote() {
     const data = await apiJson('/sync', { method: 'POST', body: '{}' });
-    await pullMailboxList();
+    await pullFullMailboxCache();
     if (data.status && data.status.syncedAt) {
       const t = new Date(data.status.syncedAt);
       const pad = n => String(n).padStart(2, '0');
@@ -2274,6 +2274,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   function syncChrome() {
     const list = visibleMails();
     els.title.textContent = state.label ? '标签 · ' + state.label : folderName(state.folder);
+    refreshCounts();
     els.folderCount.textContent = String(list.length);
     els.listTotal.textContent = String(list.length);
     els.clearSearch.hidden = !state.query;
@@ -2601,7 +2602,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
   function switchFolder(id) {
     if (state.folder === id && !state.label && state.preview === null) return;
-    const seq = ++loadSeq;
     state.folder = id;
     state.label = null;
     state.query = '';
@@ -2609,42 +2609,31 @@ html[data-theme="dark"] .icon-moon { display: none; }
     state.preview = null;
     els.search.value = '';
     syncPreviewUI();
-    showLoading();
     refreshCounts();
-    const load = mailLive.configured ? pullMailboxList() : Promise.resolve();
-    load
-      .catch(err => {
-        state.preview = 'error';
-        syncPreviewUI();
-        toast(err.message || '加载失败', { tone: 'alert' });
-      })
-      .finally(() => finishListTransition(seq));
+    renderList();
+    const list = visibleMails();
+    if (!list.length) clearReading();
+    else if (!list.some(m => m.id === state.selectedId)) {
+      selectMail(list[0].id, { markRead: false, animate: false });
+    }
     syncMobileTabs();
   }
 
   function switchLabel(label) {
     if (state.label === label) return;
-    const seq = ++loadSeq;
     state.label = label;
     state.query = '';
     state.filter = 'all';
     state.preview = null;
     els.search.value = '';
     syncPreviewUI();
-    showLoading();
-  const load = mailLive.configured ? pullMailboxList() : Promise.resolve();
-    load
-      .catch(err => toast(err.message || '加载失败', { tone: 'alert' }))
-      .finally(() => {
-        if (seq !== loadSeq) return;
-        state.loading = false;
-        renderList();
-        const list = visibleMails();
-        if (!list.length) clearReading();
-        else if (!list.some(m => m.id === state.selectedId)) {
-          selectMail(list[0].id, { markRead: false, animate: false });
-        }
-      });
+    refreshCounts();
+    renderList();
+    const list = visibleMails();
+    if (!list.length) clearReading();
+    else if (!list.some(m => m.id === state.selectedId)) {
+      selectMail(list[0].id, { markRead: false, animate: false });
+    }
   }
 
   function renderListNow() {
@@ -3464,11 +3453,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     els.search.addEventListener('input', () => {
       state.query = els.search.value.trim();
       els.clearSearch.hidden = !state.query;
-      if (mailLive.configured) {
-        pullMailboxList().then(renderListNow).catch(() => renderListNow());
-      } else {
-        renderListNow();
-      }
+      renderListNow();
       els.search.scrollLeft = 0;
     });
     els.clearSearch.addEventListener('click', () => {
@@ -3485,11 +3470,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       state.filter = chip.dataset.filter;
       state.preview = null;
       syncPreviewUI();
-      if (mailLive.configured) {
-        pullMailboxList().then(renderListNow).catch(() => renderListNow());
-      } else {
-        renderListNow();
-      }
+      renderListNow();
     });
 
     els.viewSwitch.addEventListener('click', e => {

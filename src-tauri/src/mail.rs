@@ -424,7 +424,7 @@ pub fn filter_mails(
         list.retain(|m| m.tags.iter().any(|t| t == l) && m.folder != "trash");
     } else if folder == "starred" {
         list.retain(|m| m.starred && m.folder != "trash" && m.folder != "spam");
-    } else {
+    } else if folder != "all" {
         list.retain(|m| m.folder == folder);
     }
     if filter == "unread" {

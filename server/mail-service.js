@@ -145,7 +145,7 @@ export function getMails({ folder, label, filter, query, view }) {
     list = list.filter((m) => m.tags.includes(label) && m.folder !== "trash");
   } else if (folder === "starred") {
     list = list.filter((m) => m.starred && m.folder !== "trash" && m.folder !== "spam");
-  } else if (folder) {
+  } else if (folder && folder !== "all") {
     list = list.filter((m) => m.folder === folder);
   }
   if (filter === "unread") list = list.filter((m) => m.unread);
