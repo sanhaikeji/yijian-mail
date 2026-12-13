@@ -660,6 +660,10 @@ kbd {
 .mi-from { font-size: 12.5px; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mail-item[data-unread="true"] .mi-from { color: var(--fg); font-weight: 700; }
 .mi-count { flex: none; padding: 0 5px; font-size: 9.5px; font-weight: 600; color: var(--fg-3); background: var(--hover); border-radius: 99px; }
+.mi-folder-tag {
+  flex: none; margin-left: 4px; padding: 0 5px; font-size: 9px; font-weight: 600;
+  color: var(--fg-3); border: 1px solid var(--line); border-radius: 99px;
+}
 .mi-subject { font-family: var(--font-display); font-size: 14px; color: var(--fg-2); letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mail-item[data-unread="true"] .mi-subject { color: var(--fg); font-weight: 600; }
 .mi-snippet { font-size: 11.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1026,6 +1030,20 @@ kbd {
 .attach-preview-overlay { z-index: 140; }
 .attach-preview-box { max-width: min(92vw, 960px); max-height: 88vh; margin: auto; padding: 12px; }
 .attach-preview-box img { max-width: 100%; max-height: 80vh; border-radius: var(--r-md); }
+.mark.search-hit, mark.search-hit {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: inherit; border-radius: 2px; padding: 0 1px;
+}
+.account-switch-row { display: flex; align-items: stretch; gap: 4px; }
+.account-switch-row .account-switch-item { flex: 1; min-width: 0; }
+.account-switch-remove {
+  flex: none; align-self: center; opacity: 0.65;
+}
+.account-switch-remove:hover { opacity: 1; }
+.attach-preview-link {
+  font-size: 11px; color: var(--accent); margin-right: 4px; border: 0; background: transparent;
+  cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
+}
 .compose-foot { display: flex; align-items: center; gap: 6px; flex: none; padding: 9px var(--sp-4); border-top: 1px solid var(--line); }
 .compose-hint { margin-left: auto; font-size: 10px; color: var(--fg-3); white-space: nowrap; }
 
@@ -2621,6 +2639,70 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
   }
 
+  function composeDraftKey() {
+    const email = (ME.email || $('#railUserMail')?.textContent || '').trim().toLowerCase();
+    return email ? 'yijian.composeDraft.' + email : 'yijian.composeDraft.anon';
+  }
+
+  function readComposeDraft() {
+    try {
+      const raw = localStorage.getItem(composeDraftKey());
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveComposeDraftLocal() {
+    const to = els.cmpTo.value.trim();
+    const subject = els.cmpSub.value.trim();
+    const body = els.cmpBody.value;
+    if (!to && !subject && !body.trim()) {
+      localStorage.removeItem(composeDraftKey());
+      return false;
+    }
+    localStorage.setItem(composeDraftKey(), JSON.stringify({
+      to, subject, body, savedAt: new Date().toISOString()
+    }));
+    return true;
+  }
+
+  function clearComposeDraftLocal() {
+    try { localStorage.removeItem(composeDraftKey()); } catch (_) { /* ignore */ }
+  }
+
+  async function removeMailboxAccount(id, emailHint) {
+    if (!id) return;
+    const label = emailHint || id;
+    if (!confirm('确定移除此邮箱「' + label + '」？本机保存的密码与缓存将被清除。')) return;
+    setMailboxSyncing(true);
+    try {
+      const data = await apiJson('/accounts/' + encodeURIComponent(id), { method: 'DELETE' });
+      mailLive.configured = !!(data.status && data.status.configured);
+      applyAccountChrome(data.status || {});
+      state.selectedId = null;
+      if (!mailLive.configured) {
+        MAILS.length = 0;
+        renderListNow();
+        clearReading();
+        closeSettings();
+        openAccountOverlay(true);
+        toast('已移除，请重新连接邮箱');
+        return;
+      }
+      await pullFullMailboxCache();
+      renderListNow();
+      const list = visibleMails();
+      if (list.length) selectMail(list[0].id, { markRead: false, animate: false });
+      else clearReading();
+      toast('已移除「' + label + '」');
+    } catch (err) {
+      toast(friendlyMailError(err.message || err), { tone: 'alert' });
+    } finally {
+      setMailboxSyncing(false);
+    }
+  }
+
   async function switchMailboxAccount(id) {
     if (!id) return;
     setMailboxSyncing(true);
@@ -3457,6 +3539,27 @@ html[data-theme="dark"] .icon-moon { display: none; }
     $$('[data-count]').forEach(el => { el.textContent = String(countForFolder(el.dataset.count)); });
   }
 
+  function highlightQuery(text, query) {
+    const raw = String(text || '');
+    const q = String(query || '').trim();
+    if (!q) return esc(raw);
+    const ql = q.toLowerCase();
+    const lower = raw.toLowerCase();
+    let i = 0;
+    const parts = [];
+    while (i < raw.length) {
+      const j = lower.indexOf(ql, i);
+      if (j === -1) {
+        parts.push(esc(raw.slice(i)));
+        break;
+      }
+      parts.push(esc(raw.slice(i, j)));
+      parts.push('<mark class="search-hit">' + esc(raw.slice(j, j + q.length)) + '</mark>');
+      i = j + q.length;
+    }
+    return parts.join('');
+  }
+
   function mailSearchHaystack(mail) {
     const parts = [mail.name, mail.email, mail.subject, mail.snippet, mail.tags.join(' ')];
     (mail.messages || []).forEach(msg => {
@@ -3544,15 +3647,22 @@ html[data-theme="dark"] .icon-moon { display: none; }
     ).join('') + (mail.draft ? '<span class="tag tag-file">草稿</span>' : '');
     const fromLabel = state.view === 'thread' ? participants(mail) : mail.name;
     const threadCount = state.view === 'thread' ? '<span class="mi-count">' + mail.messages.length + ' 封</span>' : '';
+    const qShow = state.query.trim();
+    const subjectHtml = qShow ? highlightQuery(mail.subject, qShow) : esc(mail.subject);
+    const snippetHtml = qShow ? highlightQuery(mail.snippet, qShow) : esc(mail.snippet);
+    const fromHtml = qShow ? highlightQuery(fromLabel, qShow) : esc(fromLabel);
+  const folderBadge = (qShow && mail.folder && mail.folder !== state.folder && !state.label)
+      ? '<span class="mi-folder-tag">' + esc(folderName(mail.folder)) + '</span>'
+      : '';
     return '' +
       '<div class="mail-item" id="mail-opt-' + mail.id + '" role="option" tabindex="-1" data-id="' + mail.id + '" data-unread="' +
       (mail.unread ? 'true' : 'false') + '" data-attach="' + (mail.attachments && mail.attachments.length ? 'true' : 'false') +
       '" aria-selected="false" style="--i:' + index + '">' +
         '<span class="avatar tone-' + tone + '">' + esc(mail.avatar) + '</span>' +
         '<span class="mi-main">' +
-          '<span class="mi-top"><span class="mi-from">' + esc(fromLabel) + '</span>' + threadCount + '</span>' +
-          '<span class="mi-subject">' + esc(mail.subject) + '</span>' +
-          '<span class="mi-snippet">' + esc(mail.snippet) + '</span>' +
+          '<span class="mi-top"><span class="mi-from">' + fromHtml + '</span>' + folderBadge + threadCount + '</span>' +
+          '<span class="mi-subject">' + subjectHtml + '</span>' +
+          '<span class="mi-snippet">' + snippetHtml + '</span>' +
           '<span class="mi-tags">' + tags + '</span>' +
         '</span>' +
         '<span class="mi-side">' +
@@ -3582,9 +3692,14 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
   function renderEmptyState() {
     const filtered = !!(state.query || state.filter !== 'all');
+    const q = state.query.trim();
     els.empty.innerHTML = filtered
       ? icon('search', 'empty-glyph') +
-        '<h3>没有匹配的邮件</h3><p>换个关键词，或者清除当前的筛选条件。</p>' +
+        '<h3>没有匹配的邮件</h3><p>' +
+        (q
+          ? '全邮箱未找到与「' + esc(q) + '」匹配的结果。可换关键词，或先同步以拉取更多历史邮件。'
+          : '换个关键词，或者清除当前的筛选条件。') +
+        '</p>' +
         '<button class="btn btn-ghost" type="button" data-action="clear-filters">清除筛选</button>'
       : icon('inbox', 'empty-glyph') +
         '<h3>这里还没有邮件</h3><p>新的邮件会出现在这里。按 C 也可以先写一封。</p>' +
@@ -4208,6 +4323,16 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
   function openCompose(prefill) {
     const data = prefill || {};
+    if (!prefill || (!data.to && !data.subject && !data.body)) {
+      const draft = readComposeDraft();
+      if (draft && (draft.to || draft.subject || (draft.body && String(draft.body).trim()))) {
+        data.to = data.to || draft.to || '';
+        data.subject = data.subject || draft.subject || '';
+        data.body = data.body != null ? data.body : (draft.body || '');
+        if (!data.title) data.title = '继续写信';
+      }
+    }
+    clearComposeAttachments();
     lastFocus = document.activeElement;
     els.cmpTo.value = data.to || '';
     els.cmpSub.value = data.subject || '';
@@ -4287,6 +4412,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
         els.cmpSub.value = '';
         els.cmpBody.value = '';
         clearComposeAttachments();
+        clearComposeDraftLocal();
         if (state.folder !== 'sent') {
           state.folder = 'sent';
           state.label = null;
@@ -4332,12 +4458,18 @@ html[data-theme="dark"] .icon-moon { display: none; }
       return;
     }
     group.hidden = false;
+    const canRemove = items.length > 0;
     listEl.innerHTML = items.map(ac => {
       const label = (ac.displayName && String(ac.displayName).trim()) || ac.email;
-      return '<li><button type="button" class="account-switch-item" data-account-id="' + esc(ac.id) + '" aria-current="' +
-        (ac.active ? 'true' : 'false') + '"><span class="avatar sm tone-product">' +
+      const removeBtn = canRemove
+        ? '<button type="button" class="icon-btn xs account-switch-remove" data-remove-account="' + esc(ac.id) +
+          '" data-account-email="' + esc(ac.email) + '" aria-label="移除 ' + esc(ac.email) + '">' +
+          icon('close', 'ic-xs') + '</button>'
+        : '';
+      return '<li class="account-switch-row"><button type="button" class="account-switch-item" data-account-id="' +
+        esc(ac.id) + '" aria-current="' + (ac.active ? 'true' : 'false') + '"><span class="avatar sm tone-product">' +
         esc(accountAvatarLetter(label, ac.email)) + '</span><span><span class="f-name">' + esc(label) +
-        '</span><br><span class="acct-email">' + esc(ac.email) + '</span></span></button></li>';
+        '</span><br><span class="acct-email">' + esc(ac.email) + '</span></span></button>' + removeBtn + '</li>';
     }).join('');
   }
 
@@ -4759,8 +4891,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
     });
     if (q) {
       MAILS
-        .filter(mail => (mail.name + mail.subject + mail.snippet).toLowerCase().indexOf(q) !== -1)
-        .slice(0, 6)
+        .filter(mail => mailSearchHaystack(mail).indexOf(q) !== -1)
+        .slice(0, 8)
         .forEach(mail => {
           items.push({
             kind: 'mail', icon: 'mail', label: mail.subject, sub: mail.name,
@@ -5103,7 +5235,22 @@ html[data-theme="dark"] .icon-moon { display: none; }
     $('#composeClose').addEventListener('click', closeCompose);
     $('#composeMin').addEventListener('click', () => els.composer.classList.toggle('is-min'));
     $('#composeSend').addEventListener('click', sendCompose);
-    $('#composeDraft').addEventListener('click', () => { closeCompose(); toast('草稿已保存'); });
+    $('#composeDraft').addEventListener('click', () => {
+      if (saveComposeDraftLocal()) {
+        closeCompose();
+        toast('草稿已保存在本机，下次写信会自动带出');
+      } else {
+        toast('没有可保存的内容');
+      }
+    });
+    let composeDraftTimer = null;
+    const scheduleComposeDraftSave = () => {
+      clearTimeout(composeDraftTimer);
+      composeDraftTimer = setTimeout(() => { saveComposeDraftLocal(); }, 800);
+    };
+    els.cmpTo.addEventListener('input', scheduleComposeDraftSave);
+    els.cmpSub.addEventListener('input', scheduleComposeDraftSave);
+    els.cmpBody.addEventListener('input', scheduleComposeDraftSave);
     const composeFileInput = $('#composeFileInput');
     $('#composeAttach').addEventListener('click', () => { if (composeFileInput) composeFileInput.click(); });
     if (composeFileInput) {
@@ -5176,6 +5323,12 @@ html[data-theme="dark"] .icon-moon { display: none; }
     $('#openAccountBtn').addEventListener('click', () => { closeSettings(); openAccountOverlay(false); });
     $('#addAccountBtn').addEventListener('click', () => { closeSettings(); openAccountOverlay(false); });
     $('#accountSwitchList').addEventListener('click', e => {
+      const remove = e.target.closest('[data-remove-account]');
+      if (remove) {
+        e.stopPropagation();
+        void removeMailboxAccount(remove.dataset.removeAccount, remove.dataset.accountEmail);
+        return;
+      }
       const btn = e.target.closest('[data-account-id]');
       if (!btn || btn.getAttribute('aria-current') === 'true') return;
       void switchMailboxAccount(btn.dataset.accountId);
