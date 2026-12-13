@@ -471,7 +471,7 @@ pub fn apply_staged_update(staged: &StagedUpdate) -> Result<(), String> {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let mut cmd = std::process::Command::new(path);
-        cmd.arg("/S");
+        cmd.arg("/S").arg("/UPDATE");
         if let Ok(exe) = std::env::current_exe() {
             let lower = exe.to_string_lossy().to_ascii_lowercase();
             if lower.contains("\\program files") {
@@ -479,6 +479,8 @@ pub fn apply_staged_update(staged: &StagedUpdate) -> Result<(), String> {
             } else {
                 cmd.arg("/CURRENTUSER");
             }
+        } else {
+            cmd.arg("/CURRENTUSER");
         }
         cmd.creation_flags(CREATE_NO_WINDOW)
             .spawn()
