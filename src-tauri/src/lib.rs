@@ -1,5 +1,6 @@
 mod config;
 mod mail;
+mod oauth;
 mod mail_host;
 mod otp_ai;
 mod update;
@@ -253,6 +254,11 @@ fn open_external_url(url: String) -> Result<(), String> {
         return Err("仅允许打开 https 链接".into());
     }
     open::that(trimmed).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn oauth_sign_in(provider: String) -> Result<serde_json::Value, String> {
+    oauth::sign_in(provider.trim())
 }
 
 fn parse_mail_list_query(path: &str) -> (String, Option<String>, String, String) {
@@ -626,7 +632,8 @@ pub fn run() {
             discard_staged_update,
             save_mail_attachment,
             otp_ai_extract,
-            open_external_url
+            open_external_url,
+            oauth_sign_in
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

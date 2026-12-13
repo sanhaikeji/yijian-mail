@@ -532,7 +532,8 @@ where
     let dest = dir.join(&file_name);
 
     let agent = format!("yijian-mail/{}", env!("CARGO_PKG_VERSION"));
-    let response = ureq::get(download_url)
+    let response = github_http()
+        .get(download_url)
         .set("User-Agent", &agent)
         .call()
         .map_err(|e| format!("下载失败: {e}"))?;

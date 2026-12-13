@@ -21,6 +21,11 @@ pub struct Account {
     pub password: String,
     #[serde(default)]
     pub display_name: String,
+    /// `password` 或 `oauth`（Google / Microsoft 浏览器登录）。
+    #[serde(default)]
+    pub auth_kind: String,
+    #[serde(default)]
+    pub refresh_token: String,
     pub imap: ServerConfig,
     pub smtp: ServerConfig,
 }

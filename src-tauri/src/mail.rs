@@ -2,7 +2,7 @@ use crate::config::{load_account, Account};
 use chrono::{Datelike, Local, TimeZone, Timelike};
 use imap::types::Flag;
 use imap::Session;
-use lettre::transport::smtp::authentication::Credentials;
+use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::message::Mailbox;
 use lettre::{Message, SmtpTransport, Transport};
@@ -140,6 +140,26 @@ fn split_paragraphs(text: &str) -> Vec<String> {
         .collect()
 }
 
+struct Xoauth2(String);
+
+impl imap::Authenticator for Xoauth2 {
+    type Response = String;
+    fn process(&self, _: &[u8]) -> Self::Response {
+        self.0.clone()
+    }
+}
+
+fn mailbox_secret(account: &Account) -> Result<(String, bool), String> {
+    if account.auth_kind == "oauth" {
+        if account.refresh_token.trim().is_empty() {
+            return Err("OAuth 登录已失效，请重新用浏览器登录".into());
+        }
+        let token = crate::oauth::refresh_access_token(&account.preset, &account.refresh_token)?;
+        return Ok((token, true));
+    }
+    Ok((account.password.clone(), false))
+}
+
 fn connect_imap(account: &Account) -> Result<Session<native_tls::TlsStream<TcpStream>>, String> {
     let tls = TlsConnector::builder()
         .build()
@@ -151,8 +171,15 @@ fn connect_imap(account: &Account) -> Result<Session<native_tls::TlsStream<TcpSt
         &tls,
     )
     .map_err(|e| format!("IMAP 连接失败: {e}"))?;
+    let (secret, oauth) = mailbox_secret(account)?;
+    if oauth {
+        let sasl = format!("user={}\x01auth=Bearer {}\x01\x01", account.email, secret);
+        return client
+            .authenticate("XOAUTH2", &Xoauth2(sasl))
+            .map_err(|e| format!("IMAP 登录失败: {}", e.0));
+    }
     client
-        .login(&account.email, &account.password)
+        .login(&account.email, &secret)
         .map_err(|e| format!("IMAP 登录失败: {}", e.0))
 }
 
@@ -959,30 +986,32 @@ fn build_outgoing_message(
 }
 
 fn smtp_send(account: &Account, email: &Message) -> Result<(), String> {
-    let creds = Credentials::new(account.email.clone(), account.password.clone());
+    let (secret, oauth) = mailbox_secret(account)?;
+    let creds = Credentials::new(account.email.clone(), secret);
     let host = account.smtp.host.clone();
     let port = account.smtp.port;
-    let mailer = if account.smtp.secure && port == 465 {
+    let mut builder = if account.smtp.secure && port == 465 {
         let tls = TlsParameters::new(host.clone()).map_err(|e| e.to_string())?;
         SmtpTransport::relay(&host)
             .map_err(|e| e.to_string())?
             .port(port)
             .tls(Tls::Wrapper(tls))
             .credentials(creds)
-            .build()
     } else if account.smtp.secure {
         SmtpTransport::relay(&host)
             .map_err(|e| e.to_string())?
             .credentials(creds)
             .port(port)
-            .build()
     } else {
         SmtpTransport::starttls_relay(&host)
             .map_err(|e| e.to_string())?
             .credentials(creds)
             .port(port)
-            .build()
     };
+    if oauth {
+        builder = builder.authentication(vec![Mechanism::Xoauth2]);
+    }
+    let mailer = builder.build();
     mailer
         .send(email)
         .map_err(|e| format!("发送失败 ({}) : {e}", account.email))?;
@@ -1190,16 +1219,25 @@ pub fn save_account_from_json(body: &Value, state: &mut AppState) -> Result<Valu
     if let Some(p) = body["smtp"]["port"].as_u64() {
         smtp.port = p as u16;
     }
+    let auth_kind = body["authKind"].as_str().unwrap_or("password").to_string();
+    let refresh_token = body["refreshToken"].as_str().unwrap_or("").to_string();
     let account = Account {
         preset: preset.into(),
         email: body["email"].as_str().unwrap_or("").trim().to_string(),
         password: body["password"].as_str().unwrap_or("").to_string(),
         display_name: body["displayName"].as_str().unwrap_or("").trim().to_string(),
+        auth_kind,
+        refresh_token,
         imap,
         smtp,
     };
-    if account.email.is_empty() || account.password.is_empty() {
-        return Err("请填写邮箱与密码（授权码）".into());
+    let oauth = account.auth_kind == "oauth";
+    if account.email.is_empty() || (!oauth && account.password.is_empty()) || (oauth && account.refresh_token.is_empty()) {
+        return Err(if oauth {
+            "请先用浏览器完成 Google 或 Microsoft 登录".into()
+        } else {
+            "请填写邮箱与密码（授权码）".into()
+        });
     }
     if account.imap.host.is_empty() || account.smtp.host.is_empty() {
         return Err("请填写 IMAP 与 SMTP 服务器".into());

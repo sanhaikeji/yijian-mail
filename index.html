@@ -2020,9 +2020,12 @@ html[data-theme="dark"] .icon-moon { display: none; }
       <label for="acctEmail">邮箱地址</label>
       <input id="acctEmail" type="email" autocomplete="username" placeholder="you@example.com">
     </div>
-    <div class="account-field">
+    <div class="account-field" id="acctPassRow">
       <label for="acctPass">密码 / 授权码</label>
       <input id="acctPass" type="password" autocomplete="current-password" placeholder="客户端授权密码">
+    </div>
+    <div class="account-field" id="acctOauthRow" hidden>
+      <button class="btn btn-primary grow" id="acctOauthBtn" type="button">使用浏览器登录</button>
     </div>
     <div class="account-field">
       <label for="acctName">显示名称（可选）</label>
@@ -5009,8 +5012,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
   const ACCT_HINTS = {
     qq: '需在 QQ 邮箱设置中开启 IMAP/SMTP，并使用授权码作为密码。',
     netease163: '请使用网易邮箱的客户端授权密码。',
-    gmail: '需开启两步验证并使用 Google 应用专用密码。',
-    outlook: 'Microsoft 账户请确认已允许 SMTP 发送。',
+    gmail: '点下方按钮，在浏览器里用 Google 账号授权。不用再填应用专用密码。',
+    outlook: '点下方按钮，在浏览器里用 Microsoft 账号授权。不用再填应用密码。',
     custom: '填写你的 IMAP/SMTP 服务器地址。'
   };
 
@@ -5145,9 +5148,60 @@ html[data-theme="dark"] .icon-moon { display: none; }
       const key = preset.value;
       hint.textContent = ACCT_HINTS[key] || ACCT_HINTS.custom;
       customRow.hidden = key !== 'custom';
+      const oauth = (key === 'gmail' || key === 'outlook') && !!tauriInvokeFn();
+      const passRow = $('#acctPassRow');
+      const oauthRow = $('#acctOauthRow');
+      const saveBtn = $('#acctSave');
+      if (passRow) passRow.hidden = oauth;
+      if (oauthRow) oauthRow.hidden = !oauth;
+      if (saveBtn) saveBtn.hidden = oauth;
+      const oauthBtn = $('#acctOauthBtn');
+      if (oauthBtn) {
+        oauthBtn.textContent = key === 'outlook' ? '使用 Microsoft 账号登录' : '使用 Google 账号登录';
+      }
     };
     preset.addEventListener('change', syncPreset);
     syncPreset();
+
+    $('#acctOauthBtn')?.addEventListener('click', () => {
+      const errEl = $('#accountErr');
+      errEl.hidden = true;
+      const inv = tauriInvokeFn();
+      if (!inv) {
+        errEl.hidden = false;
+        errEl.textContent = '请在桌面安装版里使用 Google / Microsoft 登录';
+        return;
+      }
+      const btn = $('#acctOauthBtn');
+      if (btn) btn.disabled = true;
+      inv('oauth_sign_in', { provider: preset.value })
+        .then(res => apiJson('/account', {
+          method: 'POST',
+          body: JSON.stringify({
+            preset: preset.value,
+            email: res.email,
+            displayName: $('#acctName').value.trim(),
+            authKind: 'oauth',
+            refreshToken: res.refreshToken,
+          }),
+        }))
+        .then(st => {
+          mailLive.configured = true;
+          applyAccountChrome(st.status || st);
+          closeAccountOverlay();
+          return syncMailboxRemote().then(syncData => ({ st, syncData }));
+        })
+        .then(({ st, syncData }) => {
+          renderFolders();
+          const mailCount = (syncData && syncData.mailCount) || 0;
+          toast('已登录 ' + ((st.status && st.status.email) || st.email || '') + (mailCount ? '，同步 ' + mailCount + ' 封' : ''));
+        })
+        .catch(err => {
+          errEl.hidden = false;
+          errEl.textContent = (err && err.message) || String(err);
+        })
+        .finally(() => { if (btn) btn.disabled = false; });
+    });
 
     $('#acctSave').addEventListener('click', () => {
       const errEl = $('#accountErr');
