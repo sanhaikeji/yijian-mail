@@ -7,10 +7,11 @@ const root = path.join(__dirname, "..");
 const version = JSON.parse(
   fs.readFileSync(path.join(root, "package.json"), "utf8"),
 ).version;
-const bundleDir = path.join(
-  root,
-  "src-tauri/target/release/bundle/deb",
-);
+const targetBase =
+  process.env.CARGO_TARGET_DIR != null && String(process.env.CARGO_TARGET_DIR).trim()
+    ? path.resolve(String(process.env.CARGO_TARGET_DIR).trim())
+    : path.join(root, "src-tauri/target");
+const bundleDir = path.join(targetBase, "release/bundle/deb");
 const outDir = path.join(root, "releases");
 const outName = `yijian-mail_${version}_amd64.deb`;
 

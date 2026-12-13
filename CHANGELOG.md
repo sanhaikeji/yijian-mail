@@ -2,6 +2,12 @@
 
 本文件记录每个对外版本的变更。发布 GitHub Release 时会读取对应版本说明（见 `releases/notes/`）。
 
+## [1.2.28] — 2026-12-13
+
+### 修复
+- GitHub Release：每个 tag 只上传对应版本 deb，并清理误挂的历史 deb；`.deb` 不再进入 git。
+- Windows 安装器默认 `currentUser`，便于覆盖升级；补充 Linux/Windows 就地升级说明。
+
 ## [1.2.27] — 2026-12-13
 
 ### 修复

@@ -45,6 +45,9 @@ CODE=$(curl -sS -o /tmp/yijian-upload.json -w "%{http_code}" -X POST \
   "https://uploads.github.com/repos/sanhaikeji/yijian-mail/releases/${REL_ID}/assets?name=${ASSET_NAME}")
 echo "HTTP $CODE → https://github.com/sanhaikeji/yijian-mail/releases/tag/$TAG"
 if [[ "$CODE" == "201" ]]; then
+  if [[ -x "$ROOT/scripts/prune-release-deb-assets.sh" ]]; then
+    bash "$ROOT/scripts/prune-release-deb-assets.sh" "$TAG" || true
+  fi
   exit 0
 fi
 if [[ "$CODE" == "422" ]] && grep -q already_exists /tmp/yijian-upload.json 2>/dev/null; then
