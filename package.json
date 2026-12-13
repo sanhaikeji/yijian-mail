@@ -1,6 +1,6 @@
 {
   "name": "yijian-mail",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "description": "驿简 Mail — Linux 邮件客户端（IMAP 收取 / SMTP 发送）",
   "private": true,
   "type": "module",
@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,green \"node server/index.js\" \"vite --host 127.0.0.1 --port 4317\"",
     "dev:api": "node server/index.js",
-    "build": "vite build",
+    "build": "node scripts/sync-app-version.mjs && vite build",
     "start": "NODE_ENV=production node server/index.js",
     "preview": "npm run build && NODE_ENV=production PORT=4318 node server/index.js",
     "test:mail": "node scripts/verify-mail-pipeline.mjs",

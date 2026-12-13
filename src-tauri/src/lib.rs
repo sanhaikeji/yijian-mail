@@ -1,10 +1,31 @@
 mod config;
 mod mail;
 mod mail_host;
+mod update;
 
 use mail::{clear_account_state, filter_mails, save_account_from_json, send_mail, status, sync_all, patch_mail, move_mail, SharedState};
 use serde_json::{json, Value};
 use tauri::State;
+
+#[tauri::command]
+fn app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[tauri::command]
+fn check_app_update() -> Result<serde_json::Value, String> {
+    let info = update::check_for_update()?;
+    serde_json::to_value(info).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("https://") {
+        return Err("仅允许打开 https 链接".into());
+    }
+    open::that(trimmed).map_err(|e| e.to_string())
+}
 
 #[tauri::command]
 fn api_request(
@@ -109,7 +130,12 @@ fn api_request(
 pub fn run() {
     tauri::Builder::default()
         .manage(SharedState::default())
-        .invoke_handler(tauri::generate_handler![api_request])
+        .invoke_handler(tauri::generate_handler![
+            api_request,
+            app_version,
+            check_app_update,
+            open_external_url
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
