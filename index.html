@@ -5013,7 +5013,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     qq: '需在 QQ 邮箱设置中开启 IMAP/SMTP，并使用授权码作为密码。',
     netease163: '请使用网易邮箱的客户端授权密码。',
     gmail: '点下方按钮，在浏览器里用 Google 账号授权。不用再填应用专用密码。',
-    outlook: '点下方按钮，在浏览器里用 Microsoft 账号授权。不用再填应用密码。',
+    outlook: 'Microsoft 请使用应用密码，并确认已允许 IMAP/SMTP。浏览器一键登录暂未开放。',
     custom: '填写你的 IMAP/SMTP 服务器地址。'
   };
 
@@ -5148,7 +5148,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       const key = preset.value;
       hint.textContent = ACCT_HINTS[key] || ACCT_HINTS.custom;
       customRow.hidden = key !== 'custom';
-      const oauth = (key === 'gmail' || key === 'outlook') && !!tauriInvokeFn();
+      const oauth = key === 'gmail' && !!tauriInvokeFn();
       const passRow = $('#acctPassRow');
       const oauthRow = $('#acctOauthRow');
       const saveBtn = $('#acctSave');
