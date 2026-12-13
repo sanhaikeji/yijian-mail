@@ -8,7 +8,7 @@ use mail::{
     send_mail, status, sync_all, SharedState,
 };
 use serde_json::{json, Value};
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 fn decode_mail_id(raw: &str) -> String {
     urlencoding::decode(raw)
@@ -36,13 +36,20 @@ fn get_staged_update_status() -> Result<serde_json::Value, String> {
 
 #[tauri::command]
 async fn download_app_update(
+    app: AppHandle,
     download_url: String,
     version: String,
     install_on_launch: Option<bool>,
 ) -> Result<serde_json::Value, String> {
     let install = install_on_launch.unwrap_or(true);
+    let app_emit = app.clone();
     let staged = tauri::async_runtime::spawn_blocking(move || {
-        update::download_update_package(&download_url, &version, install)
+        update::download_update_package(&download_url, &version, install, |received, total| {
+            let _ = app_emit.emit(
+                "update-download-progress",
+                json!({ "received": received, "total": total }),
+            );
+        })
     })
     .await
     .map_err(|e| format!("下载任务失败: {e}"))??;

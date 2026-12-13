@@ -43,18 +43,51 @@ pub fn version_gt(latest: &str, current: &str) -> bool {
     }
 }
 
+fn asset_download_url(asset: &Value) -> Option<String> {
+    asset
+        .get("browser_download_url")
+        .and_then(|v| v.as_str())
+        .map(String::from)
+}
+
 fn pick_download_url(assets: &[Value]) -> Option<String> {
     #[cfg(target_os = "windows")]
-    let want = |name: &str| name.contains("setup.exe") || name.ends_with("_x64-setup.exe");
+    {
+        for asset in assets {
+            let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let lower = name.to_ascii_lowercase();
+            if lower.contains("setup") && lower.ends_with(".exe") {
+                if let Some(url) = asset_download_url(asset) {
+                    return Some(url);
+                }
+            }
+        }
+        for asset in assets {
+            let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            if name.to_ascii_lowercase().ends_with(".exe") {
+                if let Some(url) = asset_download_url(asset) {
+                    return Some(url);
+                }
+            }
+        }
+    }
 
     #[cfg(not(target_os = "windows"))]
-    let want = |name: &str| name.ends_with("_amd64.deb") || name.ends_with(".deb");
-
-    for asset in assets {
-        let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
-        if want(name) {
-            if let Some(url) = asset.get("browser_download_url").and_then(|v| v.as_str()) {
-                return Some(url.to_string());
+    {
+        for asset in assets {
+            let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            if name.to_ascii_lowercase().ends_with("_amd64.deb") {
+                if let Some(url) = asset_download_url(asset) {
+                    return Some(url);
+                }
+            }
+        }
+        for asset in assets {
+            let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            if name.to_ascii_lowercase().ends_with(".deb") {
+                if let Some(url) = asset_download_url(asset) {
+                    return Some(url);
+                }
             }
         }
     }
@@ -169,11 +202,15 @@ fn extension_for_platform() -> &'static str {
     }
 }
 
-pub fn download_update_package(
+pub fn download_update_package<F>(
     download_url: &str,
     version: &str,
     install_on_launch: bool,
-) -> Result<StagedUpdate, String> {
+    mut on_progress: F,
+) -> Result<StagedUpdate, String>
+where
+    F: FnMut(u64, Option<u64>) + Send,
+{
     if !is_allowed_download_url(download_url) {
         return Err("下载地址不在允许的 GitHub 发布源内".into());
     }
@@ -191,15 +228,24 @@ pub fn download_update_package(
         return Err(format!("下载失败 (HTTP {})", response.status()));
     }
 
+    let total = response
+        .header("Content-Length")
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|n| *n > 0);
+    on_progress(0, total);
+
     let mut reader = response.into_reader();
     let mut file = File::create(&dest).map_err(|e| e.to_string())?;
     let mut buffer = [0_u8; 65536];
+    let mut received: u64 = 0;
     loop {
         let n = reader.read(&mut buffer).map_err(|e| e.to_string())?;
         if n == 0 {
             break;
         }
         file.write_all(&buffer[..n]).map_err(|e| e.to_string())?;
+        received += n as u64;
+        on_progress(received, total);
     }
     file.sync_all().map_err(|e| e.to_string())?;
 
