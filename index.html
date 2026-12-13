@@ -1955,7 +1955,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   <button class="btn btn-ghost reset-btn" id="openAccountBtn" type="button">邮箱账户</button>
   <div class="set-version-row">
     <span>客户端 <strong id="appVerLabel">—</strong></span>
-    <button class="btn btn-ghost" id="checkUpdateBtn" type="button" style="padding:4px 10px;font-size:12px">版本与更新</button>
+    <button class="btn btn-ghost" id="checkUpdateBtn" type="button" style="padding:4px 10px;font-size:12px">检查更新</button>
   </div>
   <label class="set-check" id="autoUpdateRow" hidden>
     <input type="checkbox" id="setAutoUpdate" checked>
@@ -1971,8 +1971,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
     <div class="update-catalog-head">
       <span class="update-pop-logo" aria-hidden="true"><svg class="ic"><use href="#i-app-update"></use></svg></span>
       <div style="flex:1;min-width:0">
-        <h2 class="update-pop-title" id="updateCatalogTitle">版本与更新</h2>
-        <p class="update-pop-sub">当前 <span id="updatePopCurrent">v1.0.0</span> · 选择 GitHub 上的版本安装</p>
+        <h2 class="update-pop-title" id="updateCatalogTitle">检查更新</h2>
+        <p class="update-pop-sub">本机 <span id="updatePopCurrent">v1.0.0</span> · 下方为 GitHub 发布列表，点选版本后可应用内下载</p>
         <span id="updatePopLatest" class="sr-only" aria-hidden="true"></span>
       </div>
       <button class="btn btn-ghost update-catalog-refresh" id="updateCatalogRefresh" type="button">刷新</button>
@@ -2620,7 +2620,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     });
     const chk = $('#checkUpdateBtn');
     if (chk && busy) chk.textContent = '检查中…';
-    else if (chk && !busy) chk.textContent = '版本与更新';
+    else if (chk && !busy) chk.textContent = '检查更新';
   }
 
   function yieldToPaint() {
