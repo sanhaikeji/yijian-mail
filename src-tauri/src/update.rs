@@ -97,19 +97,85 @@ pub struct StagedUpdate {
     pub downloaded_at: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ParsedVersion {
+    major: u32,
+    minor: u32,
+    patch: u32,
+    prerelease: String,
+}
+
 pub fn parse_version(raw: &str) -> Option<(u32, u32, u32)> {
+    parse_version_full(raw).map(|p| (p.major, p.minor, p.patch))
+}
+
+fn parse_version_full(raw: &str) -> Option<ParsedVersion> {
     let s = raw.trim().trim_start_matches('v').trim_start_matches('V');
-    let mut it = s.split('.');
+    let (base, prerelease) = match s.split_once('-') {
+        Some((b, pre)) => (b, pre.to_string()),
+        None => (s, String::new()),
+    };
+    let mut it = base.split('.');
     let major = it.next()?.parse().ok()?;
     let minor = it.next()?.parse().ok()?;
-    let patch = it.next()?.parse().ok()?;
-    Some((major, minor, patch))
+    let patch_str = it.next()?;
+    let patch_digits: String = patch_str.chars().take_while(|c| c.is_ascii_digit()).collect();
+    let patch = if patch_digits.is_empty() {
+        0
+    } else {
+        patch_digits.parse().ok()?
+    };
+    Some(ParsedVersion {
+        major,
+        minor,
+        patch,
+        prerelease: prerelease.to_ascii_lowercase(),
+    })
+}
+
+fn cmp_prerelease(a: &str, b: &str) -> std::cmp::Ordering {
+    if a.is_empty() && b.is_empty() {
+        return std::cmp::Ordering::Equal;
+    }
+    if a.is_empty() {
+        return std::cmp::Ordering::Greater;
+    }
+    if b.is_empty() {
+        return std::cmp::Ordering::Less;
+    }
+    a.cmp(b)
 }
 
 pub fn version_gt(latest: &str, current: &str) -> bool {
-    match (parse_version(latest), parse_version(current)) {
-        (Some(a), Some(b)) => a > b,
+    match (parse_version_full(latest), parse_version_full(current)) {
+        (Some(a), Some(b)) => {
+            if a.major != b.major {
+                return a.major > b.major;
+            }
+            if a.minor != b.minor {
+                return a.minor > b.minor;
+            }
+            if a.patch != b.patch {
+                return a.patch > b.patch;
+            }
+            cmp_prerelease(&a.prerelease, &b.prerelease) == std::cmp::Ordering::Greater
+        }
         _ => false,
+    }
+}
+
+pub fn release_matches_channel(tag: &str, channel: &str) -> bool {
+    let lower = tag.trim().trim_start_matches('v').to_ascii_lowercase();
+    match channel {
+        "stable" => {
+            !lower.contains("beta") && !lower.contains("rc") && !lower.contains("alpha")
+        }
+        "rc" => lower.contains("rc"),
+        "beta" => lower.contains("beta"),
+        "all" => true,
+        _ => {
+            !lower.contains("beta") && !lower.contains("rc") && !lower.contains("alpha")
+        }
     }
 }
 
@@ -212,14 +278,28 @@ fn update_check_from_release(body: &Value, current: &str) -> Option<UpdateCheck>
     })
 }
 
-fn newest_release_with_asset(current: &str, agent: &str) -> Result<Option<UpdateCheck>, String> {
+fn newest_release_with_asset(
+    current: &str,
+    agent: &str,
+    channel: &str,
+) -> Result<Option<UpdateCheck>, String> {
     let list = github_get_json(
-        &format!("/repos/{GITHUB_REPO}/releases?per_page=25"),
+        &format!("/repos/{GITHUB_REPO}/releases?per_page=40"),
         agent,
     )?;
     let releases = list.as_array().ok_or("发布列表格式异常")?;
     let mut best: Option<UpdateCheck> = None;
     for rel in releases {
+        if rel.get("draft").and_then(|v| v.as_bool()) == Some(true) {
+            continue;
+        }
+        let tag = rel
+            .get("tag_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if !release_matches_channel(tag, channel) {
+            continue;
+        }
         let Some(cand) = update_check_from_release(rel, current) else {
             continue;
         };
@@ -237,16 +317,61 @@ fn newest_release_with_asset(current: &str, agent: &str) -> Result<Option<Update
     Ok(best)
 }
 
+pub fn check_for_update_channel(channel: &str) -> Result<UpdateCheck, String> {
+    let channel = match channel {
+        "stable" | "rc" | "beta" | "all" => channel,
+        _ => "stable",
+    };
+    check_for_update_inner(channel)
+}
+
 pub fn check_for_update() -> Result<UpdateCheck, String> {
+    check_for_update_inner("stable")
+}
+
+fn check_for_update_inner(channel: &str) -> Result<UpdateCheck, String> {
     let current = env!("CARGO_PKG_VERSION").to_string();
     let agent = github_agent(&current);
-    let latest_body = github_get_json(&format!("/repos/{GITHUB_REPO}/releases/latest"), &agent)?;
+
+    if let Ok(Some(picked)) = newest_release_with_asset(&current, &agent, channel) {
+        return Ok(picked);
+    }
+
+    let latest_body = match github_get_json(&format!("/repos/{GITHUB_REPO}/releases/latest"), &agent)
+    {
+        Ok(body) => body,
+        Err(_) => {
+            return newest_release_with_asset(&current, &agent, channel)?.ok_or_else(|| {
+                "未找到符合当前通道的可用更新（需 Release 已发布且含安装包）".into()
+            });
+        }
+    };
+    let tag = latest_body
+        .get("tag_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if !release_matches_channel(tag, channel) {
+        if let Some(fallback) = newest_release_with_asset(&current, &agent, channel)? {
+            return Ok(fallback);
+        }
+        return Ok(UpdateCheck {
+            current: current.clone(),
+            latest: current,
+            update_available: false,
+            release_url: None,
+            download_url: None,
+            download_size: None,
+            release_notes: Some(format!(
+                "当前通道「{channel}」下没有比你更新的版本；可尝试在设置中切换升级通道。"
+            )),
+        });
+    }
 
     if let Some(check) = update_check_from_release(&latest_body, &current) {
         if check.download_url.is_some() {
             return Ok(check);
         }
-        if let Some(fallback) = newest_release_with_asset(&current, &agent)? {
+        if let Some(fallback) = newest_release_with_asset(&current, &agent, channel)? {
             return Ok(fallback);
         }
         let tag = latest_body
@@ -271,7 +396,7 @@ pub fn check_for_update() -> Result<UpdateCheck, String> {
         });
     }
 
-    if let Some(fallback) = newest_release_with_asset(&current, &agent)? {
+    if let Some(fallback) = newest_release_with_asset(&current, &agent, channel)? {
         return Ok(fallback);
     }
 

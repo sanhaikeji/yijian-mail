@@ -7,8 +7,8 @@ mod update;
 use mail::{
     clear_account_state, filter_mails_for_list, get_mail_by_id, move_mail, parse_email_list,
     patch_mail, purge_mail, remove_account_state, save_account_from_json,
-    save_mail_attachment_to_downloads, send_mail, send_mail_bulk, switch_account_state, status,
-    sync_all, AppState, OutgoingAttachment, SharedState,
+    save_mail_attachment_to_downloads, send_mail, send_mail_bulk, send_mail_routes,
+    switch_account_state, status, sync_all, AppState, MailRoute, OutgoingAttachment, SharedState,
 };
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -39,8 +39,13 @@ fn app_version() -> String {
 }
 
 #[tauri::command]
-async fn check_app_update() -> Result<serde_json::Value, String> {
-    let info = tauri::async_runtime::spawn_blocking(update::check_for_update)
+async fn check_app_update(update_channel: Option<String>) -> Result<serde_json::Value, String> {
+    let channel = update_channel
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .unwrap_or("stable")
+        .to_string();
+    let info = tauri::async_runtime::spawn_blocking(move || update::check_for_update_channel(&channel))
         .await
         .map_err(|e| format!("检查更新任务失败: {e}"))??;
     serde_json::to_value(info).map_err(|e| e.to_string())
@@ -413,6 +418,44 @@ async fn api_request(
         return with_state_blocking(shared.clone(), move |guard| {
             send_mail(guard, &to, &cc, &bcc, &subject, &text, &attachments)?;
             Ok(json!({ "ok": true, "status": status(guard) }))
+        })
+        .await;
+    }
+
+    if method == "POST" && path == "/mail/send-routes" {
+        let b = body.ok_or("缺少请求体")?;
+        let cc = parse_email_list(&recipients_from_json(&b, "cc"));
+        let bcc = parse_email_list(&recipients_from_json(&b, "bcc"));
+        let subject = b["subject"].as_str().unwrap_or("").trim().to_string();
+        let text = b["body"].as_str().unwrap_or("").trim().to_string();
+        let attachments = attachments_from_json(&b);
+        let routes: Vec<MailRoute> = b["routes"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|item| {
+                        let to = item["to"].as_str()?.trim().to_string();
+                        let account_id = item["accountId"]
+                            .as_str()
+                            .unwrap_or("")
+                            .trim()
+                            .to_string();
+                        if to.is_empty() || !to.contains('@') {
+                            return None;
+                        }
+                        Some(MailRoute { account_id, to })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if routes.is_empty()
+            || subject.is_empty()
+            || (text.is_empty() && attachments.is_empty())
+        {
+            return Err("请配置连线、主题，以及正文或附件".into());
+        }
+        return with_state_blocking(shared.clone(), move |guard| {
+            send_mail_routes(guard, &routes, &cc, &bcc, &subject, &text, &attachments)
         })
         .await;
     }

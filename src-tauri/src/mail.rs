@@ -1020,6 +1020,69 @@ pub fn send_mail(
     Ok(())
 }
 
+#[derive(Clone, Debug)]
+pub struct MailRoute {
+    pub account_id: String,
+    pub to: String,
+}
+
+pub fn send_mail_routes(
+    state: &mut AppState,
+    routes: &[MailRoute],
+    cc: &[String],
+    bcc: &[String],
+    subject: &str,
+    body: &str,
+    attachments: &[OutgoingAttachment],
+) -> Result<Value, String> {
+    use crate::config::account_by_id;
+    if routes.is_empty() {
+        return Err("请先连接发信邮箱与送达邮箱".into());
+    }
+    let mut sent = 0u32;
+    let mut errors: Vec<String> = Vec::new();
+    for route in routes {
+        let to = route.to.trim();
+        if to.is_empty() || !to.contains('@') {
+            errors.push("存在无效的送达地址".into());
+            continue;
+        }
+        let account = if route.account_id.is_empty() {
+            state.account.clone().ok_or("尚未配置邮箱")?
+        } else {
+            account_by_id(&route.account_id)?
+        };
+        match send_mail_with_account(
+            &account,
+            std::slice::from_ref(&to.to_string()),
+            cc,
+            bcc,
+            subject,
+            body,
+            attachments,
+        ) {
+            Ok(()) => sent += 1,
+            Err(e) => errors.push(format!("{} → {}: {e}", account.email, to)),
+        }
+    }
+    if sent == 0 {
+        return Err(if errors.is_empty() {
+            "未能发送任何邮件".into()
+        } else {
+            errors.join("；")
+        });
+    }
+    let sync = sync_all(state).unwrap_or(json!({}));
+    Ok(json!({
+        "ok": true,
+        "sent": sent,
+        "failed": errors.len(),
+        "errors": errors,
+        "status": status(state),
+        "sync": sync,
+    }))
+}
+
 pub fn send_mail_bulk(
     state: &mut AppState,
     account_ids: &[String],

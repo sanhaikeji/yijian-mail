@@ -212,6 +212,28 @@ api.post("/mail/send", asViewer(async (req, res) => {
   }
 }));
 
+api.post("/mail/send-routes", asViewer(async (req, res) => {
+  try {
+    const { routes, cc, bcc, subject, body, attachments } = req.body || {};
+    const hasAttach = Array.isArray(attachments) && attachments.length > 0;
+    if (!routes?.length || !subject || (!(body && String(body).trim()) && !hasAttach)) {
+      res.status(400).json({ error: "请配置连线、主题，以及正文或附件" });
+      return;
+    }
+    const result = await mail.sendMailRoutes({
+      routes,
+      cc,
+      bcc,
+      subject,
+      body: body || "",
+      attachments,
+    });
+    res.json({ ok: true, ...result, status: mail.status() });
+  } catch (err) {
+    res.status(502).json({ error: err.message || "投递失败" });
+  }
+}));
+
 api.post("/mail/send-bulk", asViewer(async (req, res) => {
   try {
     const { accountIds, to, cc, bcc, subject, body, attachments, mode } = req.body || {};

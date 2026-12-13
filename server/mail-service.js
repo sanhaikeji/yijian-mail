@@ -375,6 +375,56 @@ export async function sendMail({ to, subject, body, cc, bcc, attachments }) {
   await syncAll();
 }
 
+export async function sendMailRoutes({
+  routes,
+  cc,
+  bcc,
+  subject,
+  body,
+  attachments,
+}) {
+  const ccList = parseEmailList(cc);
+  const bccList = parseEmailList(bcc);
+  const list = Array.isArray(routes) ? routes : [];
+  if (!list.length) throw new Error("请先连接发信邮箱与送达邮箱");
+  let sent = 0;
+  const errors = [];
+  for (const route of list) {
+    const to = String(route?.to || "").trim();
+    const accountId = String(route?.accountId || "").trim();
+    if (!to.includes("@")) {
+      errors.push("存在无效的送达地址");
+      continue;
+    }
+    let account;
+    try {
+      account = accountId ? getAccountById(accountId) : accountOrThrow();
+      if (!account) throw new Error("找不到发件账户");
+    } catch (err) {
+      errors.push(err.message || String(err));
+      continue;
+    }
+    try {
+      await sendWithAccount(account, {
+        to: [to],
+        cc: ccList,
+        bcc: bccList,
+        subject,
+        body,
+        attachments,
+      });
+      sent += 1;
+    } catch (err) {
+      errors.push(`${account.email} → ${to}: ${err.message || err}`);
+    }
+  }
+  if (!sent) {
+    throw new Error(errors.length ? errors.join("；") : "未能发送任何邮件");
+  }
+  await syncAll();
+  return { sent, failed: errors.length, errors };
+}
+
 export async function sendMailBulk({
   accountIds,
   to,

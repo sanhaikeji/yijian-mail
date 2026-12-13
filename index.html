@@ -1027,6 +1027,100 @@ kbd {
 .compose-bulk-accounts label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .compose-bulk-mode { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; color: var(--fg-2); }
 .compose-bulk-mode label { display: flex; gap: 6px; align-items: flex-start; cursor: pointer; }
+
+.mail-route-launch {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.mail-route-launch:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+
+.mail-route-panel {
+  width: min(920px, 94vw); max-height: 90vh; margin: auto;
+  display: flex; flex-direction: column; border-radius: var(--r-lg);
+  background: var(--surface); border: 1px solid var(--line);
+  box-shadow: var(--shadow-lg); overflow: hidden;
+}
+.mail-route-head {
+  display: flex; align-items: center; gap: 12px; padding: 14px 16px;
+  border-bottom: 1px solid var(--line); background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--accent) 14%, var(--surface)),
+    color-mix(in srgb, #7c6cf0 10%, var(--surface))
+  );
+}
+.mail-route-head .route-logo {
+  width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent);
+}
+.mail-route-head h2 { font-size: 15px; font-weight: 700; margin: 0; }
+.mail-route-head p { margin: 2px 0 0; font-size: 11.5px; color: var(--fg-3); }
+.mail-route-board {
+  position: relative; display: grid; grid-template-columns: 1fr 120px 1fr; gap: 0;
+  padding: 12px 8px 8px; min-height: 260px; flex: 1; overflow: hidden;
+}
+.mail-route-col { display: flex; flex-direction: column; min-height: 0; padding: 0 8px; }
+.mail-route-col-title {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  margin-bottom: 8px; display: flex; align-items: center; gap: 6px;
+}
+.mail-route-col-title.senders { color: #6366f1; }
+.mail-route-col-title.recipients { color: #0d9488; }
+.mail-route-list { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.mail-route-node {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r-md);
+  border: 1.5px solid var(--line); background: var(--surface-2); cursor: pointer;
+  text-align: left; font: inherit; width: 100%; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.mail-route-node.senders.is-active {
+  border-color: #6366f1; box-shadow: 0 0 0 1px color-mix(in srgb, #6366f1 40%, transparent);
+  background: color-mix(in srgb, #6366f1 10%, var(--surface-2));
+}
+.mail-route-node.recipients.is-linked {
+  border-color: color-mix(in srgb, #0d9488 50%, var(--line));
+}
+.mail-route-node .node-mail { font-size: 11px; color: var(--fg-3); word-break: break-all; }
+.mail-route-mid {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  color: var(--fg-3); font-size: 11px; text-align: center; padding: 0 4px;
+}
+.mail-route-lines {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  pointer-events: none; overflow: visible; z-index: 2;
+}
+.mail-route-add {
+  margin-top: 8px; width: 100%; justify-content: center;
+  border-style: dashed; color: var(--fg-2);
+}
+.mail-route-foot {
+  border-top: 1px solid var(--line); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px;
+}
+.mail-route-meta { display: flex; gap: 8px; flex-wrap: wrap; }
+.mail-route-meta input, .mail-route-meta textarea {
+  flex: 1; min-width: 140px; padding: 8px 10px; border-radius: var(--r-md);
+  border: 1px solid var(--line); background: var(--surface-2); font: inherit; font-size: 12px;
+}
+.mail-route-meta textarea { min-height: 52px; resize: vertical; width: 100%; }
+.mail-route-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mail-route-stat { font-size: 12px; color: var(--fg-2); flex: 1; }
+
+.channel-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.channel-pills button {
+  padding: 6px 10px; border-radius: 999px; border: 1.5px solid var(--line);
+  font-size: 12px; font-weight: 600; background: var(--surface-2); cursor: pointer;
+}
+.channel-pills button[aria-pressed="true"].ch-stable {
+  border-color: #16a34a; color: #16a34a; background: color-mix(in srgb, #16a34a 14%, var(--surface));
+}
+.channel-pills button[aria-pressed="true"].ch-rc {
+  border-color: #d97706; color: #d97706; background: color-mix(in srgb, #d97706 14%, var(--surface));
+}
+.channel-pills button[aria-pressed="true"].ch-beta {
+  border-color: #7c3aed; color: #7c3aed; background: color-mix(in srgb, #7c3aed 14%, var(--surface));
+}
+.channel-pills button[aria-pressed="true"].ch-all {
+  border-color: #2563eb; color: #2563eb; background: color-mix(in srgb, #2563eb 14%, var(--surface));
+}
 .compose-body { flex: 1; min-height: 0; display: flex; }
 .compose-body textarea { flex: 1; width: 100%; height: 100%; padding: 12px var(--sp-4); font-size: 13px; line-height: 1.75; resize: none; outline: none; }
 .compose-body textarea::placeholder { color: var(--fg-3); }
@@ -1435,6 +1529,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.2"/></symbol>
   <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5"/><path d="M4 12h10a6 6 0 0 1 6 6v1"/></symbol>
   <symbol id="i-forward" viewBox="0 0 24 24"><path d="M15 7l5 5-5 5"/><path d="M20 12H10a6 6 0 0 0-6 6v1"/></symbol>
+  <symbol id="i-mail-route" viewBox="0 0 24 24">
+    <path d="M7 7l10 10M17 7L7 17" stroke-width="2" stroke-linecap="round"/>
+    <path d="M4 12h8M9 9.5l4 2.5-4 2.5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="19" cy="12" r="2.5" fill="currentColor" stroke="none" opacity="0.85"/>
+  </symbol>
   <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="M20 11.5l-8.1 8.1a5 5 0 0 1-7.1-7.1l9-9a3.4 3.4 0 0 1 4.8 4.8l-9 9a1.9 1.9 0 0 1-2.7-2.7l8-8"/></symbol>
   <symbol id="i-bold" viewBox="0 0 24 24"><path d="M7 4.5h6.2a3.8 3.8 0 0 1 0 7.5H7z"/><path d="M7 12h7a3.9 3.9 0 0 1 0 7.8H7z"/></symbol>
   <symbol id="i-italic" viewBox="0 0 24 24"><path d="M10 4.5h8M6 19.5h8M14.5 4.5l-5 15"/></symbol>
@@ -1506,6 +1605,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
         <h1 class="list-title" id="folderTitle">收件箱</h1>
         <span class="count-pill" id="folderCount">12</span>
         <div class="list-tools">
+          <button class="icon-btn mail-route-launch" id="mailRouteLauncher" type="button" data-tip="邮箱路由" aria-label="打开发信邮箱与送达邮箱连线面板"><svg class="ic" aria-hidden="true"><use href="#i-mail-route"></use></svg></button>
           <button class="icon-btn" id="refreshBtn" data-tip="同步邮件" aria-label="同步邮件"><svg class="ic" aria-hidden="true"><use href="#i-refresh"></use></svg></button>
           <button class="icon-btn" id="densityBtn" data-tip="切换密度" aria-label="切换列表密度" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg></button>
         </div>
@@ -1671,27 +1771,58 @@ html[data-theme="dark"] .icon-moon { display: none; }
       <button type="button" class="btn-text compose-cc-toggle" id="composeToggleCc">抄送/密送</button>
     </div>
   </div>
-  <div class="compose-bulk" id="composeBulkPanel" hidden>
-    <div class="compose-bulk-title">多账号群发</div>
-    <p class="set-hint" style="margin:0 0 6px">勾选发件邮箱，一键向下方收件人列表发送（请遵守服务商频率限制）。</p>
-    <div class="compose-bulk-accounts" id="composeBulkAccounts"></div>
-    <div class="compose-bulk-mode" role="radiogroup" aria-label="群发模式">
-      <label><input type="radio" name="bulkMode" value="each" checked> 分别发送：每个发件邮箱 × 每个收件人各发一封</label>
-      <label><input type="radio" name="bulkMode" value="merged"> 合并发送：每个发件邮箱发一封，收件人在同一封邮件里</label>
-    </div>
-  </div>
   <div class="compose-body"><textarea id="cmpBody" aria-label="邮件正文" placeholder="写点什么…"></textarea></div>
   <div class="compose-attachments" id="composeAttachList" hidden aria-live="polite"></div>
   <input type="file" id="composeFileInput" multiple hidden>
   <footer class="compose-foot">
     <button class="btn btn-primary" id="composeSend" type="button">发送</button>
-    <button class="btn btn-ghost" id="composeBulkToggle" type="button" aria-pressed="false">多账号群发</button>
+    <button class="btn btn-ghost" id="composeBulkToggle" type="button">邮箱路由</button>
     <button class="icon-btn xs" id="composeAttach" aria-label="添加附件"><svg class="ic" aria-hidden="true"><use href="#i-paperclip"></use></svg></button>
     <button class="icon-btn xs" id="composeLink" aria-label="插入链接"><svg class="ic" aria-hidden="true"><use href="#i-link"></use></svg></button>
     <span class="compose-hint">Ctrl / ⌘ + Enter 发送</span>
     <button class="btn-text" id="composeDraft" type="button">存草稿</button>
   </footer>
 </section>
+
+<div class="overlay" id="mailRouteOverlay" hidden>
+  <div class="mail-route-panel" role="dialog" aria-modal="true" aria-labelledby="mailRouteTitle">
+    <header class="mail-route-head">
+      <span class="route-logo" aria-hidden="true"><svg class="ic ic-lg"><use href="#i-mail-route"></use></svg></span>
+      <div>
+        <h2 id="mailRouteTitle">邮箱路由</h2>
+        <p>先点左侧发信邮箱，再点右侧送达邮箱，即可连线投递。</p>
+      </div>
+      <button type="button" class="icon-btn" id="mailRouteClose" aria-label="关闭" style="margin-left:auto"><svg class="ic"><use href="#i-close"></use></svg></button>
+    </header>
+    <div class="mail-route-board" id="mailRouteBoard">
+      <div class="mail-route-col">
+        <div class="mail-route-col-title senders">我的发信邮箱</div>
+        <div class="mail-route-list" id="mailRouteSenders"></div>
+        <button type="button" class="btn btn-ghost btn-sm mail-route-add" id="mailRouteAddAccount">＋ 添加发信邮箱</button>
+      </div>
+      <svg class="mail-route-lines" id="mailRouteSvg" aria-hidden="true"></svg>
+      <div class="mail-route-mid" id="mailRouteMid"><span>连线</span></div>
+      <div class="mail-route-col">
+        <div class="mail-route-col-title recipients">送达邮箱</div>
+        <div class="mail-route-list" id="mailRouteRecipients"></div>
+        <button type="button" class="btn btn-ghost btn-sm mail-route-add" id="mailRouteAddRecipient">＋ 添加送达邮箱</button>
+      </div>
+    </div>
+    <footer class="mail-route-foot">
+      <div class="mail-route-meta">
+        <input id="routeSub" type="text" placeholder="邮件主题" autocomplete="off">
+        <input id="routeCc" type="text" placeholder="抄送 Cc（可选，逗号分隔）" autocomplete="off">
+        <input id="routeBcc" type="text" placeholder="密送 Bcc（可选）" autocomplete="off">
+        <textarea id="routeBody" placeholder="正文（必填，除非仅发附件需先在普通写信中添加）"></textarea>
+      </div>
+      <div class="mail-route-actions">
+        <span class="mail-route-stat" id="mailRouteStat">未建立连线</span>
+        <button type="button" class="btn btn-ghost" id="mailRouteClearLinks">清空连线</button>
+        <button type="button" class="btn btn-primary" id="mailRouteSend">按连线发送</button>
+      </div>
+    </footer>
+  </div>
+</div>
 
 <div class="overlay" id="cmdk" hidden>
   <div class="palette" role="dialog" aria-modal="true" aria-label="命令面板">
@@ -1777,6 +1908,16 @@ html[data-theme="dark"] .icon-moon { display: none; }
     <button class="btn btn-ghost" id="addAccountBtn" type="button" style="margin-top:6px">添加邮箱</button>
   </div>
   <button class="btn btn-ghost reset-btn" id="openAccountBtn" type="button">邮箱账户</button>
+  <div class="set-group">
+    <div class="set-title">升级通道</div>
+    <p class="set-hint" style="margin:0 0 8px">正式版仅推送稳定 tag；候选/测试版可收到 RC、Beta。</p>
+    <div class="channel-pills" id="updateChannelPicker" role="group" aria-label="升级通道">
+      <button type="button" class="ch-stable" data-update-channel="stable" aria-pressed="true">正式版</button>
+      <button type="button" class="ch-rc" data-update-channel="rc" aria-pressed="false">候选 RC</button>
+      <button type="button" class="ch-beta" data-update-channel="beta" aria-pressed="false">测试 Beta</button>
+      <button type="button" class="ch-all" data-update-channel="all" aria-pressed="false">全部</button>
+    </div>
+  </div>
   <div class="set-version-row">
     <span>客户端 <strong id="appVerLabel">—</strong></span>
     <button class="btn btn-ghost" id="checkUpdateBtn" type="button" style="padding:4px 10px;font-size:12px">检查更新</button>
@@ -2449,7 +2590,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     setUpdateUiBusy(true);
     await yieldToPaint();
     try {
-      const info = await inv('check_app_update');
+      const info = await inv('check_app_update', { update_channel: prefs.updateChannel || 'stable' });
       applyUpdateInfo(info, { silent });
     } catch (err) {
       if (!silent) toast(err.message || '检查更新失败', { tone: 'alert' });
@@ -2997,8 +3138,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
     accent: 'ink',
     composeAttachments: [],
     accounts: [],
-    composeBulk: false,
-    composeCcOpen: false
+    composeCcOpen: false,
+    mailRoute: { recipients: [], links: [], pickSender: null, nextRecipientId: 1 }
   };
 
   let loadSeq = 0;
@@ -4399,8 +4540,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (data.cc || data.bcc) setComposeCcOpen(true);
     els.cmpSub.value = data.subject || '';
     els.cmpBody.value = data.body || '';
-    renderComposeBulkAccounts();
-    syncComposeBulkUi();
     els.composeTitle.textContent = data.title || '新邮件';
     els.composer.classList.remove('is-min');
     els.composer.hidden = false;
@@ -4451,37 +4590,177 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (btn) btn.setAttribute('aria-expanded', String(state.composeCcOpen));
   }
 
-  function renderComposeBulkAccounts() {
-    const mount = $('#composeBulkAccounts');
-    if (!mount) return;
-    const items = state.accounts && state.accounts.length
-      ? state.accounts
-      : (ME.email ? [{ id: 'active', email: ME.email, displayName: ME.name, active: true }] : []);
-    if (!items.length) {
-      mount.innerHTML = '<p class="set-hint">请先在设置中登录邮箱</p>';
+  function mailRouteState() {
+    if (!state.mailRoute) state.mailRoute = { recipients: [], links: [], pickSender: null, nextRecipientId: 1 };
+    return state.mailRoute;
+  }
+
+  function openMailRouteOverlay(prefill) {
+    if (!mailLive.configured) {
+      toast('请先连接邮箱账户', { tone: 'alert' });
+      openAccountOverlay(false);
       return;
     }
-    mount.innerHTML = items.map(ac => {
-      const label = (ac.displayName && String(ac.displayName).trim()) || ac.email;
-      const checked = ac.active ? ' checked' : '';
-      return '<label><input type="checkbox" name="bulkAccount" value="' + esc(ac.id) + '"' +
-        checked + '> <span>' + esc(label) + ' &lt;' + esc(ac.email) + '&gt;</span></label>';
-    }).join('');
+    const overlay = $('#mailRouteOverlay');
+    if (!overlay) return;
+    const mr = mailRouteState();
+    if (!(state.accounts && state.accounts.length)) {
+      toast('请先在设置中添加发信邮箱', { tone: 'alert' });
+      return;
+    }
+    if (prefill) {
+      if (prefill.subject) $('#routeSub').value = prefill.subject;
+      if (prefill.body) $('#routeBody').value = prefill.body;
+      if (prefill.cc) $('#routeCc').value = prefill.cc;
+      if (prefill.bcc) $('#routeBcc').value = prefill.bcc;
+    } else if (els.cmpSub && els.cmpSub.value.trim()) {
+      $('#routeSub').value = els.cmpSub.value.trim();
+      $('#routeBody').value = els.cmpBody.value.trim();
+      if (els.cmpCc) $('#routeCc').value = els.cmpCc.value.trim();
+      if (els.cmpBcc) $('#routeBcc').value = els.cmpBcc.value.trim();
+    }
+    mr.pickSender = null;
+    overlay.hidden = false;
+    requestAnimationFrame(() => overlay.classList.add('is-open'));
+    renderMailRouteBoard();
   }
 
-  function syncComposeBulkUi() {
-    const panel = $('#composeBulkPanel');
-    const btn = $('#composeBulkToggle');
-    const sendBtn = $('#composeSend');
-    if (panel) panel.hidden = !state.composeBulk;
-    if (btn) btn.setAttribute('aria-pressed', String(state.composeBulk));
-    if (sendBtn) sendBtn.textContent = state.composeBulk ? '群发发送' : '发送';
+  function closeMailRouteOverlay() {
+    const overlay = $('#mailRouteOverlay');
+    if (!overlay) return;
+    overlay.classList.remove('is-open');
+    overlay.hidden = true;
+    mailRouteState().pickSender = null;
   }
 
-  function selectedBulkAccountIds() {
-    return $$('#composeBulkAccounts input[name=bulkAccount]:checked')
-      .map(el => el.value)
-      .filter(Boolean);
+  function renderMailRouteBoard() {
+    const sendMount = $('#mailRouteSenders');
+    const recMount = $('#mailRouteRecipients');
+    const mr = mailRouteState();
+    const accounts = state.accounts && state.accounts.length ? state.accounts : [];
+    if (sendMount) {
+      sendMount.innerHTML = accounts.map(ac => {
+        const label = (ac.displayName && String(ac.displayName).trim()) || ac.email.split('@')[0];
+        const active = mr.pickSender === ac.id ? ' is-active' : '';
+        return '<button type="button" class="mail-route-node senders' + active + '" data-sender-id="' + esc(ac.id) + '">' +
+          '<span class="avatar sm tone-product">' + esc(accountAvatarLetter(label, ac.email)) + '</span>' +
+          '<span><span class="f-name">' + esc(label) + '</span><br><span class="node-mail">' + esc(ac.email) + '</span></span></button>';
+      }).join('');
+    }
+    if (recMount) {
+      recMount.innerHTML = mr.recipients.map(r => {
+        const linked = mr.links.some(l => l.recipientId === r.id);
+        return '<button type="button" class="mail-route-node recipients' + (linked ? ' is-linked' : '') + '" data-recipient-id="' + esc(r.id) + '">' +
+          '<span class="avatar sm tone-system">' + esc((r.email[0] || '?').toUpperCase()) + '</span>' +
+          '<span class="node-mail">' + esc(r.email) + '</span></button>';
+      }).join('');
+    }
+    const stat = $('#mailRouteStat');
+    if (stat) {
+      const n = mr.links.length;
+      stat.textContent = n ? ('已连接 ' + n + ' 条投递路线') : '先点左侧发信邮箱，再点右侧送达邮箱';
+    }
+    requestAnimationFrame(() => drawMailRouteLines());
+  }
+
+  function drawMailRouteLines() {
+    const svg = $('#mailRouteSvg');
+    const board = $('#mailRouteBoard');
+    if (!svg || !board) return;
+    const mr = mailRouteState();
+    const boardBox = board.getBoundingClientRect();
+    svg.setAttribute('width', String(boardBox.width));
+    svg.setAttribute('height', String(boardBox.height));
+    svg.innerHTML = '';
+    const mkSender = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.right - boardBox.left, y: r.top + r.height / 2 - boardBox.top };
+    };
+    const mkRecipient = (el) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.left - boardBox.left, y: r.top + r.height / 2 - boardBox.top };
+    };
+    mr.links.forEach((link, i) => {
+      const sEl = board.querySelector('[data-sender-id="' + CSS.escape(link.senderId) + '"]');
+      const rEl = board.querySelector('[data-recipient-id="' + CSS.escape(link.recipientId) + '"]');
+      const a = mkSender(sEl);
+      const b = mkRecipient(rEl);
+      if (!a || !b) return;
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      const mid = (a.x + b.x) / 2;
+      const d = 'M' + a.x + ' ' + a.y + ' C ' + mid + ' ' + a.y + ', ' + mid + ' ' + b.y + ', ' + (b.x - 8) + ' ' + b.y;
+      path.setAttribute('d', d);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', i % 2 ? '#0d9488' : '#6366f1');
+      path.setAttribute('stroke-width', '2.2');
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('opacity', '0.75');
+      svg.appendChild(path);
+    });
+  }
+
+  function onMailRouteSenderClick(id) {
+    const mr = mailRouteState();
+    mr.pickSender = mr.pickSender === id ? null : id;
+    renderMailRouteBoard();
+  }
+
+  function onMailRouteRecipientClick(id) {
+    const mr = mailRouteState();
+    if (!mr.pickSender) {
+      toast('请先点选一个发信邮箱', { tone: 'alert' });
+      return;
+    }
+    const idx = mr.links.findIndex(l => l.senderId === mr.pickSender && l.recipientId === id);
+    if (idx !== -1) mr.links.splice(idx, 1);
+    else mr.links.push({ senderId: mr.pickSender, recipientId: id });
+    renderMailRouteBoard();
+  }
+
+  function addMailRouteRecipient() {
+    const raw = prompt('送达邮箱地址');
+    if (!raw) return;
+    const emails = parseEmailListInput(raw);
+    if (!emails.length) { toast('请输入有效邮箱', { tone: 'alert' }); return; }
+    const mr = mailRouteState();
+    emails.forEach(email => {
+      mr.recipients.push({ id: 'r' + (mr.nextRecipientId++), email });
+    });
+    renderMailRouteBoard();
+  }
+
+  function sendMailRouteBatch() {
+    const mr = mailRouteState();
+    const subject = ($('#routeSub') && $('#routeSub').value.trim()) || '';
+    const body = ($('#routeBody') && $('#routeBody').value.trim()) || '';
+    const cc = ($('#routeCc') && $('#routeCc').value.trim()) || '';
+    const bcc = ($('#routeBcc') && $('#routeBcc').value.trim()) || '';
+    if (!mr.links.length) { toast('请先建立至少一条连线', { tone: 'alert' }); return; }
+    if (!subject || !body) { toast('请填写主题和正文', { tone: 'alert' }); return; }
+    const recipMap = Object.fromEntries(mr.recipients.map(r => [r.id, r.email]));
+    const routes = mr.links.map(l => ({
+      accountId: l.senderId,
+      to: recipMap[l.recipientId]
+    })).filter(r => r.to);
+    const btn = $('#mailRouteSend');
+    if (btn) btn.disabled = true;
+    apiJson('/mail/send-routes', {
+      method: 'POST',
+      body: JSON.stringify({ routes, subject, body, cc, bcc, attachments: attachmentPayload() })
+    })
+      .then(res => syncMailboxRemote().then(() => res))
+      .then(res => {
+        let msg = '已按连线发出 ' + (res.sent || routes.length) + ' 封';
+        if (res.failed) msg += '，' + res.failed + ' 失败';
+        toast(msg, { tone: res.failed ? 'warn' : undefined });
+        closeMailRouteOverlay();
+        mr.links = [];
+        renderMailRouteBoard();
+      })
+      .catch(err => toast(friendlyMailError(err.message || err), { tone: 'alert' }))
+      .finally(() => { if (btn) btn.disabled = false; });
   }
 
   function attachmentPayload() {
@@ -4509,18 +4788,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
       return;
     }
     const attachments = attachmentPayload();
-    const bulk = state.composeBulk;
-    const bulkIds = bulk ? selectedBulkAccountIds() : [];
-    if (bulk && !bulkIds.length) {
-      toast('请至少勾选一个发件邮箱', { tone: 'alert' });
-      return;
-    }
-    const modeEl = document.querySelector('input[name=bulkMode]:checked');
-    const mode = (modeEl && modeEl.value) || 'each';
-    const path = bulk ? '/mail/send-bulk' : '/mail/send';
-    const payload = bulk
-      ? { accountIds: bulkIds, to: toList, cc: ccRaw, bcc: bccRaw, subject, body, attachments, mode }
-      : { to: toRaw, cc: ccRaw, bcc: bccRaw, subject, body, attachments };
+    const payload = { to: toRaw, cc: ccRaw, bcc: bccRaw, subject, body, attachments };
+    const path = '/mail/send';
     const sendBtn = $('#composeSend');
     if (sendBtn) sendBtn.disabled = true;
     apiJson(path, { method: 'POST', body: JSON.stringify(payload) })
@@ -4541,19 +4810,13 @@ html[data-theme="dark"] .icon-moon { display: none; }
           syncChrome();
         }
         renderListNow();
-        if (bulk && res && typeof res.sent === 'number') {
-          let msg = '已发出 ' + res.sent + ' 封';
-          if (res.failed) msg += '，' + res.failed + ' 封失败';
-          toast(msg, { tone: res.failed ? 'warn' : undefined });
-        } else {
-          const sentCount = visibleMails().length;
-          if (sentCount) toast('邮件已发送（' + toList.join(', ') + '）');
-          else {
-            toast(
-              '邮件已通过 SMTP 发出。若「已发送」仍为空，多半是服务器文件夹名未匹配，请点同步或稍后重试。',
-              { tone: 'alert' }
-            );
-          }
+        const sentCount = visibleMails().length;
+        if (sentCount) toast('邮件已发送（' + toList.join(', ') + '）');
+        else {
+          toast(
+            '邮件已通过 SMTP 发出。若「已发送」仍为空，多半是服务器文件夹名未匹配，请点同步或稍后重试。',
+            { tone: 'alert' }
+          );
         }
       })
       .catch(err => toast(friendlyMailError(err.message || err) || '发送失败', { tone: 'alert' }))
@@ -4587,7 +4850,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
     group.hidden = false;
     const canRemove = items.length > 0;
-    renderComposeBulkAccounts();
     listEl.innerHTML = items.map(ac => {
       const label = (ac.displayName && String(ac.displayName).trim()) || ac.email;
       const removeBtn = canRemove
@@ -4762,6 +5024,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     otpAiBase: 'https://api.openai.com/v1',
     otpAiModel: 'gpt-4o-mini',
     otpAiKey: '',
+    updateChannel: 'rc',
   };
 
   function loadPrefs() {
@@ -4779,12 +5042,21 @@ html[data-theme="dark"] .icon-moon { display: none; }
       if (!prefs.otpAiBase) prefs.otpAiBase = 'https://api.openai.com/v1';
       if (!prefs.otpAiModel) prefs.otpAiModel = 'gpt-4o-mini';
       if (typeof prefs.otpAiKey !== 'string') prefs.otpAiKey = '';
+      const ch = prefs.updateChannel;
+      if (!ch || !['stable', 'rc', 'beta', 'all'].includes(ch)) prefs.updateChannel = 'stable';
       return;
     }
     if (window.matchMedia('(prefers-color-scheme: dark)').matches) prefs.theme = 'dark';
   }
   function savePrefs() {
     try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (err) { /* storage may be blocked */ }
+  }
+
+  function syncUpdateChannelPicker() {
+    const ch = prefs.updateChannel || 'stable';
+    $$('#updateChannelPicker button').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.updateChannel === ch));
+    });
   }
 
   function syncThemeUI() {
@@ -5365,10 +5637,40 @@ html[data-theme="dark"] .icon-moon { display: none; }
     $('#composeMin').addEventListener('click', () => els.composer.classList.toggle('is-min'));
     $('#composeSend').addEventListener('click', sendCompose);
     $('#composeToggleCc').addEventListener('click', () => setComposeCcOpen(!state.composeCcOpen));
-    $('#composeBulkToggle').addEventListener('click', () => {
-      state.composeBulk = !state.composeBulk;
-      if (state.composeBulk) renderComposeBulkAccounts();
-      syncComposeBulkUi();
+    $('#composeBulkToggle').addEventListener('click', () => openMailRouteOverlay());
+    $('#mailRouteLauncher').addEventListener('click', () => openMailRouteOverlay());
+    $('#mailRouteClose').addEventListener('click', closeMailRouteOverlay);
+    $('#mailRouteOverlay').addEventListener('click', e => {
+      if (e.target.id === 'mailRouteOverlay') closeMailRouteOverlay();
+    });
+    $('#mailRouteSenders').addEventListener('click', e => {
+      const btn = e.target.closest('[data-sender-id]');
+      if (btn) onMailRouteSenderClick(btn.dataset.senderId);
+    });
+    $('#mailRouteRecipients').addEventListener('click', e => {
+      const btn = e.target.closest('[data-recipient-id]');
+      if (btn) onMailRouteRecipientClick(btn.dataset.recipientId);
+    });
+    $('#mailRouteAddRecipient').addEventListener('click', addMailRouteRecipient);
+    $('#mailRouteAddAccount').addEventListener('click', () => {
+      closeMailRouteOverlay();
+      openAccountOverlay(false);
+    });
+    $('#mailRouteClearLinks').addEventListener('click', () => {
+      mailRouteState().links = [];
+      renderMailRouteBoard();
+    });
+    $('#mailRouteSend').addEventListener('click', sendMailRouteBatch);
+    window.addEventListener('resize', () => {
+      if (!$('#mailRouteOverlay').hidden) drawMailRouteLines();
+    });
+    $('#updateChannelPicker').addEventListener('click', e => {
+      const btn = e.target.closest('[data-update-channel]');
+      if (!btn) return;
+      prefs.updateChannel = btn.dataset.updateChannel;
+      savePrefs();
+      syncUpdateChannelPicker();
+      toast('升级通道已切换为「' + btn.textContent.trim() + '」');
     });
     $('#composeDraft').addEventListener('click', () => {
       if (saveComposeDraftLocal()) {
