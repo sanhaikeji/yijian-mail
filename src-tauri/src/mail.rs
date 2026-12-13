@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::net::TcpStream;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Serialize)]
 pub struct UiMessage {
@@ -26,6 +26,8 @@ pub struct UiMessage {
     pub text: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub html: Option<String>,
+    #[serde(rename = "htmlHeld", default, skip_serializing_if = "std::ops::Not::not")]
+    pub html_held: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -82,7 +84,7 @@ impl Default for AppState {
     }
 }
 
-pub type SharedState = Mutex<AppState>;
+pub type SharedState = Arc<Mutex<AppState>>;
 
 const FOLDER_CANDIDATES: &[(&str, &[&str])] = &[
     ("inbox", &["INBOX"]),
@@ -481,6 +483,7 @@ fn parse_mail(
         to: parse_address(&to_raw).0,
         text: if html.is_none() { Some(body) } else { None },
         html,
+        html_held: false,
     };
 
     let mut attachments = Vec::new();
@@ -684,6 +687,21 @@ pub fn status(state: &AppState) -> Value {
     })
 }
 
+fn slim_mail_for_list(mail: &UiMail) -> UiMail {
+    let mut slim = mail.clone();
+    for msg in slim.messages.iter_mut() {
+        if msg.html.is_some() {
+            msg.html_held = true;
+            msg.html = None;
+        }
+    }
+    slim
+}
+
+pub fn get_mail_by_id(state: &AppState, id: &str) -> Option<UiMail> {
+    state.mails.iter().find(|m| m.id == id).cloned()
+}
+
 pub fn filter_mails(
     state: &AppState,
     folder: &str,
@@ -719,6 +737,19 @@ pub fn filter_mails(
     }
     list.sort_by_key(|m| m.rank);
     list
+}
+
+pub fn filter_mails_for_list(
+    state: &AppState,
+    folder: &str,
+    label: Option<&str>,
+    filter: &str,
+    query: &str,
+) -> Vec<UiMail> {
+    filter_mails(state, folder, label, filter, query)
+        .iter()
+        .map(slim_mail_for_list)
+        .collect()
 }
 
 fn find_mail_mut<'a>(state: &'a mut AppState, id: &str) -> Option<&'a mut UiMail> {

@@ -4,10 +4,12 @@ mod mail_host;
 mod update;
 
 use mail::{
-    clear_account_state, filter_mails, move_mail, patch_mail, purge_mail, save_account_from_json,
-    save_mail_attachment_to_downloads, send_mail, status, sync_all, SharedState,
+    clear_account_state, filter_mails_for_list, get_mail_by_id, move_mail, patch_mail, purge_mail,
+    save_account_from_json, save_mail_attachment_to_downloads, send_mail, status, sync_all,
+    AppState, SharedState,
 };
 use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
 
 fn decode_mail_id(raw: &str) -> String {
@@ -147,49 +149,75 @@ fn open_external_url(url: String) -> Result<(), String> {
     open::that(trimmed).map_err(|e| e.to_string())
 }
 
+fn parse_mail_list_query(path: &str) -> (String, Option<String>, String, String) {
+    let query: Vec<_> = path
+        .split('?')
+        .nth(1)
+        .unwrap_or("")
+        .split('&')
+        .filter_map(|pair| {
+            let mut s = pair.splitn(2, '=');
+            Some((s.next()?, s.next().unwrap_or("")))
+        })
+        .collect();
+    let mut folder = "inbox".to_string();
+    let mut filter = "all".to_string();
+    let mut query_str = String::new();
+    let mut label: Option<String> = None;
+    for (k, v) in query {
+        match k {
+            "folder" => folder = v.to_string(),
+            "filter" => filter = v.to_string(),
+            "query" => query_str = v.to_string(),
+            "label" => label = Some(v.to_string()),
+            _ => {}
+        }
+    }
+    (folder, label, filter, query_str)
+}
+
+async fn with_state_blocking<F>(state: SharedState, f: F) -> Result<Value, String>
+where
+    F: FnOnce(&mut AppState) -> Result<Value, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut guard = state.lock().map_err(|e| e.to_string())?;
+        f(&mut guard)
+    })
+    .await
+    .map_err(|e| format!("任务失败: {e}"))?
+}
+
 #[tauri::command]
-fn api_request(
+async fn api_request(
     path: String,
     method: String,
     body: Option<Value>,
     state: State<'_, SharedState>,
 ) -> Result<Value, String> {
     let method = method.to_uppercase();
-    let mut guard = state.lock().map_err(|e| e.to_string())?;
+    let shared = state.inner().clone();
 
-    match (method.as_str(), path.as_str()) {
-        ("GET", "/account/status") => Ok(status(&guard)),
-        ("GET", "/health") => Ok(json!({ "ok": true })),
-        ("POST", "/account") => {
-            let payload = body.ok_or("缺少请求体")?;
-            save_account_from_json(&payload, &mut guard)
-        }
-        ("DELETE", "/account") => {
-            clear_account_state(&mut guard)?;
-            Ok(json!({ "ok": true, "configured": false }))
-        }
-        ("POST", "/sync") => {
-            let sync = sync_all(&mut guard)?;
-            Ok(json!({
-                "ok": true,
-                "status": status(&guard),
-                "count": sync["count"],
-                "syncedAt": sync["syncedAt"],
-                "folderStats": sync["folderStats"],
-                "syncLimitPerFolder": sync["syncLimitPerFolder"],
-                "truncated": sync["truncated"],
-            }))
-        }
-        ("GET", p) if p.contains("/attachment") => {
-            let (id, name) =
-                parse_attachment_query(p).ok_or("附件请求格式错误，需要 name 参数")?;
+    if method == "GET" && (path.starts_with("/mail?") || path.as_str() == "/mail") {
+        let (folder, label, filter, query_str) = parse_mail_list_query(&path);
+        return with_state_blocking(shared.clone(), move |guard| {
+            let mails = filter_mails_for_list(
+                guard,
+                &folder,
+                label.as_deref(),
+                &filter,
+                &query_str,
+            );
+            Ok(json!({ "mails": mails, "status": status(guard) }))
+        })
+        .await;
+    }
+
+    if method == "GET" && path.contains("/attachment") {
+        let (id, name) = parse_attachment_query(&path).ok_or("附件请求格式错误，需要 name 参数")?;
+        return with_state_blocking(shared.clone(), move |guard| {
             let account = guard.account.clone().ok_or("尚未配置邮箱")?;
-            let mail = guard
-                .mails
-                .iter()
-                .find(|m| m.id == id)
-                .cloned()
-                .ok_or("邮件不存在")?;
+            let mail = get_mail_by_id(guard, &id).ok_or("邮件不存在")?;
             let (bytes, mime) = mail::fetch_mail_attachment_bytes(&account, &mail, &name)?;
             let size = bytes.len();
             use base64::Engine;
@@ -201,80 +229,113 @@ fn api_request(
                 "size": size,
                 "dataBase64": data_base64,
             }))
+        })
+        .await;
+    }
+
+    if method == "GET" && path.starts_with("/mail/") && !path.contains('?') {
+        let id = decode_mail_id(
+            path.trim_start_matches("/mail/")
+                .trim_end_matches('/'),
+        );
+        if id.contains("/attachment") {
+            return Err(format!("未知 API: {method} {path}"));
         }
-        ("GET", p) if p.starts_with("/mail?") || p == "/mail" => {
-            let query: Vec<_> = p
-                .split('?')
-                .nth(1)
-                .unwrap_or("")
-                .split('&')
-                .filter_map(|pair| {
-                    let mut s = pair.splitn(2, '=');
-                    Some((s.next()?, s.next().unwrap_or("")))
-                })
-                .collect();
-            let mut folder = "inbox";
-            let mut filter = "all";
-            let mut query_str = "";
-            let mut label: Option<String> = None;
-            for (k, v) in query {
-                match k {
-                    "folder" => folder = v,
-                    "filter" => filter = v,
-                    "query" => query_str = v,
-                    "label" => label = Some(v.to_string()),
-                    _ => {}
-                }
-            }
-            let mails = filter_mails(
-                &guard,
-                folder,
-                label.as_deref(),
-                filter,
-                query_str,
-            );
-            Ok(json!({ "mails": mails, "status": status(&guard) }))
+        return with_state_blocking(shared.clone(), move |guard| {
+            let mail = get_mail_by_id(guard, &id).ok_or("邮件不存在")?;
+            Ok(json!({ "mail": mail }))
+        })
+        .await;
+    }
+
+    if method == "POST" && path == "/sync" {
+        return with_state_blocking(shared.clone(), |guard| {
+            let sync = sync_all(guard)?;
+            Ok(json!({
+                "ok": true,
+                "status": status(guard),
+                "count": sync["count"],
+                "syncedAt": sync["syncedAt"],
+                "folderStats": sync["folderStats"],
+                "syncLimitPerFolder": sync["syncLimitPerFolder"],
+                "truncated": sync["truncated"],
+            }))
+        })
+        .await;
+    }
+
+    if method == "POST" && path == "/account" {
+        let payload = body.ok_or("缺少请求体")?;
+        return with_state_blocking(shared.clone(), move |guard| save_account_from_json(&payload, guard))
+            .await;
+    }
+
+    if method == "POST" && path == "/mail/send" {
+        let b = body.ok_or("缺少请求体")?;
+        let to = b["to"].as_str().unwrap_or("").trim().to_string();
+        let subject = b["subject"].as_str().unwrap_or("").trim().to_string();
+        let text = b["body"].as_str().unwrap_or("").trim().to_string();
+        if to.is_empty() || subject.is_empty() || text.is_empty() {
+            return Err("收件人、主题与正文不能为空".into());
         }
-        ("POST", "/mail/send") => {
-            let b = body.ok_or("缺少请求体")?;
-            let to = b["to"].as_str().unwrap_or("").trim();
-            let subject = b["subject"].as_str().unwrap_or("").trim();
-            let text = b["body"].as_str().unwrap_or("").trim();
-            if to.is_empty() || subject.is_empty() || text.is_empty() {
-                return Err("收件人、主题与正文不能为空".into());
-            }
-            send_mail(&mut guard, to, subject, text)?;
-            Ok(json!({ "ok": true, "status": status(&guard) }))
-        }
-        _ => {
-            if method == "POST" && path.ends_with("/move") {
-                let id = decode_mail_id(
-                    path.trim_start_matches("/mail/")
-                        .trim_end_matches("/move")
-                        .trim_end_matches('/'),
-                );
-                let target = body
-                    .as_ref()
-                    .and_then(|b| b["target"].as_str())
-                    .ok_or("缺少目标文件夹")?;
-                move_mail(&mut guard, &id, target)?;
-                return Ok(json!({ "ok": true }));
-            }
-            if method == "DELETE" && path.starts_with("/mail/") {
-                let id = decode_mail_id(path.trim_start_matches("/mail/"));
-                purge_mail(&mut guard, &id)?;
-                return Ok(json!({ "ok": true }));
-            }
-            if method == "PATCH" && path.starts_with("/mail/") {
-                let id = decode_mail_id(path.trim_start_matches("/mail/"));
-                let b = body.ok_or("缺少请求体")?;
-                let starred = b.get("starred").and_then(|v| v.as_bool());
-                let unread = b.get("unread").and_then(|v| v.as_bool());
-                patch_mail(&mut guard, &id, starred, unread)?;
-                return Ok(json!({ "ok": true }));
-            }
-            Err(format!("未知 API: {method} {path}"))
-        }
+        return with_state_blocking(shared.clone(), move |guard| {
+            send_mail(guard, &to, &subject, &text)?;
+            Ok(json!({ "ok": true, "status": status(guard) }))
+        })
+        .await;
+    }
+
+    if method == "POST" && path.ends_with("/move") {
+        let id = decode_mail_id(
+            path.trim_start_matches("/mail/")
+                .trim_end_matches("/move")
+                .trim_end_matches('/'),
+        );
+        let target = body
+            .as_ref()
+            .and_then(|b| b["target"].as_str())
+            .ok_or("缺少目标文件夹")?
+            .to_string();
+        return with_state_blocking(shared.clone(), move |guard| {
+            move_mail(guard, &id, &target)?;
+            Ok(json!({ "ok": true }))
+        })
+        .await;
+    }
+
+    if method == "DELETE" && path == "/account" {
+        return with_state_blocking(shared.clone(), |guard| {
+            clear_account_state(guard)?;
+            Ok(json!({ "ok": true, "configured": false }))
+        })
+        .await;
+    }
+
+    if method == "DELETE" && path.starts_with("/mail/") && !path.contains("/attachment") {
+        let id = decode_mail_id(path.trim_start_matches("/mail/").trim_end_matches('/'));
+        return with_state_blocking(shared.clone(), move |guard| {
+            purge_mail(guard, &id)?;
+            Ok(json!({ "ok": true }))
+        })
+        .await;
+    }
+
+    if method == "PATCH" && path.starts_with("/mail/") {
+        let id = decode_mail_id(path.trim_start_matches("/mail/").trim_end_matches('/'));
+        let starred = body.as_ref().and_then(|b| b.get("starred")).and_then(|v| v.as_bool());
+        let unread = body.as_ref().and_then(|b| b.get("unread")).and_then(|v| v.as_bool());
+        return with_state_blocking(shared.clone(), move |guard| {
+            patch_mail(guard, &id, starred, unread)?;
+            Ok(json!({ "ok": true }))
+        })
+        .await;
+    }
+
+    let guard = shared.lock().map_err(|e| e.to_string())?;
+    match (method.as_str(), path.as_str()) {
+        ("GET", "/account/status") => Ok(status(&guard)),
+        ("GET", "/health") => Ok(json!({ "ok": true })),
+        _ => Err(format!("未知 API: {method} {path}")),
     }
 }
 
@@ -294,7 +355,7 @@ pub fn run() {
     }
 
     tauri::Builder::default()
-        .manage(SharedState::default())
+        .manage(Arc::new(Mutex::new(AppState::default())) as SharedState)
         .invoke_handler(tauri::generate_handler![
             api_request,
             app_version,

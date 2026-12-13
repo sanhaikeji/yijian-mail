@@ -435,9 +435,11 @@ kbd {
   width: 28px; height: 28px; flex: none;
   display: grid; place-items: center;
   border-radius: 8px;
-  background: color-mix(in srgb, #3b82f6 88%, #fff);
+  background: color-mix(in srgb, var(--seed-info) 78%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--seed-info) 35%, var(--line));
 }
-.update-pop-logo .ic { width: 15px; height: 15px; stroke: #fff; stroke-width: 2.2; }
+.update-pop-logo .ic { width: 15px; height: 15px; stroke: var(--seed-on-primary); stroke-width: 2.2; }
+[data-theme="dark"] .update-pop-logo .ic { stroke: var(--fg); }
 .update-pop {
   position: fixed;
   left: max(12px, calc(var(--rail-w) + 8px));
@@ -456,7 +458,7 @@ kbd {
 }
 .update-pop.is-open { opacity: 1; transform: none; pointer-events: auto; }
 .update-pop-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
-.update-pop-title { font-size: 14px; font-weight: 700; margin: 0; }
+.update-pop-title { font-size: 14px; font-weight: 700; margin: 0; color: var(--fg); }
 .update-pop-sub { margin: 2px 0 0; font-size: 11.5px; color: var(--fg-3); }
 .update-notes {
   max-height: 120px; overflow: auto;
@@ -464,6 +466,7 @@ kbd {
   padding: 8px 10px;
   border-radius: var(--r-sm);
   background: var(--surface-2);
+  border: 1px solid var(--line-soft);
   font-size: 11.5px; line-height: 1.45;
   color: var(--fg-2);
   white-space: pre-wrap;
@@ -476,7 +479,7 @@ kbd {
 }
 .update-dl-bar > i {
   display: block; height: 100%; width: 0%; border-radius: inherit;
-  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #fff));
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 70%, var(--surface)));
   transition: width 0.15s ease;
 }
 .update-actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -497,6 +500,9 @@ kbd {
 .storage { padding: 0 6px; font-size: 10px; color: var(--fg-3); }
 .storage-bar { display: flex; gap: 2px; height: 4px; margin-top: 5px; border-radius: 99px; overflow: hidden; background: var(--hover-2); }
 .storage-bar i { display: block; border-radius: 99px; background: var(--primary); }
+.app.is-syncing .list-scroll { opacity: 0.72; }
+.app.is-syncing .list-scroll .mail-item { pointer-events: none; }
+.app.is-syncing #refreshBtn { cursor: wait; }
 .storage-bar b { display: block; background: transparent; }
 .rail-user {
   display: flex; align-items: center; gap: 8px;
@@ -2282,37 +2288,86 @@ html[data-theme="dark"] .icon-moon { display: none; }
     return data;
   }
 
-  function applyMailsFromServer(mails) {
+  function applyMailsFromServer(mails, onDone) {
+    const batch = mails || [];
     MAILS.length = 0;
-    (mails || []).forEach(m => MAILS.push(m));
+    if (!batch.length) {
+      if (onDone) onDone();
+      return;
+    }
+    let i = 0;
+    const CHUNK = 120;
+    function step() {
+      const end = Math.min(i + CHUNK, batch.length);
+      for (; i < end; i += 1) MAILS.push(batch[i]);
+      if (i < batch.length) requestAnimationFrame(step);
+      else if (onDone) onDone();
+    }
+    requestAnimationFrame(step);
+  }
+
+  function setMailboxSyncing(on) {
+    state.syncing = !!on;
+    els.app.classList.toggle('is-syncing', state.syncing);
+    if (els.syncLabel) {
+      if (state.syncing) els.syncLabel.textContent = '同步中…';
+    }
+  }
+
+  function mailNeedsBodyFetch(mail) {
+    if (!mail || !mail.messages) return false;
+    return mail.messages.some(m => m.htmlHeld || (m.html == null && (m.text == null || !m.text.length)));
+  }
+
+  async function ensureMailBodies(mail) {
+    if (!mail || !mailNeedsBodyFetch(mail)) return mail;
+    try {
+      const data = await apiJson(mailApiPath(mail.id));
+      if (data.mail) {
+        const idx = MAILS.findIndex(m => m.id === mail.id);
+        if (idx >= 0) MAILS[idx] = data.mail;
+        return data.mail;
+      }
+    } catch (_) { /* keep list copy */ }
+    return mail;
   }
 
   /** 拉取全邮箱缓存（所有文件夹），供侧栏计数与本地筛选使用 */
-  async function pullFullMailboxCache() {
+  function pullFullMailboxCache() {
     const params = new URLSearchParams({
       folder: 'all',
       filter: 'all',
       view: state.view,
     });
-    const data = await apiJson('/mail?' + params.toString());
-    applyMailsFromServer(data.mails);
-    if (data.status) {
-      mailLive.configured = !!data.status.configured;
-      applyAccountChrome(data.status);
-    }
-    refreshCounts();
-    return data;
+    return apiJson('/mail?' + params.toString()).then((data) => new Promise((resolve) => {
+      applyMailsFromServer(data.mails, () => {
+        if (data.status) {
+          mailLive.configured = !!data.status.configured;
+          applyAccountChrome(data.status);
+        }
+        refreshCounts();
+        resolve(data);
+      });
+    }));
   }
 
   async function syncMailboxRemote() {
-    const data = await apiJson('/sync', { method: 'POST', body: '{}' });
-    await pullFullMailboxCache();
-    if (data.status && data.status.syncedAt) {
-      const t = new Date(data.status.syncedAt);
-      const pad = n => String(n).padStart(2, '0');
-      els.syncLabel.textContent = pad(t.getHours()) + ':' + pad(t.getMinutes()) + ' 同步';
+    setMailboxSyncing(true);
+    try {
+      const data = await apiJson('/sync', { method: 'POST', body: '{}' });
+      await pullFullMailboxCache();
+      if (data.syncedAt || (data.status && data.status.syncedAt)) {
+        const raw = data.syncedAt || data.status.syncedAt;
+        const t = new Date(raw);
+        const pad = n => String(n).padStart(2, '0');
+        if (!Number.isNaN(t.getTime())) {
+          els.syncLabel.textContent = pad(t.getHours()) + ':' + pad(t.getMinutes()) + ' 同步';
+        }
+      }
+      return data;
+    } finally {
+      setMailboxSyncing(false);
     }
-    return data;
   }
 
   const $ = (sel, scope) => (scope || document).querySelector(sel);
@@ -2377,6 +2432,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     view: 'mail',
     selectedId: null,
     loading: false,
+    syncing: false,
     preview: null,
     paletteIndex: 0,
     paletteItems: [],
@@ -3218,10 +3274,13 @@ html[data-theme="dark"] .icon-moon { display: none; }
     els.listScroll.removeAttribute('aria-activedescendant');
   }
 
-  function selectMail(id, opts) {
-    const mail = MAILS.find(m => m.id === id);
+  async function selectMail(id, opts) {
+    let mail = MAILS.find(m => m.id === id);
     if (!mail) return;
     const options = opts || {};
+    if (mailNeedsBodyFetch(mail)) {
+      mail = await ensureMailBodies(mail);
+    }
     state.selectedId = id;
     if (mail.unread && options.markRead !== false) {
       mail.unread = false;

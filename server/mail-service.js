@@ -147,6 +147,17 @@ export async function syncAll() {
   });
 }
 
+function slimMailForList(mail) {
+  return {
+    ...mail,
+    messages: (mail.messages || []).map((msg) => {
+      if (!msg.html) return msg;
+      const { html, ...rest } = msg;
+      return { ...rest, htmlHeld: true };
+    }),
+  };
+}
+
 export function getMails({ folder, label, filter, query, view }) {
   const state = mailCache();
   let list = state.mails.slice();
@@ -171,7 +182,7 @@ export function getMails({ folder, label, filter, query, view }) {
   if (view === "thread") {
     /* UI handles thread labels from messages */
   }
-  return list;
+  return list.map(slimMailForList);
 }
 
 export function getMailById(id) {
