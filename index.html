@@ -396,49 +396,48 @@ kbd {
 .label-item[aria-current="true"] { background: var(--select); color: var(--fg); font-weight: 600; }
 
 .rail-foot { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-2); margin-top: var(--sp-2); border-top: 1px solid var(--line-soft); }
-.rail-update { padding: 0 2px; }
-.update-pill {
-  display: flex; align-items: center; gap: 7px;
-  width: 100%; padding: 6px 9px;
-  border: 1px solid color-mix(in srgb, #3b82f6 42%, transparent);
+.update-capsule {
+  display: inline-flex; align-items: center; gap: 5px; flex: none;
+  max-width: 100%; padding: 2px 7px 2px 5px;
   border-radius: 999px;
-  background: color-mix(in srgb, #3b82f6 14%, var(--surface));
-  color: #1d4ed8;
-  font-size: 11.5px; font-weight: 650;
-  text-align: left;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg-2);
+  font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+  line-height: 1.2; white-space: nowrap;
   cursor: pointer;
-  box-shadow: none;
-  transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+  transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
-html[data-theme="dark"] .update-pill { color: #93c5fd; border-color: color-mix(in srgb, #60a5fa 50%, transparent); }
-.update-pill:hover { background: color-mix(in srgb, #3b82f6 20%, var(--surface)); }
-.update-pill:active { transform: scale(0.98); }
-.update-pill.is-new {
-  border: none;
-  color: #f8fafc;
-  background: linear-gradient(135deg, #3b82f6, #2563eb);
-  box-shadow: 0 4px 14px color-mix(in srgb, #2563eb 32%, transparent);
-  animation: update-breathe 3s ease-in-out infinite;
+.update-capsule:hover { background: var(--surface-2); border-color: var(--line-strong); color: var(--fg); }
+.update-capsule:active { transform: scale(0.98); }
+.update-capsule[hidden] { display: none !important; }
+.update-capsule-dot {
+  width: 6px; height: 6px; flex: none; border-radius: 50%;
+  background: var(--fg-3);
+  transition: background var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
 }
-.update-pill.is-staged { box-shadow: 0 0 0 2px color-mix(in srgb, #22c55e 45%, transparent); }
-.update-pill.is-new .update-logo { background: color-mix(in srgb, #fff 22%, transparent); }
-.update-pill.is-new .update-logo .ic { stroke: #fff; }
-.update-logo {
-  width: 24px; height: 24px; flex: none;
+.update-capsule.is-new { border-color: color-mix(in srgb, #3b82f6 35%, var(--line)); color: var(--fg); }
+.update-capsule.is-new .update-capsule-dot {
+  background: #3b82f6;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #3b82f6 28%, transparent);
+}
+.update-capsule.is-staged { border-color: color-mix(in srgb, #22c55e 40%, var(--line)); }
+.update-capsule.is-staged .update-capsule-dot { background: #22c55e; box-shadow: 0 0 0 2px color-mix(in srgb, #22c55e 25%, transparent); }
+.update-capsule.is-busy .update-capsule-dot { background: var(--fg-3); animation: update-dot-pulse 1.2s ease-in-out infinite; }
+@keyframes update-dot-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+.update-capsule-label { overflow: hidden; text-overflow: ellipsis; }
+.app.rail-collapsed .update-capsule-label { display: none; }
+.app.rail-collapsed .update-capsule { padding: 5px; min-width: 0; }
+.update-pop-logo {
+  width: 28px; height: 28px; flex: none;
   display: grid; place-items: center;
-  border-radius: 50%;
+  border-radius: 8px;
   background: color-mix(in srgb, #3b82f6 88%, #fff);
 }
-.update-logo .ic { width: 14px; height: 14px; stroke: #fff; stroke-width: 2.2; }
-.update-pill-text { min-width: 0; line-height: 1.2; display: flex; flex-direction: column; gap: 1px; }
-.update-pill-text strong { font-weight: 750; letter-spacing: 0.02em; font-size: 12px; }
-.update-pill-sub { font-size: 10px; font-weight: 500; opacity: 0.88; }
-@keyframes update-breathe {
-  0%, 100% { filter: brightness(1); }
-  50% { filter: brightness(1.06); }
-}
-.app.rail-collapsed .update-pill-text { display: none; }
-.app.rail-collapsed .update-pill { justify-content: center; padding: 7px; width: 38px; margin: 0 auto; }
+.update-pop-logo .ic { width: 15px; height: 15px; stroke: #fff; stroke-width: 2.2; }
 .update-pop {
   position: fixed;
   left: max(12px, calc(var(--rail-w) + 8px));
@@ -457,7 +456,6 @@ html[data-theme="dark"] .update-pill { color: #93c5fd; border-color: color-mix(i
 }
 .update-pop.is-open { opacity: 1; transform: none; pointer-events: auto; }
 .update-pop-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
-.update-pop-head .update-logo { width: 36px; height: 36px; border-radius: 11px; }
 .update-pop-title { font-size: 14px; font-weight: 700; margin: 0; }
 .update-pop-sub { margin: 2px 0 0; font-size: 11.5px; color: var(--fg-3); }
 .update-notes {
@@ -494,7 +492,8 @@ html[data-theme="dark"] .update-pill { color: #93c5fd; border-color: color-mix(i
   margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line-soft);
   font-size: 12px; color: var(--fg-3);
 }
-.rail-utils { display: flex; align-items: center; gap: 2px; padding: 0 2px; }
+.rail-utils { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 2px; padding: 0 2px; }
+.rail-utils .update-capsule { margin-right: auto; }
 .storage { padding: 0 6px; font-size: 10px; color: var(--fg-3); }
 .storage-bar { display: flex; gap: 2px; height: 4px; margin-top: 5px; border-radius: 99px; overflow: hidden; background: var(--hover-2); }
 .storage-bar i { display: block; border-radius: 99px; background: var(--primary); }
@@ -1389,13 +1388,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
       <ul id="labelList"></ul>
     </div>
     <div class="rail-foot">
-      <div class="rail-update" id="railUpdateSlot" hidden>
-        <button type="button" class="update-pill" id="updateBtn" aria-expanded="false" aria-controls="updatePop" aria-label="发现新版本">
-          <span class="update-logo" aria-hidden="true"><svg class="ic"><use href="#i-app-update"></use></svg></span>
-          <span class="update-pill-text">新版本 <strong id="updateVerLabel">v0.0.0</strong><span class="update-pill-sub" id="updatePillSub" hidden>重启后生效</span></span>
-        </button>
-      </div>
       <div class="rail-utils">
+        <button type="button" class="update-capsule" id="updateBtn" hidden aria-expanded="false" aria-controls="updatePop" aria-label="有新版本可更新">
+          <span class="update-capsule-dot" aria-hidden="true"></span>
+          <span class="update-capsule-label" id="updateVerLabel">v0.0.0</span>
+        </button>
         <button class="icon-btn" id="railToggle" data-tip="折叠功能栏" aria-label="折叠或展开功能栏" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-panel"></use></svg></button>
         <button class="icon-btn" id="themeBtn" data-tip="切换主题" aria-label="切换深浅主题"><svg class="ic" id="themeGlyph" aria-hidden="true"><use href="#i-moon"></use></svg></button>
         <button class="icon-btn" id="settingsBtn" data-tip="外观与密度" aria-label="打开外观设置" aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-settings"></use></svg></button>
@@ -1653,7 +1650,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
 <div class="update-pop" id="updatePop" role="dialog" aria-labelledby="updatePopTitle" hidden>
   <div class="update-pop-head">
-    <span class="update-logo" aria-hidden="true"><svg class="ic"><use href="#i-app-update"></use></svg></span>
+    <span class="update-pop-logo" aria-hidden="true"><svg class="ic"><use href="#i-app-update"></use></svg></span>
     <div>
       <h2 class="update-pop-title" id="updatePopTitle">发现新版本</h2>
       <p class="update-pop-sub"><span id="updatePopCurrent">当前 v1.0.0</span> → <span id="updatePopLatest">v1.0.1</span></p>
@@ -1778,7 +1775,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
     const wrap = $('#updateDlProgress');
     const fill = $('#updateDlBarFill');
     const pctEl = $('#updateDlPct');
-    const sub = $('#updatePillSub');
     if (!wrap || !fill || !pctEl) return;
     wrap.hidden = false;
     let pct = 0;
@@ -1791,15 +1787,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
       pct = 0;
       fill.style.width = '38%';
       pctEl.textContent = label;
-      if (sub && !sub.hidden) sub.textContent = label;
       return;
     }
     fill.style.width = pct + '%';
     pctEl.textContent = label;
-    if (sub && (updateOpBusy || silentUpdateDownloadBusy)) {
-      sub.hidden = false;
-      sub.textContent = label;
-    }
   }
 
   function hideUpdateDownloadProgress() {
@@ -1874,24 +1865,30 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
   }
 
-  function hideUpdateRail() {
-    const slot = $('#railUpdateSlot');
-    if (slot) slot.hidden = true;
-    const btn = $('#updateBtn');
-    if (btn) btn.classList.remove('is-new', 'is-staged');
-    const sub = $('#updatePillSub');
-    if (sub) sub.hidden = true;
+  function setUpdateCapsuleHint(btn, text) {
+    if (btn && text) btn.title = text;
   }
 
-  function showUpdateRailBadge(version, { highlight } = {}) {
+  function hideUpdateRail() {
     const btn = $('#updateBtn');
-    const slot = $('#railUpdateSlot');
+    if (btn) {
+      btn.hidden = true;
+      btn.classList.remove('is-new', 'is-staged', 'is-busy');
+      btn.removeAttribute('title');
+    }
+  }
+
+  function showUpdateRailBadge(version, { highlight, staged, busy, hint } = {}) {
+    const btn = $('#updateBtn');
     const verLabel = $('#updateVerLabel');
-    if (!slot || !btn || !verLabel) return;
-    slot.hidden = false;
+    if (!btn || !verLabel) return;
+    btn.hidden = false;
     btn.classList.toggle('is-new', !!highlight);
+    btn.classList.toggle('is-staged', !!staged);
+    btn.classList.toggle('is-busy', !!busy);
     verLabel.textContent = 'v' + version;
-    btn.setAttribute('aria-label', '发现新版本 v' + version);
+    btn.setAttribute('aria-label', '更新 v' + version);
+    if (hint) setUpdateCapsuleHint(btn, hint);
   }
 
   function showUpdateBadge(info, { openPop } = {}) {
@@ -1911,8 +1908,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
     const restartBtn = $('#updateRestartBtn');
     const dlBtn = $('#updateDownloadBtn');
     const browserBtn = $('#updateBrowserBtn');
-    const btn = $('#updateBtn');
-    const sub = $('#updatePillSub');
     const hasAsset = !!(pendingUpdate && pendingUpdate.downloadUrl);
     if (restartBtn) {
       restartBtn.hidden = !updateStagedReady;
@@ -1928,20 +1923,21 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (browserBtn) {
       browserBtn.hidden = !(pendingUpdate && pendingUpdate.updateAvailable);
     }
-    if (btn) btn.classList.toggle('is-staged', updateStagedReady);
-    if (sub && !updateOpBusy && !silentUpdateDownloadBusy) {
-      if (updateStagedReady) {
-        sub.hidden = false;
-        sub.textContent = prefs.autoUpdate !== false ? '已下载，退出后再开将静默安装' : '已下载，可立即重启安装';
-      } else {
-        sub.hidden = true;
-      }
-    } else if (sub && silentUpdateDownloadBusy) {
-      sub.hidden = false;
-      sub.textContent = '后台下载中…';
-    }
     if (pendingUpdate && pendingUpdate.latest) {
-      showUpdateRailBadge(pendingUpdate.latest, { highlight: !updateStagedReady });
+      let hint = '有新版本，点击查看';
+      if (updateStagedReady) {
+        hint = prefs.autoUpdate !== false
+          ? '已下载，完全退出后再打开将安装'
+          : '已下载，点击立即重启安装';
+      } else if (silentUpdateDownloadBusy || updateOpBusy) {
+        hint = '正在后台下载更新…';
+      }
+      showUpdateRailBadge(pendingUpdate.latest, {
+        highlight: !updateStagedReady && !updateOpBusy,
+        staged: updateStagedReady,
+        busy: silentUpdateDownloadBusy || updateOpBusy,
+        hint,
+      });
     }
   }
 
@@ -2013,11 +2009,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
       if (!silent) toast('当前已是最新版本');
       return;
     }
-    const openPop = !silent && prefs.autoUpdate === false;
     if (!info.downloadUrl && tauriInvokeFn()) {
       info._noInstallerAsset = true;
     }
-    showUpdateBadge(info, { openPop });
+    showUpdateBadge(info, { openPop: false });
     if (prefs.autoUpdate !== false && tauriInvokeFn() && info.downloadUrl) {
       stageUpdateInBackground(info);
     }
@@ -2030,7 +2025,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
       const el = document.getElementById(id);
       if (!el) return;
       el.disabled = busy && (id === 'checkUpdateBtn' || id === 'updateDownloadBtn' || id === 'updateRestartBtn');
-      if (id === 'updateBtn') el.setAttribute('aria-busy', String(busy));
+      if (id === 'updateBtn') {
+        el.setAttribute('aria-busy', String(busy));
+        el.classList.toggle('is-busy', busy || silentUpdateDownloadBusy);
+      }
     });
     const chk = $('#checkUpdateBtn');
     if (chk && busy) chk.textContent = '检查中…';
