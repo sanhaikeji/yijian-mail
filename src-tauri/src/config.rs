@@ -177,6 +177,15 @@ pub fn active_account_id() -> Option<String> {
     active_entry(&store).map(|e| e.id.clone())
 }
 
+pub fn list_all_account_entries() -> Vec<(String, Account)> {
+    let store = load_accounts_store_raw();
+    store
+        .accounts
+        .iter()
+        .map(|e| (e.id.clone(), e.account.clone()))
+        .collect()
+}
+
 pub fn account_by_id(id: &str) -> Result<Account, String> {
     let store = load_accounts_store_raw();
     store

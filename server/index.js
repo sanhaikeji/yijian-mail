@@ -110,9 +110,7 @@ api.post("/accounts/switch", asViewer(async (req, res) => {
       return;
     }
     switchAccount(id);
-    mail.resetMailCache();
-    const sync = await mail.syncAll();
-    res.json({ ok: true, status: mail.status(), sync });
+    res.json({ ok: true, status: mail.status() });
   } catch (err) {
     res.status(400).json({ error: err.message || "切换失败" });
   }

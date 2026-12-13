@@ -7,7 +7,7 @@ mod update;
 
 use mail::{
     clear_account_state, filter_mails_for_list, get_mail_by_id, move_mail, parse_email_list,
-    patch_mail, purge_mail, remove_account_state, save_account_from_json,
+    account_for_mail, patch_mail, purge_mail, remove_account_state, save_account_from_json,
     save_mail_attachment_to_downloads, send_mail, send_mail_bulk, send_mail_routes,
     switch_account_state, status, sync_all, AppState, MailRoute, OutgoingAttachment, SharedState,
 };
@@ -210,13 +210,13 @@ async fn save_mail_attachment(
     let filename = filename.trim().to_string();
     let (account, mail) = {
         let guard = state.lock().map_err(|e| e.to_string())?;
-        let account = guard.account.clone().ok_or("尚未配置邮箱")?;
         let mail = guard
             .mails
             .iter()
             .find(|m| m.id == mail_id)
             .cloned()
             .ok_or("邮件不存在")?;
+        let account = account_for_mail(&guard, &mail)?;
         (account, mail)
     };
     tauri::async_runtime::spawn_blocking(move || {
@@ -369,8 +369,8 @@ async fn api_request(
     if method == "GET" && path.contains("/attachment") {
         let (id, name) = parse_attachment_query(&path).ok_or("附件请求格式错误，需要 name 参数")?;
         return with_state_blocking(shared.clone(), move |guard| {
-            let account = guard.account.clone().ok_or("尚未配置邮箱")?;
             let mail = get_mail_by_id(guard, &id).ok_or("邮件不存在")?;
+            let account = account_for_mail(guard, &mail)?;
             let (bytes, mime) = mail::fetch_mail_attachment_bytes(&account, &mail, &name)?;
             let size = bytes.len();
             use base64::Engine;

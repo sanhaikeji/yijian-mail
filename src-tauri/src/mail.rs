@@ -1,4 +1,4 @@
-use crate::config::{load_account, Account};
+use crate::config::{account_by_id, active_account_id, list_all_account_entries, load_account, Account};
 use chrono::{Datelike, Local, TimeZone, Timelike};
 use imap::types::Flag;
 use imap::Session;
@@ -64,12 +64,16 @@ pub struct UiMail {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub draft: bool,
     pub messages: Vec<UiMessage>,
+    #[serde(rename = "accountId", default, skip_serializing_if = "String::is_empty")]
+    pub account_id: String,
+    #[serde(rename = "sortTs", default)]
+    pub sort_ts: i64,
 }
 
 pub struct AppState {
     pub account: Option<Account>,
     pub mails: Vec<UiMail>,
-    pub mailbox_map: HashMap<String, String>,
+    pub mailbox_maps: HashMap<String, HashMap<String, String>>,
     pub synced_at: Option<String>,
 }
 
@@ -78,10 +82,20 @@ impl Default for AppState {
         Self {
             account: load_account(),
             mails: Vec::new(),
-            mailbox_map: HashMap::new(),
+            mailbox_maps: HashMap::new(),
             synced_at: None,
         }
     }
+}
+
+pub fn account_for_mail(state: &AppState, mail: &UiMail) -> Result<Account, String> {
+    if !mail.account_id.is_empty() {
+        return account_by_id(&mail.account_id);
+    }
+    if let Some(id) = active_account_id() {
+        return account_by_id(&id);
+    }
+    state.account.clone().ok_or_else(|| "尚未配置邮箱".into())
 }
 
 pub type SharedState = Arc<Mutex<AppState>>;
@@ -537,6 +551,8 @@ fn parse_mail(
         attachments,
         draft,
         messages: vec![ui_msg],
+        account_id: String::new(),
+        sort_ts: date.timestamp(),
     }
 }
 
@@ -660,18 +676,19 @@ fn fetch_folder(
     })
 }
 
-pub fn sync_all(state: &mut AppState) -> Result<Value, String> {
-    let account = state.account.clone().ok_or("尚未配置邮箱账户")?;
-    let mut session = connect_imap(&account)?;
+fn sync_one_account(
+    account_id: &str,
+    account: &Account,
+    mailbox_cache: &mut HashMap<String, String>,
+) -> Result<(Vec<UiMail>, serde_json::Map<String, Value>, bool), String> {
+    let mut session = connect_imap(account)?;
     let paths = list_mailboxes(&mut session);
-    state.mailbox_map.clear();
     let keys = ["inbox", "sent", "drafts", "archive", "spam", "trash"];
     let mut merged = Vec::new();
-    let mut rank = 0u32;
     let mut folder_stats = serde_json::Map::new();
     let mut any_truncated = false;
     for key in keys {
-        let Some(mb) = resolve_mailbox(&paths, key, &mut state.mailbox_map) else {
+        let Some(mb) = resolve_mailbox(&paths, key, mailbox_cache) else {
             continue;
         };
         let batch = fetch_folder(&mut session, key, &mb)?;
@@ -686,21 +703,64 @@ pub fn sync_all(state: &mut AppState) -> Result<Value, String> {
             }),
         );
         for mut m in batch.mails {
-            rank += 1;
-            m.rank = rank;
+            let local_id = m.id;
+            m.account_id = account_id.to_string();
+            m.id = format!("{account_id}|{local_id}");
             merged.push(m);
         }
     }
     let _ = session.logout();
+    Ok((merged, folder_stats, any_truncated))
+}
+
+pub fn sync_all(state: &mut AppState) -> Result<Value, String> {
+    let entries = list_all_account_entries();
+    if entries.is_empty() {
+        return Err("尚未配置邮箱账户".into());
+    }
+    state.mailbox_maps.clear();
+    let mut merged = Vec::new();
+    let mut per_account_stats = serde_json::Map::new();
+    let mut account_errors = Vec::new();
+    let mut any_truncated = false;
+    for (account_id, account) in entries {
+        let cache = state.mailbox_maps.entry(account_id.clone()).or_default();
+        match sync_one_account(&account_id, &account, cache) {
+            Ok((mails, folder_stats, truncated)) => {
+                any_truncated |= truncated;
+                per_account_stats.insert(
+                    account_id,
+                    json!({
+                        "email": account.email,
+                        "folders": folder_stats,
+                    }),
+                );
+                merged.extend(mails);
+            }
+            Err(e) => {
+                account_errors.push(json!({
+                    "accountId": account_id,
+                    "email": account.email,
+                    "error": e,
+                }));
+            }
+        }
+    }
+    merged.sort_by(|a, b| b.sort_ts.cmp(&a.sort_ts));
+    for (i, m) in merged.iter_mut().enumerate() {
+        m.rank = (i + 1) as u32;
+    }
     state.mails = merged;
+    state.account = load_account();
     state.synced_at = Some(Local::now().to_rfc3339());
-  let sync_cap = sync_per_folder_limit();
+    let sync_cap = sync_per_folder_limit();
     Ok(json!({
         "count": state.mails.len(),
         "syncedAt": state.synced_at,
-        "folderStats": folder_stats,
+        "folderStats": per_account_stats,
         "syncLimitPerFolder": sync_cap,
         "truncated": any_truncated,
+        "accountErrors": account_errors,
     }))
 }
 
@@ -819,13 +879,13 @@ where
 }
 
 pub fn purge_mail(state: &mut AppState, id: &str) -> Result<(), String> {
-    let account = state.account.clone().ok_or("尚未配置邮箱")?;
     let mail = state
         .mails
         .iter()
         .find(|m| m.id == id)
         .cloned()
         .ok_or("邮件不存在")?;
+    let account = account_for_mail(state, &mail)?;
     with_imap(&account, |session| {
         session.select(&mail.mailbox).map_err(|e| e.to_string())?;
         let uid_set = mail.uid.to_string();
@@ -840,12 +900,20 @@ pub fn purge_mail(state: &mut AppState, id: &str) -> Result<(), String> {
 }
 
 pub fn move_mail(state: &mut AppState, id: &str, target: &str) -> Result<(), String> {
-    let account = state.account.clone().ok_or("尚未配置邮箱")?;
     let mail = state.mails.iter().find(|m| m.id == id).cloned().ok_or("邮件不存在")?;
+    let account = account_for_mail(state, &mail)?;
+    let account_id = if mail.account_id.is_empty() {
+        active_account_id().unwrap_or_default()
+    } else {
+        mail.account_id.clone()
+    };
+    let map = state
+        .mailbox_maps
+        .entry(account_id)
+        .or_default();
     let mut session = connect_imap(&account)?;
     let paths = list_mailboxes(&mut session);
-    let dest = resolve_mailbox(&paths, target, &mut state.mailbox_map)
-        .ok_or("找不到目标文件夹")?;
+    let dest = resolve_mailbox(&paths, target, map).ok_or("找不到目标文件夹")?;
     drop(session);
 
     with_imap(&account, |session| {
@@ -867,8 +935,8 @@ pub fn move_mail(state: &mut AppState, id: &str, target: &str) -> Result<(), Str
 }
 
 pub fn patch_mail(state: &mut AppState, id: &str, starred: Option<bool>, unread: Option<bool>) -> Result<(), String> {
-    let account = state.account.clone().ok_or("尚未配置邮箱")?;
     let mail = state.mails.iter().find(|m| m.id == id).cloned().ok_or("邮件不存在")?;
+    let account = account_for_mail(state, &mail)?;
     with_imap(&account, |session| {
         session.select(&mail.mailbox).map_err(|e| e.to_string())?;
         let uid_set = mail.uid.to_string();
@@ -1192,14 +1260,9 @@ pub fn switch_account_state(state: &mut AppState, id: &str) -> Result<Value, Str
     use crate::config::switch_active_account;
     let account = switch_active_account(id)?;
     state.account = Some(account);
-    state.mails.clear();
-    state.mailbox_map.clear();
-    state.synced_at = None;
-    let sync = sync_all(state)?;
     Ok(json!({
         "ok": true,
         "status": status(state),
-        "sync": sync,
     }))
 }
 
@@ -1260,12 +1323,14 @@ pub fn remove_account_state(state: &mut AppState, id: &str) -> Result<Value, Str
     use crate::config::{load_account, remove_account};
     remove_account(id)?;
     state.account = load_account();
-    state.mails.clear();
-    state.mailbox_map.clear();
-    state.synced_at = None;
+    state.mails.retain(|m| m.account_id != id);
+    state.mailbox_maps.remove(id);
     let sync = if state.account.is_some() {
         Some(sync_all(state)?)
     } else {
+        state.mails.clear();
+        state.mailbox_maps.clear();
+        state.synced_at = None;
         None
     };
     Ok(json!({
@@ -1280,7 +1345,7 @@ pub fn clear_account_state(state: &mut AppState) -> Result<(), String> {
     crate::config::clear_account()?;
     state.account = None;
     state.mails.clear();
-    state.mailbox_map.clear();
+    state.mailbox_maps.clear();
     state.synced_at = None;
     Ok(())
 }

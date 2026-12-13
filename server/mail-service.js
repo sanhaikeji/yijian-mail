@@ -13,14 +13,14 @@ const caches = new Map();
 function mailCache() {
   const id = getViewerId();
   if (!caches.has(id)) {
-    caches.set(id, { syncedAt: null, mailboxes: {}, mails: [] });
+    caches.set(id, { syncedAt: null, mailboxesByAccount: {}, mails: [] });
   }
   return caches.get(id);
 }
 
 export function resetMailCache() {
   const id = getViewerId();
-  caches.set(id, { syncedAt: null, mailboxes: {}, mails: [] });
+  caches.set(id, { syncedAt: null, mailboxesByAccount: {}, mails: [] });
 }
 
 function accountOrThrow() {
@@ -35,6 +35,10 @@ function accountOrThrow() {
 
 async function withClient(fn) {
   const account = accountOrThrow();
+  return withClientForAccount(account, fn);
+}
+
+async function withClientForAccount(account, fn) {
   const client = new ImapFlow({
     host: account.imap.host,
     port: account.imap.port,
@@ -50,17 +54,31 @@ async function withClient(fn) {
   }
 }
 
-async function resolveMailbox(client, folderKey) {
+function accountForMail(mail) {
+  if (mail?.accountId) {
+    const ac = getAccountById(mail.accountId);
+    if (ac) return ac;
+  }
+  return accountOrThrow();
+}
+
+async function withClientForMail(mail, fn) {
+  return withClientForAccount(accountForMail(mail), fn);
+}
+
+async function resolveMailbox(client, folderKey, accountId) {
   const state = mailCache();
-  if (state.mailboxes[folderKey]) return state.mailboxes[folderKey];
+  if (!state.mailboxesByAccount[accountId]) state.mailboxesByAccount[accountId] = {};
+  const map = state.mailboxesByAccount[accountId];
+  if (map[folderKey]) return map[folderKey];
   const list = await client.list();
   const path = matchMailbox(folderKey, list);
-  if (path) state.mailboxes[folderKey] = path;
+  if (path) map[folderKey] = path;
   return path;
 }
 
-async function fetchFolder(client, folderKey, limit = syncPerFolderLimit()) {
-  const path = await resolveMailbox(client, folderKey);
+async function fetchFolder(client, folderKey, accountId, limit = syncPerFolderLimit()) {
+  const path = await resolveMailbox(client, folderKey, accountId);
   if (!path) return { mails: [], total: 0, synced: 0 };
   const lock = await client.getMailboxLock(path);
   try {
@@ -120,37 +138,72 @@ export async function testConnection(account) {
 }
 
 export async function syncAll() {
-  return withClient(async (client) => {
-    const state = mailCache();
-    state.mailboxes = {};
-    const keys = ["inbox", "sent", "drafts", "archive", "spam", "trash"];
-    const folderStats = {};
-    const merged = [];
-    let rank = 0;
-    for (const k of keys) {
-      const { mails, total, synced } = await fetchFolder(client, k);
-      folderStats[k] = { total, synced, truncated: total > synced };
-      for (const mail of mails) {
-        rank += 1;
-        mail.rank = rank;
-        merged.push(mail);
+  const summaries = listAccounts();
+  if (!summaries.length) {
+    const err = new Error("尚未配置邮箱账户");
+    err.code = "NO_ACCOUNT";
+    throw err;
+  }
+  const state = mailCache();
+  state.mailboxesByAccount = {};
+  const keys = ["inbox", "sent", "drafts", "archive", "spam", "trash"];
+  const folderStats = {};
+  const accountErrors = [];
+  const merged = [];
+  let anyTruncated = false;
+  for (const summary of summaries) {
+    const account = getAccountById(summary.id);
+    if (!account) continue;
+    const client = new ImapFlow({
+      host: account.imap.host,
+      port: account.imap.port,
+      secure: account.imap.secure !== false,
+      auth: { user: account.email, pass: account.password },
+      logger: false,
+    });
+    try {
+      await client.connect();
+      const acFolders = {};
+      for (const k of keys) {
+        const { mails, total, synced } = await fetchFolder(client, k, summary.id);
+        acFolders[k] = { total, synced, truncated: total > synced };
+        if (total > synced) anyTruncated = true;
+        for (const mail of mails) {
+          const localId = mail.id;
+          mail.accountId = summary.id;
+          mail.id = `${summary.id}|${localId}`;
+          merged.push(mail);
+        }
+      }
+      folderStats[summary.id] = { email: account.email, folders: acFolders };
+      await client.logout();
+    } catch (e) {
+      accountErrors.push({
+        accountId: summary.id,
+        email: summary.email,
+        error: e.message || String(e),
+      });
+      try {
+        await client.logout();
+      } catch {
+        /* ignore */
       }
     }
-    const starred = merged.filter((m) => m.starred && m.folder !== "trash" && m.folder !== "spam");
-    for (const m of starred) {
-      if (!merged.find((x) => x.id === m.id)) merged.push(m);
-    }
-    state.mails = merged;
-    state.syncedAt = new Date().toISOString();
-    const anyTruncated = Object.values(folderStats).some((s) => s.truncated);
-    return {
-      count: merged.length,
-      syncedAt: state.syncedAt,
-      folderStats,
-      syncLimitPerFolder: syncPerFolderLimit(),
-      truncated: anyTruncated,
-    };
+  }
+  merged.sort((a, b) => (b.sortTs || 0) - (a.sortTs || 0));
+  merged.forEach((m, i) => {
+    m.rank = i + 1;
   });
+  state.mails = merged;
+  state.syncedAt = new Date().toISOString();
+  return {
+    count: merged.length,
+    syncedAt: state.syncedAt,
+    folderStats,
+    syncLimitPerFolder: syncPerFolderLimit(),
+    truncated: anyTruncated,
+    accountErrors,
+  };
 }
 
 function slimMailForList(mail) {
@@ -235,7 +288,7 @@ function attachmentFromParsed(parsed, filename) {
 export async function fetchMailAttachment(id, filename) {
   const mail = getMailById(id);
   if (!mail) throw new Error("邮件不存在");
-  return withClient(async (client) => {
+  return withClientForMail(mail, async (client) => {
     const lock = await client.getMailboxLock(mail.mailbox);
     try {
       const msg = await client.fetchOne(mail.uid, { source: true, uid: true }, { uid: true });
@@ -251,7 +304,7 @@ export async function fetchMailAttachment(id, filename) {
 export async function purgeMail(id) {
   const mail = getMailById(id);
   if (!mail) throw new Error("邮件不存在");
-  return withClient(async (client) => {
+  return withClientForMail(mail, async (client) => {
     const lock = await client.getMailboxLock(mail.mailbox);
     try {
       await client.messageDelete(mail.uid, { uid: true });
@@ -267,9 +320,9 @@ export async function purgeMail(id) {
 export async function moveMail(id, target) {
   const mail = getMailById(id);
   if (!mail) throw new Error("邮件不存在");
-  return withClient(async (client) => {
+  return withClientForMail(mail, async (client) => {
     const destKey = targetFolderForAction(target);
-    const destPath = await resolveMailbox(client, destKey);
+    const destPath = await resolveMailbox(client, destKey, mail.accountId || getActiveAccountId());
     if (!destPath) throw new Error("服务器上找不到目标文件夹");
     const lock = await client.getMailboxLock(mail.mailbox);
     try {
@@ -289,7 +342,7 @@ export async function moveMail(id, target) {
 export async function setStarred(id, starred) {
   const mail = getMailById(id);
   if (!mail) throw new Error("邮件不存在");
-  return withClient(async (client) => {
+  return withClientForMail(mail, async (client) => {
     const lock = await client.getMailboxLock(mail.mailbox);
     try {
       if (starred) await client.messageFlagsAdd(mail.uid, ["\\Flagged"], { uid: true });
@@ -305,7 +358,7 @@ export async function setStarred(id, starred) {
 export async function setUnread(id, unread) {
   const mail = getMailById(id);
   if (!mail) throw new Error("邮件不存在");
-  return withClient(async (client) => {
+  return withClientForMail(mail, async (client) => {
     const lock = await client.getMailboxLock(mail.mailbox);
     try {
       if (unread) await client.messageFlagsRemove(mail.uid, ["\\Seen"], { uid: true });

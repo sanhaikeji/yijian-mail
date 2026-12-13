@@ -118,5 +118,7 @@ export function mapMessageToUi({
     attachments,
     draft: !!draft,
     messages: [msg],
+    accountId: "",
+    sortTs: date.getTime(),
   };
 }

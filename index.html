@@ -567,8 +567,20 @@ kbd {
   position: relative; z-index: 5;
 }
 .list-head { flex: none; padding: var(--sp-3) var(--sp-3) var(--sp-2); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--sp-3); }
-.list-title-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.list-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .list-title { font-family: var(--font-display); font-size: 20px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mailbox-view-wrap { flex: 1 1 100%; min-width: 0; }
+.mailbox-view-select {
+  width: 100%; max-width: 100%; padding: 6px 10px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--fg);
+  font-size: 13px; font-weight: 550; cursor: pointer;
+}
+.mailbox-view-select:focus { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 1px; }
+.mi-account-tag {
+  flex-shrink: 0; font-size: 10px; font-weight: 650; padding: 1px 6px; border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent); letter-spacing: 0.02em;
+}
 .count-pill {
   padding: 0;
   font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums;
@@ -1646,6 +1658,12 @@ html[data-theme="dark"] .icon-moon { display: none; }
   <section class="list-col" data-component="MailList" aria-label="邮件与对话列表">
     <header class="list-head" data-component="ListHeader">
       <div class="list-title-row">
+        <div class="mailbox-view-wrap" id="mailboxViewWrap" hidden>
+          <label class="sr-only" for="mailboxViewSelect">查看邮箱</label>
+          <select id="mailboxViewSelect" class="mailbox-view-select" aria-label="选择要查看的邮箱">
+            <option value="all">全部邮箱</option>
+          </select>
+        </div>
         <button class="icon-btn mobile-menu-btn" id="mobileMenuBtn" type="button" aria-label="打开邮箱目录" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-menu"></use></svg></button>
         <h1 class="list-title" id="folderTitle">收件箱</h1>
         <span class="count-pill" id="folderCount">12</span>
@@ -3093,15 +3111,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
       });
       mailLive.configured = !!(data.status && data.status.configured);
       applyAccountChrome(data.status || {});
-      state.selectedId = null;
-      state.preview = null;
-      syncPreviewUI();
-      await pullFullMailboxCache();
+      state.viewAccountId = id;
+      renderMailboxViewSelect();
       renderListNow();
-      const list = visibleMails();
-      if (list.length) selectMail(list[0].id, { markRead: false, animate: false });
-      else clearReading();
-      toastAfterMailboxSync(Object.assign({}, data.sync, data.status));
+      toast('已切换默认发信邮箱为「' + (state.accounts.find(a => a.id === id)?.email || id) + '」');
     } catch (err) {
       toast(friendlyMailError(err.message || err), { tone: 'alert' });
     } finally {
@@ -3324,6 +3337,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     accent: 'ink',
     composeAttachments: [],
     accounts: [],
+    viewAccountId: 'all',
     composeCcOpen: false,
     mailRoute: { recipients: [], links: [], pickSender: null, nextRecipientId: 1 }
   };
@@ -3972,7 +3986,54 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (state.filter === 'starred') list = list.filter(m => m.starred);
     if (state.filter === 'attach') list = list.filter(m => m.attachments && m.attachments.length);
     if (q) list = list.filter(m => mailSearchHaystack(m).indexOf(q) !== -1);
+    if (state.viewAccountId && state.viewAccountId !== 'all') {
+      list = list.filter(m => (m.accountId || '') === state.viewAccountId);
+    }
     return list.slice().sort((a, b) => a.rank - b.rank);
+  }
+
+  function accountShortLabel(ac) {
+    if (!ac) return '';
+    const name = (ac.displayName && String(ac.displayName).trim()) || '';
+    if (name) return name;
+    const email = ac.email || '';
+    return email.split('@')[0] || email;
+  }
+
+  function mailAccountBadge(mail) {
+    if (!mail || !mail.accountId || state.viewAccountId !== 'all') return '';
+    const ac = (state.accounts || []).find(a => a.id === mail.accountId);
+    const label = accountShortLabel(ac);
+    if (!label) return '';
+    return '<span class="mi-account-tag">' + esc(label) + '</span>';
+  }
+
+  function renderMailboxViewSelect() {
+    const wrap = $('#mailboxViewWrap');
+    const sel = $('#mailboxViewSelect');
+    if (!wrap || !sel) return;
+    const items = state.accounts && state.accounts.length ? state.accounts : [];
+    if (items.length < 2) {
+      wrap.hidden = true;
+      state.viewAccountId = items.length === 1 ? items[0].id : 'all';
+      return;
+    }
+    wrap.hidden = false;
+    const prev = state.viewAccountId;
+    const options = ['<option value="all">全部邮箱</option>'].concat(
+      items.map(ac => {
+        const label = accountShortLabel(ac) + ' · ' + ac.email;
+        const selected = prev === ac.id ? ' selected' : '';
+        return '<option value="' + esc(ac.id) + '"' + selected + '>' + esc(label) + '</option>';
+      })
+    );
+    sel.innerHTML = options.join('');
+    if (prev === 'all' || items.some(a => a.id === prev)) {
+      sel.value = prev;
+    } else {
+      sel.value = 'all';
+      state.viewAccountId = 'all';
+    }
   }
 
   function syncChrome() {
@@ -4038,13 +4099,14 @@ html[data-theme="dark"] .icon-moon { display: none; }
   const folderBadge = (qShow && mail.folder && mail.folder !== state.folder && !state.label)
       ? '<span class="mi-folder-tag">' + esc(folderName(mail.folder)) + '</span>'
       : '';
+    const accountBadge = mailAccountBadge(mail);
     return '' +
       '<div class="mail-item" id="mail-opt-' + mail.id + '" role="option" tabindex="-1" data-id="' + mail.id + '" data-unread="' +
       (mail.unread ? 'true' : 'false') + '" data-attach="' + (mail.attachments && mail.attachments.length ? 'true' : 'false') +
       '" aria-selected="false" style="--i:' + index + '">' +
         '<span class="avatar tone-' + tone + '">' + esc(mail.avatar) + '</span>' +
         '<span class="mi-main">' +
-          '<span class="mi-top"><span class="mi-from">' + fromHtml + '</span>' + folderBadge + threadCount + '</span>' +
+          '<span class="mi-top"><span class="mi-from">' + fromHtml + '</span>' + accountBadge + folderBadge + threadCount + '</span>' +
           '<span class="mi-subject">' + subjectHtml + '</span>' +
           '<span class="mi-snippet">' + snippetHtml + '</span>' +
           '<span class="mi-tags">' + tags + '</span>' +
@@ -5036,6 +5098,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
     group.hidden = false;
     const canRemove = items.length > 0;
+    renderMailboxViewSelect();
     listEl.innerHTML = items.map(ac => {
       const label = (ac.displayName && String(ac.displayName).trim()) || ac.email;
       const removeBtn = canRemove
@@ -5080,14 +5143,23 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
   function describeSyncFolderStats(stats) {
     if (!stats || typeof stats !== 'object') return '';
-    return Object.entries(stats)
-      .filter(([, s]) => s && (s.synced > 0 || s.total > 0))
-      .map(([k, s]) => {
-        const label = SYNC_FOLDER_LABELS[k] || k;
-        if (s.truncated && s.total > s.synced) return label + ' ' + s.synced + '/' + s.total;
-        return label + ' ' + (s.synced ?? 0);
-      })
-      .join(' · ');
+    const parts = [];
+    for (const [key, val] of Object.entries(stats)) {
+      if (val && typeof val === 'object' && val.folders) {
+        const inbox = val.folders.inbox;
+        if (inbox && (inbox.synced > 0 || inbox.total > 0)) {
+          const email = val.email ? String(val.email).split('@')[0] : key;
+          parts.push(email + ' 收件 ' + (inbox.synced ?? 0));
+        }
+        continue;
+      }
+      const s = val;
+      if (!s || (s.synced <= 0 && s.total <= 0)) continue;
+      const label = SYNC_FOLDER_LABELS[key] || key;
+      if (s.truncated && s.total > s.synced) parts.push(label + ' ' + s.synced + '/' + s.total);
+      else parts.push(label + ' ' + (s.synced ?? 0));
+    }
+    return parts.join(' · ');
   }
 
   function friendlyMailError(message) {
@@ -5868,6 +5940,18 @@ html[data-theme="dark"] .icon-moon { display: none; }
     $('#composeSend').addEventListener('click', sendCompose);
     $('#composeToggleCc').addEventListener('click', () => setComposeCcOpen(!state.composeCcOpen));
     $('#composeBulkToggle').addEventListener('click', () => openMailRouteOverlay());
+    const mailboxViewSel = $('#mailboxViewSelect');
+    if (mailboxViewSel) {
+      mailboxViewSel.addEventListener('change', () => {
+        state.viewAccountId = mailboxViewSel.value || 'all';
+        state.selectedId = null;
+        syncPreviewUI();
+        clearReading();
+        renderListNow();
+        const list = visibleMails();
+        if (list.length) selectMail(list[0].id, { markRead: false, animate: false });
+      });
+    }
     $('#mailRouteLauncher').addEventListener('click', () => openMailRouteOverlay());
     $('#mailRouteClose').addEventListener('click', closeMailRouteOverlay);
     $('#mailRouteOverlay').addEventListener('click', e => {
