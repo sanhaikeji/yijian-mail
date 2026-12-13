@@ -2609,6 +2609,33 @@ html[data-theme="dark"] .icon-moon { display: none; }
     IS.once(IS.upgradeSvg(svg), id);
   }
 
+  function strokeLoop(svg, iconId) {
+    if (!strokeMotion()) return;
+    const IS = window.IconStroke;
+    if (!svg || !IS) return;
+    const id = iconId || iconIdForSvg(svg);
+    if (!id) return;
+    IS.loop(IS.upgradeSvg(svg), id);
+  }
+
+  function settleStrokeIn(root, selector) {
+    const IS = window.IconStroke;
+    if (!IS) return;
+    const scope = typeof root === 'string' ? document.querySelector(root) : root;
+    if (!scope) return;
+    scope.querySelectorAll(selector || 'svg.ic').forEach((svg) => {
+      const id = iconIdForSvg(svg);
+      if (id && svg.dataset.strokeMode === 'loop') IS.settle(svg, id);
+    });
+  }
+
+  function clearChromeLoopTimer() {
+    if (state._chromeLoopTimer) {
+      clearTimeout(state._chromeLoopTimer);
+      state._chromeLoopTimer = null;
+    }
+  }
+
   function strokeStaggerIn(root, selector, stepMs, maxCount) {
     if (!strokeMotion() || !root) return;
     const scope = typeof root === 'string' ? document.querySelector(root) : root;
@@ -2621,6 +2648,26 @@ html[data-theme="dark"] .icon-moon { display: none; }
       const svg = svgs[i];
       setTimeout(() => strokeOnce(svg, iconIdForSvg(svg)), (stepMs || 40) * i);
     }
+  }
+
+  /** 切换界面：循环描边节奏；holdMs 后落定 */
+  function strokeStaggerLoopIn(root, selector, stepMs, maxCount, holdMs) {
+    if (!strokeMotion() || !root) return;
+    const scope = typeof root === 'string' ? document.querySelector(root) : root;
+    if (!scope) return;
+    const sel = selector || 'svg.ic';
+    const svgs = [...scope.querySelectorAll(sel)];
+    const n = maxCount != null ? Math.min(svgs.length, maxCount) : svgs.length;
+    for (let i = 0; i < n; i += 1) {
+      const svg = svgs[i];
+      setTimeout(() => strokeLoop(svg, iconIdForSvg(svg)), (stepMs || 40) * i);
+    }
+    clearChromeLoopTimer();
+    const hold = holdMs != null ? holdMs : 2800;
+    state._chromeLoopTimer = setTimeout(() => {
+      settleStrokeIn(scope, sel);
+      state._chromeLoopTimer = null;
+    }, hold);
   }
 
   function strokePaletteResults() {
@@ -2638,13 +2685,18 @@ html[data-theme="dark"] .icon-moon { display: none; }
   function strokeMailReadChrome() {
     const view = els.mailView;
     if (!view || view.hidden) return;
-    strokeStaggerIn(view.querySelector('.mail-head-top'), 'svg.ic', 38, 6);
-    strokeStaggerIn(view.querySelector('.mail-actions'), 'svg.ic', 38, 6);
-    strokeStaggerIn(els.reply, 'svg.ic', 42, 6);
+    strokeStaggerLoopIn(view.querySelector('.mail-head-top'), 'svg.ic', 38, 6);
+    strokeStaggerLoopIn(view.querySelector('.mail-actions'), 'svg.ic', 38, 6);
+    strokeStaggerLoopIn(els.reply, 'svg.ic', 42, 6);
   }
 
   function strokeThreadArt() {
-    strokeStaggerIn(els.thread, '.msg svg.ic, .draft-note .icon-wrap svg.ic, .history-toggle svg.ic', 26, 18);
+    strokeStaggerLoopIn(els.thread, '.msg svg.ic, .draft-note .icon-wrap svg.ic, .history-toggle svg.ic', 26, 18, 3200);
+  }
+
+  function strokeListChromeLoop() {
+    const head = document.querySelector('.list-head');
+    if (head) strokeStaggerLoopIn(head, 'svg.ic', 34, 8);
   }
 
   function strokeListEmptyGlyph() {
@@ -2711,11 +2763,40 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
   function animateActiveFolderIcon() {
     if (!strokeMotion()) return;
-    const btn = document.querySelector('.folder[aria-current="true"]');
-    if (!btn) return;
-    const svg = btn.querySelector('svg');
-    if (!svg) return;
-    window.IconStroke.once(window.IconStroke.upgradeSvg(svg), folderIconId(btn.dataset.folder));
+    const IS = window.IconStroke;
+    if (!IS) return;
+    $$('#folderList .folder').forEach((btn) => {
+      const svg = btn.querySelector('svg');
+      if (!svg) return;
+      const ic = folderIconId(btn.dataset.folder);
+      const node = IS.upgradeSvg(svg);
+      if (btn.getAttribute('aria-current') === 'true') IS.loop(node, ic);
+      else IS.settle(node, ic);
+    });
+    clearTimeout(state._folderLoopTimer);
+    state._folderLoopTimer = setTimeout(() => {
+      settleStrokeIn('#folderList', 'svg.ic');
+      state._folderLoopTimer = null;
+    }, 2800);
+  }
+
+  function animateActiveLabelIcon() {
+    if (!strokeMotion()) return;
+    const IS = window.IconStroke;
+    if (!IS) return;
+    $$('#labelList .label-item').forEach((btn) => {
+      const svg = btn.querySelector('svg.ic');
+      if (!svg) return;
+      const ic = iconIdForSvg(svg);
+      const node = IS.upgradeSvg(svg);
+      if (btn.getAttribute('aria-current') === 'true') IS.loop(node, ic);
+      else IS.settle(node, ic);
+    });
+    clearTimeout(state._folderLoopTimer);
+    state._folderLoopTimer = setTimeout(() => {
+      settleStrokeIn('#labelList', 'svg.ic');
+      state._folderLoopTimer = null;
+    }, 2800);
   }
 
   function strokeMailIntro() {
@@ -2836,7 +2917,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
     const folderKey = state.folder + '|' + (state.label || '');
     if (state.strokeReady && state._folderAnimKey !== folderKey) {
       state._folderAnimKey = folderKey;
-      if (!state.label) requestAnimationFrame(() => animateActiveFolderIcon());
+      requestAnimationFrame(() => {
+        if (!state.label) animateActiveFolderIcon();
+        else animateActiveLabelIcon();
+        strokeListChromeLoop();
+      });
     }
     const mail = currentMail();
     const delTip = mail && mail.folder === 'trash' ? '彻底删除' : '删除';
@@ -4119,6 +4204,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       state.preview = null;
       syncPreviewUI();
       renderListNow();
+      strokeListChromeLoop();
     });
 
     els.viewSwitch.addEventListener('click', e => {
@@ -4127,6 +4213,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       state.view = tab.dataset.view;
       syncChrome();
       renderListNow();
+      strokeListChromeLoop();
     });
 
     els.listScroll.addEventListener('keydown', e => {
