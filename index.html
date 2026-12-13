@@ -443,7 +443,13 @@ kbd {
 }
 .update-capsule-label { overflow: hidden; text-overflow: ellipsis; }
 .app.rail-collapsed .update-capsule-label { display: none; }
+.app.rail-collapsed .update-capsule.is-downloading .update-capsule-label {
+  display: inline;
+  max-width: 3.2em;
+  font-size: 9px;
+}
 .app.rail-collapsed .update-capsule { padding: 5px; min-width: 0; }
+.app.rail-collapsed .update-capsule.is-downloading { padding: 2px 5px; min-width: 2.1em; }
 .update-pop-logo {
   width: 28px; height: 28px; flex: none;
   display: grid; place-items: center;
@@ -1819,6 +1825,39 @@ html[data-theme="dark"] .icon-moon { display: none; }
   let updateDownloadActive = false;
   let updateDownloadError = '';
   let updateErrorToasted = false;
+  let updateProgressPollTimer = null;
+
+  function parseUpdateProgressEvent(e) {
+    const p = e && e.payload != null ? e.payload : (e || {});
+    return {
+      received: Number(p.received) || 0,
+      total: p.total != null && p.total !== '' ? Number(p.total) : null,
+    };
+  }
+
+  function startUpdateProgressPoll() {
+    stopUpdateProgressPoll();
+    const inv = tauriInvokeFn();
+    if (!inv) return;
+    updateProgressPollTimer = setInterval(async () => {
+      try {
+        const p = await inv('get_update_download_progress');
+        if (p && p.active) {
+          setUpdateDownloadProgress(
+            Number(p.received) || 0,
+            p.total != null ? Number(p.total) : null,
+          );
+        }
+      } catch (err) { /* ignore */ }
+    }, 150);
+  }
+
+  function stopUpdateProgressPoll() {
+    if (updateProgressPollTimer != null) {
+      clearInterval(updateProgressPollTimer);
+      updateProgressPollTimer = null;
+    }
+  }
 
   function formatDlBytes(n) {
     if (!n || n < 0) return '';
@@ -1954,14 +1993,16 @@ html[data-theme="dark"] .icon-moon { display: none; }
   async function bindUpdateDownloadProgress() {
     if (updateProgressBound) return;
     const onProgress = (e) => {
-      const p = (e && e.payload) || {};
-      setUpdateDownloadProgress(Number(p.received) || 0, p.total != null ? Number(p.total) : null);
+      const { received, total } = parseUpdateProgressEvent(e);
+      setUpdateDownloadProgress(received, total);
     };
     const onError = (e) => {
-      const p = (e && e.payload) || {};
+      stopUpdateProgressPoll();
+      const p = (e && e.payload) != null ? e.payload : (e || {});
       setUpdateDownloadError(p.message || '下载失败');
     };
     const onComplete = () => {
+      stopUpdateProgressPoll();
       clearUpdateDownloadError();
       if (!silentUpdateDownloadBusy) resetUpdateDownloadUi();
       else {
@@ -2068,6 +2109,12 @@ html[data-theme="dark"] .icon-moon { display: none; }
     pendingUpdate = info;
     const dismissed = localStorage.getItem(UPDATE_DISMISS_KEY);
     if (dismissed === info.latest) {
+      if (prefs.autoUpdate !== false && tauriInvokeFn() && info.downloadUrl) {
+        showUpdateRailBadge(info.latest, { highlight: false });
+        fillUpdatePopover(info);
+        refreshStagedUpdateUi();
+        return;
+      }
       hideUpdateRail();
       return;
     }
@@ -2149,7 +2196,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   async function stageUpdateInBackground(info) {
     if (!info || !info.updateAvailable || !info.downloadUrl) return;
     if (silentUpdateDownloadBusy) return;
-    if (localStorage.getItem(UPDATE_DISMISS_KEY) === info.latest) return;
+    if (localStorage.getItem(UPDATE_DISMISS_KEY) === info.latest && prefs.autoUpdate === false) return;
     const inv = tauriInvokeFn();
     if (!inv) return;
     silentUpdateDownloadBusy = true;
@@ -2157,6 +2204,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     refreshStagedUpdateUi();
     await bindUpdateDownloadProgress();
     setUpdateDownloadProgress(0, null);
+    startUpdateProgressPoll();
     try {
       const st = await inv('get_staged_update_status');
       if (st && st.staged && st.staged.version === info.latest && st.ready) {
@@ -2185,6 +2233,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       }
     }
     finally {
+      stopUpdateProgressPoll();
       silentUpdateDownloadBusy = false;
       if (!updateOpBusy) {
         hideUpdateDownloadProgress();
@@ -2328,6 +2377,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     await yieldToPaint();
     hideUpdateDownloadProgress();
     setUpdateDownloadProgress(0, null);
+    startUpdateProgressPoll();
     try {
       const dlBtn = $('#updateDownloadBtn');
       if (dlBtn) dlBtn.textContent = '下载中…';
@@ -2351,6 +2401,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       setUpdateDownloadError(msg);
       toast(msg + '，可改用浏览器手动下载', { tone: 'alert' });
     } finally {
+      stopUpdateProgressPoll();
       if (!updateDownloadError) resetUpdateDownloadUi();
       else setUpdateUiBusy(false);
     }

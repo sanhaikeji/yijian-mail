@@ -10,7 +10,21 @@ use mail::{
     AppState, SharedState,
 };
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+fn emit_update_download_progress(app: &AppHandle, received: u64, total: Option<u64>) {
+    update::set_download_progress(received, total);
+    let payload = json!({ "received": received, "total": total });
+    let mut emitted = false;
+    for (_label, win) in app.webview_windows() {
+        let _ = win.emit("update-download-progress", &payload);
+        emitted = true;
+        break;
+    }
+    if !emitted {
+        let _ = app.emit("update-download-progress", payload);
+    }
+}
 
 fn decode_mail_id(raw: &str) -> String {
     urlencoding::decode(raw)
@@ -37,6 +51,11 @@ fn get_staged_update_status() -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
+fn get_update_download_progress() -> Value {
+    update::download_progress_json()
+}
+
+#[tauri::command]
 async fn download_app_update(
     app: AppHandle,
     download_url: String,
@@ -47,8 +66,7 @@ async fn download_app_update(
     let app_emit = app.clone();
     let staged = tauri::async_runtime::spawn_blocking(move || {
         update::download_update_package(&download_url, &version, install, |received, total| {
-            let payload = json!({ "received": received, "total": total });
-            let _ = app_emit.emit("update-download-progress", payload);
+            emit_update_download_progress(&app_emit, received, total);
         })
     })
     .await
@@ -386,6 +404,7 @@ pub fn run() {
             app_version,
             check_app_update,
             get_staged_update_status,
+            get_update_download_progress,
             download_app_update,
             apply_staged_update_now,
             discard_staged_update,

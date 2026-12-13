@@ -3,8 +3,47 @@ use serde_json::Value;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
+
+struct DownloadProgressGuard;
+impl Drop for DownloadProgressGuard {
+    fn drop(&mut self) {
+        finish_download_progress();
+    }
+}
+
+static DL_ACTIVE: AtomicBool = AtomicBool::new(false);
+static DL_RECEIVED: AtomicU64 = AtomicU64::new(0);
+static DL_TOTAL: AtomicU64 = AtomicU64::new(0);
+
+pub fn begin_download_progress() {
+    DL_RECEIVED.store(0, Ordering::Relaxed);
+    DL_TOTAL.store(0, Ordering::Relaxed);
+    DL_ACTIVE.store(true, Ordering::Relaxed);
+}
+
+pub fn set_download_progress(received: u64, total: Option<u64>) {
+    DL_ACTIVE.store(true, Ordering::Relaxed);
+    DL_RECEIVED.store(received, Ordering::Relaxed);
+    if let Some(t) = total.filter(|n| *n > 0) {
+        DL_TOTAL.store(t, Ordering::Relaxed);
+    }
+}
+
+pub fn finish_download_progress() {
+    DL_ACTIVE.store(false, Ordering::Relaxed);
+}
+
+pub fn download_progress_json() -> Value {
+    let total = DL_TOTAL.load(Ordering::Relaxed);
+    serde_json::json!({
+        "active": DL_ACTIVE.load(Ordering::Relaxed),
+        "received": DL_RECEIVED.load(Ordering::Relaxed),
+        "total": if total > 0 { Some(total) } else { None::<u64> },
+    })
+}
 
 const GITHUB_REPO: &str = "sanhaikeji/yijian-mail";
 
@@ -327,6 +366,9 @@ where
         return Err(format!("下载失败 (HTTP {})", response.status()));
     }
 
+    begin_download_progress();
+    let _dl_guard = DownloadProgressGuard;
+
     let total = response
         .header("Content-Length")
         .and_then(|s| s.parse::<u64>().ok())
@@ -354,6 +396,7 @@ where
                 g.0 = Instant::now();
                 g.1 = received;
             }
+            set_download_progress(received, total);
             on_progress(received, total);
         }
     };
