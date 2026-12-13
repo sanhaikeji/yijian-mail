@@ -245,12 +245,22 @@ fn github_get_json(path: &str, agent: &str) -> Result<Value, String> {
     response.into_json().map_err(|e| e.to_string())
 }
 
-fn update_check_from_release(body: &Value, current: &str) -> Option<UpdateCheck> {
+pub fn release_channel_meta(tag: &str) -> (&'static str, &'static str) {
+    let lower = tag.trim().trim_start_matches('v').to_ascii_lowercase();
+    if lower.contains("beta") {
+        ("beta", "Beta")
+    } else if lower.contains("rc") {
+        ("rc", "RC")
+    } else if lower.contains("alpha") {
+        ("alpha", "Alpha")
+    } else {
+        ("stable", "正式版")
+    }
+}
+
+fn release_to_update_check(body: &Value, current: &str) -> Option<UpdateCheck> {
     let tag = body.get("tag_name").and_then(|v| v.as_str())?;
     let latest = tag.trim_start_matches('v').to_string();
-    if !version_gt(&latest, current) {
-        return None;
-    }
     let release_url = body
         .get("html_url")
         .and_then(|v| v.as_str())
@@ -269,13 +279,91 @@ fn update_check_from_release(body: &Value, current: &str) -> Option<UpdateCheck>
         .unwrap_or((None, None));
     Some(UpdateCheck {
         current: current.to_string(),
-        latest,
-        update_available: true,
+        latest: latest.clone(),
+        update_available: version_gt(&latest, current),
         release_url,
         download_url,
         download_size,
         release_notes,
     })
+}
+
+fn update_check_from_release(body: &Value, current: &str) -> Option<UpdateCheck> {
+    release_to_update_check(body, current).filter(|c| c.update_available)
+}
+
+pub fn list_release_catalog() -> Result<Value, String> {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let current_norm = current.trim().trim_start_matches('v');
+    let agent = github_agent(&current);
+    let list = github_get_json(
+        &format!("/repos/{GITHUB_REPO}/releases?per_page=30"),
+        &agent,
+    )?;
+    let releases_raw = list.as_array().ok_or("发布列表格式异常")?;
+    let mut items: Vec<Value> = Vec::new();
+    for rel in releases_raw {
+        if rel.get("draft").and_then(|v| v.as_bool()) == Some(true) {
+            continue;
+        }
+        let tag = rel
+            .get("tag_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let Some(check) = release_to_update_check(rel, &current) else {
+            continue;
+        };
+        let (channel, channel_label) = release_channel_meta(tag);
+        let published = rel
+            .get("published_at")
+            .and_then(|v| v.as_str())
+            .map(String::from);
+        items.push(serde_json::json!({
+            "version": check.latest,
+            "channel": channel,
+            "channelLabel": channel_label,
+            "releaseUrl": check.release_url,
+            "downloadUrl": check.download_url,
+            "downloadSize": check.download_size,
+            "notesPreview": check.release_notes,
+            "publishedAt": published,
+            "hasAsset": check.download_url.is_some(),
+            "newerThanCurrent": check.update_available,
+            "isCurrent": check.latest == current_norm,
+        }));
+    }
+    Ok(serde_json::json!({
+        "current": current_norm,
+        "releases": items,
+    }))
+}
+
+fn check_release_by_version(version: &str, channel: &str) -> Result<UpdateCheck, String> {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let agent = github_agent(&current);
+    let want = version.trim().trim_start_matches('v');
+    let list = github_get_json(
+        &format!("/repos/{GITHUB_REPO}/releases?per_page=40"),
+        &agent,
+    )?;
+    let entries = list.as_array().ok_or("发布列表格式异常")?;
+    for rel in entries {
+        if rel.get("draft").and_then(|v| v.as_bool()) == Some(true) {
+            continue;
+        }
+        let tag = rel
+            .get("tag_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if !release_matches_channel(tag, channel) {
+            continue;
+        }
+        let ver = tag.trim_start_matches('v');
+        if ver == want {
+            return release_to_update_check(rel, &current).ok_or_else(|| "发布数据异常".into());
+        }
+    }
+    Err(format!("未在 GitHub 找到版本 v{want}"))
 }
 
 fn newest_release_with_asset(
@@ -317,11 +405,17 @@ fn newest_release_with_asset(
     Ok(best)
 }
 
-pub fn check_for_update_channel(channel: &str) -> Result<UpdateCheck, String> {
+pub fn check_for_update_channel(
+    channel: &str,
+    target_version: Option<&str>,
+) -> Result<UpdateCheck, String> {
     let channel = match channel {
         "stable" | "rc" | "beta" | "all" => channel,
-        _ => "stable",
+        _ => "all",
     };
+    if let Some(target) = target_version.map(str::trim).filter(|s| !s.is_empty()) {
+        return check_release_by_version(target, channel);
+    }
     check_for_update_inner(channel)
 }
 

@@ -1121,6 +1121,51 @@ kbd {
 .channel-pills button[aria-pressed="true"].ch-all {
   border-color: #2563eb; color: #2563eb; background: color-mix(in srgb, #2563eb 14%, var(--surface));
 }
+.release-capsule {
+  flex: none; font-size: 10px; font-weight: 700; letter-spacing: 0.02em;
+  padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line);
+}
+.release-capsule.ch-stable { border-color: #16a34a; color: #16a34a; background: color-mix(in srgb, #16a34a 14%, transparent); }
+.release-capsule.ch-rc { border-color: #d97706; color: #d97706; background: color-mix(in srgb, #d97706 14%, transparent); }
+.release-capsule.ch-beta { border-color: #7c3aed; color: #7c3aed; background: color-mix(in srgb, #7c3aed 14%, transparent); }
+.release-capsule.ch-alpha { border-color: #dc2626; color: #dc2626; background: color-mix(in srgb, #dc2626 14%, transparent); }
+.update-catalog-panel {
+  width: min(440px, 100%); max-height: min(88vh, 720px);
+  display: flex; flex-direction: column;
+  padding: 16px 16px 14px;
+  border-radius: var(--r-lg); background: var(--surface);
+  border: 1px solid var(--line); box-shadow: var(--shadow-lg);
+  transform: translateY(-10px) scale(0.985); opacity: 0;
+  transition: transform var(--dur-3) var(--spring), opacity var(--dur-2) var(--ease);
+}
+.overlay.is-open .update-catalog-panel { transform: none; opacity: 1; }
+.update-catalog-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 4px; }
+.update-catalog-list {
+  flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 8px;
+  margin: 10px 0 8px; min-height: 100px; max-height: min(42vh, 300px);
+  padding-right: 2px;
+}
+.update-catalog-list.is-loading { opacity: 0.45; pointer-events: none; }
+.update-release-card {
+  display: flex; flex-direction: column; gap: 4px; width: 100%;
+  padding: 10px 12px; border-radius: var(--r-md);
+  border: 1.5px solid var(--line); background: var(--surface-2);
+  cursor: pointer; text-align: left; font: inherit;
+  transition: border-color 0.15s, box-shadow 0.12s, background 0.12s;
+}
+.update-release-card:hover { background: color-mix(in srgb, var(--accent) 6%, var(--surface-2)); }
+.update-release-card.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-2));
+}
+.update-release-card.is-current:not(.is-selected) { border-color: color-mix(in srgb, var(--fg-3) 55%, var(--line)); }
+.update-release-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
+.update-release-ver { font-size: 14px; font-weight: 700; color: var(--fg); }
+.update-release-meta { font-size: 11px; line-height: 1.35; color: var(--fg-3); }
+.update-catalog-panel .update-notes { max-height: 96px; flex: none; }
+.update-catalog-panel .update-actions { margin-top: 4px; }
+.update-catalog-refresh { margin-left: auto; font-size: 11px; padding: 4px 8px; }
 .compose-body { flex: 1; min-height: 0; display: flex; }
 .compose-body textarea { flex: 1; width: 100%; height: 100%; padding: 12px var(--sp-4); font-size: 13px; line-height: 1.75; resize: none; outline: none; }
 .compose-body textarea::placeholder { color: var(--fg-3); }
@@ -1577,7 +1622,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     </div>
     <div class="rail-foot">
       <div class="rail-utils">
-        <button type="button" class="update-capsule" id="updateBtn" hidden aria-expanded="false" aria-controls="updatePop" aria-label="有新版本可更新">
+        <button type="button" class="update-capsule" id="updateBtn" hidden aria-expanded="false" aria-controls="updateCatalogOverlay" aria-label="有新版本可更新">
           <span class="update-capsule-dot" aria-hidden="true"></span>
           <span class="update-capsule-label" id="updateVerLabel">v0.0.0</span>
           <span class="update-capsule-dl-bar" id="updateCapsuleDlBar" hidden aria-hidden="true"></span>
@@ -1908,19 +1953,9 @@ html[data-theme="dark"] .icon-moon { display: none; }
     <button class="btn btn-ghost" id="addAccountBtn" type="button" style="margin-top:6px">添加邮箱</button>
   </div>
   <button class="btn btn-ghost reset-btn" id="openAccountBtn" type="button">邮箱账户</button>
-  <div class="set-group">
-    <div class="set-title">升级通道</div>
-    <p class="set-hint" style="margin:0 0 8px">正式版仅推送稳定 tag；候选/测试版可收到 RC、Beta。</p>
-    <div class="channel-pills" id="updateChannelPicker" role="group" aria-label="升级通道">
-      <button type="button" class="ch-stable" data-update-channel="stable" aria-pressed="true">正式版</button>
-      <button type="button" class="ch-rc" data-update-channel="rc" aria-pressed="false">候选 RC</button>
-      <button type="button" class="ch-beta" data-update-channel="beta" aria-pressed="false">测试 Beta</button>
-      <button type="button" class="ch-all" data-update-channel="all" aria-pressed="false">全部</button>
-    </div>
-  </div>
   <div class="set-version-row">
     <span>客户端 <strong id="appVerLabel">—</strong></span>
-    <button class="btn btn-ghost" id="checkUpdateBtn" type="button" style="padding:4px 10px;font-size:12px">检查更新</button>
+    <button class="btn btn-ghost" id="checkUpdateBtn" type="button" style="padding:4px 10px;font-size:12px">版本与更新</button>
   </div>
   <label class="set-check" id="autoUpdateRow" hidden>
     <input type="checkbox" id="setAutoUpdate" checked>
@@ -1931,25 +1966,30 @@ html[data-theme="dark"] .icon-moon { display: none; }
   <button class="btn btn-ghost reset-btn" id="resetPrefs" type="button">恢复默认外观</button>
 </div>
 
-<div class="update-pop" id="updatePop" role="dialog" aria-labelledby="updatePopTitle" hidden>
-  <div class="update-pop-head">
-    <span class="update-pop-logo" aria-hidden="true"><svg class="ic"><use href="#i-app-update"></use></svg></span>
-    <div>
-      <h2 class="update-pop-title" id="updatePopTitle">发现新版本</h2>
-      <p class="update-pop-sub"><span id="updatePopCurrent">当前 v1.0.0</span> → <span id="updatePopLatest">v1.0.1</span></p>
+<div class="overlay" id="updateCatalogOverlay" role="dialog" aria-labelledby="updateCatalogTitle" hidden>
+  <div class="update-catalog-panel">
+    <div class="update-catalog-head">
+      <span class="update-pop-logo" aria-hidden="true"><svg class="ic"><use href="#i-app-update"></use></svg></span>
+      <div style="flex:1;min-width:0">
+        <h2 class="update-pop-title" id="updateCatalogTitle">版本与更新</h2>
+        <p class="update-pop-sub">当前 <span id="updatePopCurrent">v1.0.0</span> · 选择 GitHub 上的版本安装</p>
+        <span id="updatePopLatest" class="sr-only" aria-hidden="true"></span>
+      </div>
+      <button class="btn btn-ghost update-catalog-refresh" id="updateCatalogRefresh" type="button">刷新</button>
+      <button class="icon-btn" id="updatePopClose" type="button" aria-label="关闭" style="margin-left:4px"><svg class="ic" aria-hidden="true"><use href="#i-close"></use></svg></button>
     </div>
-    <button class="icon-btn" id="updatePopClose" type="button" aria-label="关闭更新提示" style="margin-left:auto"><svg class="ic" aria-hidden="true"><use href="#i-close"></use></svg></button>
-  </div>
-  <pre class="update-notes" id="updatePopNotes"></pre>
-  <div class="update-dl-progress" id="updateDlProgress" hidden>
-    <div class="update-dl-bar" aria-hidden="true"><i id="updateDlBarFill"></i></div>
-    <span id="updateDlPct">0%</span>
-  </div>
-  <div class="update-actions">
-    <button class="btn btn-primary" id="updateRestartBtn" type="button" hidden>立即重启并更新</button>
-    <button class="btn btn-primary" id="updateDownloadBtn" type="button">应用内下载</button>
-    <button class="btn btn-ghost" id="updateLaterBtn" type="button">稍后</button>
-    <button type="button" class="update-browser-link" id="updateBrowserBtn" hidden>在浏览器打开发布页（手动下载）</button>
+    <div class="update-catalog-list" id="updateCatalogList" role="listbox" aria-label="GitHub 发布版本"></div>
+    <pre class="update-notes" id="updatePopNotes"></pre>
+    <div class="update-dl-progress" id="updateDlProgress" hidden>
+      <div class="update-dl-bar" aria-hidden="true"><i id="updateDlBarFill"></i></div>
+      <span id="updateDlPct">0%</span>
+    </div>
+    <div class="update-actions">
+      <button class="btn btn-primary" id="updateRestartBtn" type="button" hidden>立即重启并更新</button>
+      <button class="btn btn-primary" id="updateDownloadBtn" type="button">应用内下载所选版本</button>
+      <button class="btn btn-ghost" id="updateLaterBtn" type="button">稍后</button>
+      <button type="button" class="update-browser-link" id="updateBrowserBtn" hidden>在浏览器打开发布页</button>
+    </div>
   </div>
 </div>
 
@@ -2052,6 +2092,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
   const UPDATE_DISMISS_KEY = 'yijian.update.dismissed';
   let pendingUpdate = null;
+  let updateCatalogData = null;
   let updateStagedReady = false;
   let silentUpdateDownloadBusy = false;
   let updateOpBusy = false;
@@ -2355,7 +2396,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     showUpdateRailBadge(info.latest, { highlight: true });
     fillUpdatePopover(info);
     refreshStagedUpdateUi();
-    if (openPop) openUpdatePop();
+    if (openPop) openUpdateCatalog();
   }
 
   function refreshStagedUpdateUi() {
@@ -2368,7 +2409,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
       if (updateStagedReady) restartBtn.classList.add('btn-primary');
     }
     if (dlBtn) {
-      const showInApp = !updateStagedReady && hasAsset && tauriInvokeFn();
+      const picked = !!(pendingUpdate && pendingUpdate.latest);
+      const showInApp = !updateStagedReady && hasAsset && tauriInvokeFn() && picked;
       dlBtn.hidden = !showInApp;
       dlBtn.textContent = updateDownloadError ? '重试应用内下载' : '应用内下载';
       dlBtn.classList.add('btn-primary');
@@ -2573,12 +2615,152 @@ html[data-theme="dark"] .icon-moon { display: none; }
     });
     const chk = $('#checkUpdateBtn');
     if (chk && busy) chk.textContent = '检查中…';
-    else if (chk && !busy) chk.textContent = '检查更新';
+    else if (chk && !busy) chk.textContent = '版本与更新';
   }
 
   function yieldToPaint() {
     return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   }
+
+  function formatReleaseDate(iso) {
+    if (!iso) return '日期待定';
+    try {
+      return new Date(iso).toLocaleString('zh-CN', {
+        timeZone: 'Asia/Shanghai',
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }) + '（北京时间）';
+    } catch (err) {
+      return String(iso);
+    }
+  }
+
+  function releaseCapsuleClass(channel) {
+    const ch = channel || 'stable';
+    return 'release-capsule ch-' + ch;
+  }
+
+  function applyPendingFromReleaseCard(rel, current) {
+    if (!rel) return;
+    pendingUpdate = {
+      current: current || updateCatalogData?.current || '',
+      latest: rel.version,
+      updateAvailable: !!rel.newerThanCurrent,
+      releaseUrl: rel.releaseUrl || null,
+      downloadUrl: rel.downloadUrl || null,
+      downloadSize: rel.downloadSize || null,
+      releaseNotes: rel.notesPreview || null,
+    };
+    prefs.updateTargetVersion = rel.version;
+    savePrefs();
+    fillUpdatePopover(pendingUpdate);
+    refreshStagedUpdateUi();
+  }
+
+  function renderUpdateCatalogList(data) {
+    const list = $('#updateCatalogList');
+    if (!list || !data) return;
+    const cur = $('#updatePopCurrent');
+    if (cur) cur.textContent = 'v' + data.current;
+    const selected = prefs.updateTargetVersion || '';
+    list.innerHTML = (data.releases || []).map(rel => {
+      const sel = selected === rel.version ? ' is-selected' : '';
+      const curCls = rel.isCurrent ? ' is-current' : '';
+      const pill = '<span class="' + releaseCapsuleClass(rel.channel) + '">' + esc(rel.channelLabel || rel.channel) + '</span>';
+      const tags = [];
+      if (rel.isCurrent) tags.push('当前运行');
+      if (rel.newerThanCurrent) tags.push('可升级');
+      else if (!rel.isCurrent) tags.push('较旧');
+      if (rel.hasAsset) tags.push('本机安装包');
+      else tags.push('无安装包');
+      return '<button type="button" role="option" class="update-release-card' + sel + curCls + '" data-version="' + esc(rel.version) + '" aria-selected="' + (sel ? 'true' : 'false') + '">' +
+        '<span class="update-release-row"><span class="update-release-ver">v' + esc(rel.version) + '</span>' + pill + '</span>' +
+        '<span class="update-release-meta">' + esc(formatReleaseDate(rel.publishedAt)) + ' · ' + esc(tags.join(' · ')) + '</span></button>';
+    }).join('');
+    if (!list.innerHTML) {
+      list.innerHTML = '<p class="set-hint" style="margin:8px">暂无 GitHub Release，或网络不可用。</p>';
+    }
+  }
+
+  function pickDefaultRelease(data) {
+    const releases = data?.releases || [];
+    if (!releases.length) return null;
+    const saved = prefs.updateTargetVersion && releases.find(r => r.version === prefs.updateTargetVersion);
+    if (saved) return saved;
+    return releases.find(r => r.newerThanCurrent && r.hasAsset)
+      || releases.find(r => r.newerThanCurrent)
+      || releases[0];
+  }
+
+  function selectUpdateRelease(version, { silent } = {}) {
+    const data = updateCatalogData;
+    if (!data) return;
+    const rel = (data.releases || []).find(r => r.version === version);
+    if (!rel) return;
+    $$('.update-release-card').forEach(btn => {
+      const on = btn.dataset.version === version;
+      btn.classList.toggle('is-selected', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    applyPendingFromReleaseCard(rel, data.current);
+    if (!silent) {
+      if (rel.newerThanCurrent) showUpdateRailBadge(rel.version, { highlight: true });
+      toast('已选择 v' + rel.version);
+    }
+  }
+
+  async function loadUpdateCatalog({ selectDefault } = { selectDefault: true }) {
+    const inv = tauriInvokeFn();
+    if (!inv) throw new Error('请在桌面安装版中使用应用内更新');
+    const list = $('#updateCatalogList');
+    if (list) list.classList.add('is-loading');
+    try {
+      const data = await inv('list_app_releases');
+      updateCatalogData = data;
+      renderUpdateCatalogList(data);
+      if (selectDefault) {
+        const pick = pickDefaultRelease(data);
+        if (pick) selectUpdateRelease(pick.version, { silent: true });
+      }
+      return data;
+    } finally {
+      if (list) list.classList.remove('is-loading');
+    }
+  }
+
+  async function openUpdateCatalog() {
+    const overlay = $('#updateCatalogOverlay');
+    if (!overlay) return;
+    const inv = tauriInvokeFn();
+    if (!inv) {
+      toast('请在桌面安装版中使用应用内更新', { tone: 'alert' });
+      return;
+    }
+    closeSettings();
+    overlay.hidden = false;
+    requestAnimationFrame(() => overlay.classList.add('is-open'));
+    const btn = $('#updateBtn');
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+    try {
+      await loadUpdateCatalog({ selectDefault: true });
+    } catch (err) {
+      toast(err.message || '加载版本列表失败', { tone: 'alert' });
+    }
+  }
+
+  function closeUpdateCatalog() {
+    const overlay = $('#updateCatalogOverlay');
+    if (!overlay || overlay.hidden) return;
+    overlay.classList.remove('is-open');
+    setTimeout(() => { overlay.hidden = true; }, reduceMotion() ? 0 : 200);
+    const btn = $('#updateBtn');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  const openUpdatePop = openUpdateCatalog;
+  const closeUpdatePop = closeUpdateCatalog;
 
   async function runUpdateCheck({ silent } = {}) {
     const inv = tauriInvokeFn();
@@ -2586,11 +2768,18 @@ html[data-theme="dark"] .icon-moon { display: none; }
       if (!silent) toast('请在桌面安装版中使用应用内更新', { tone: 'alert' });
       return;
     }
+    if (!silent) {
+      await openUpdateCatalog();
+      return;
+    }
     if (updateOpBusy) return;
     setUpdateUiBusy(true);
     await yieldToPaint();
     try {
-      const info = await inv('check_app_update', { update_channel: prefs.updateChannel || 'stable' });
+      const info = await inv('check_app_update', {
+        update_channel: 'all',
+        target_version: prefs.updateTargetVersion || null,
+      });
       applyUpdateInfo(info, { silent });
     } catch (err) {
       if (!silent) toast(err.message || '检查更新失败', { tone: 'alert' });
@@ -2598,33 +2787,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
       setUpdateUiBusy(false);
       refreshUpdateStatusHint();
     }
-  }
-
-  function openUpdatePop() {
-    const canShow = pendingUpdate && (
-      pendingUpdate.updateAvailable ||
-      updateStagedReady ||
-      updateDownloadActive ||
-      silentUpdateDownloadBusy ||
-      updateDownloadError
-    );
-    if (!canShow) return;
-    const pop = $('#updatePop');
-    if (!pop) return;
-    closeSettings();
-    pop.hidden = false;
-    requestAnimationFrame(() => pop.classList.add('is-open'));
-    const btn = $('#updateBtn');
-    if (btn) btn.setAttribute('aria-expanded', 'true');
-  }
-
-  function closeUpdatePop() {
-    const pop = $('#updatePop');
-    if (!pop || pop.hidden) return;
-    pop.classList.remove('is-open');
-    setTimeout(() => { pop.hidden = true; }, reduceMotion() ? 0 : 200);
-    const btn = $('#updateBtn');
-    if (btn) btn.setAttribute('aria-expanded', 'false');
   }
 
   async function openUpdateInBrowser() {
@@ -2658,7 +2820,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       await openUpdateInBrowser();
       return;
     }
-    if (!pendingUpdate || !pendingUpdate.updateAvailable) return;
+    if (!pendingUpdate) return;
     if (!pendingUpdate.downloadUrl) {
       toast('GitHub 发布页未附带本机安装包（.deb / Setup.exe），请用下方链接手动下载', { tone: 'alert' });
       await openUpdateInBrowser();
@@ -2684,7 +2846,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
           ? '已在应用内下载完成，退出后再次打开会自动安装'
           : '已在应用内下载，可点「立即重启并更新」'
       );
-      closeUpdatePop();
+      closeUpdateCatalog();
     } catch (err) {
       const msg = (err && err.message) || '应用内下载失败';
       setUpdateDownloadError(msg);
@@ -2714,31 +2876,28 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (pendingUpdate && pendingUpdate.latest) {
       localStorage.setItem(UPDATE_DISMISS_KEY, pendingUpdate.latest);
     }
-    closeUpdatePop();
+    closeUpdateCatalog();
     hideUpdateRail();
   }
 
   function bindUpdateUi() {
     const updateBtn = $('#updateBtn');
     if (updateBtn) {
-      updateBtn.addEventListener('click', () => {
-        if (updateDownloadActive || silentUpdateDownloadBusy || updateOpBusy) {
-          openUpdatePop();
-          return;
-        }
-        if (updateDownloadError && pendingUpdate && pendingUpdate.downloadUrl) {
-          openUpdatePop();
-          return;
-        }
-        if (pendingUpdate && pendingUpdate.updateAvailable &&
-            localStorage.getItem(UPDATE_DISMISS_KEY) !== pendingUpdate.latest) {
-          openUpdatePop();
-          return;
-        }
-        runUpdateCheck({ silent: false });
-      });
+      updateBtn.addEventListener('click', () => openUpdateCatalog());
     }
-    $('#updatePopClose')?.addEventListener('click', closeUpdatePop);
+    $('#updatePopClose')?.addEventListener('click', closeUpdateCatalog);
+    $('#updateCatalogRefresh')?.addEventListener('click', () => {
+      loadUpdateCatalog({ selectDefault: false }).catch(err => {
+        toast(err.message || '刷新失败', { tone: 'alert' });
+      });
+    });
+    $('#updateCatalogList')?.addEventListener('click', e => {
+      const card = e.target.closest('.update-release-card[data-version]');
+      if (card) selectUpdateRelease(card.dataset.version);
+    });
+    $('#updateCatalogOverlay')?.addEventListener('click', e => {
+      if (e.target.id === 'updateCatalogOverlay') closeUpdateCatalog();
+    });
     $('#updateLaterBtn')?.addEventListener('click', dismissUpdate);
     $('#updateRestartBtn')?.addEventListener('click', restartAndApplyUpdate);
     $('#updateDownloadBtn')?.addEventListener('click', downloadUpdate);
@@ -5024,7 +5183,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     otpAiBase: 'https://api.openai.com/v1',
     otpAiModel: 'gpt-4o-mini',
     otpAiKey: '',
-    updateChannel: 'rc',
+    updateTargetVersion: '',
   };
 
   function loadPrefs() {
@@ -5042,8 +5201,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       if (!prefs.otpAiBase) prefs.otpAiBase = 'https://api.openai.com/v1';
       if (!prefs.otpAiModel) prefs.otpAiModel = 'gpt-4o-mini';
       if (typeof prefs.otpAiKey !== 'string') prefs.otpAiKey = '';
-      const ch = prefs.updateChannel;
-      if (!ch || !['stable', 'rc', 'beta', 'all'].includes(ch)) prefs.updateChannel = 'stable';
+      if (typeof prefs.updateTargetVersion !== 'string') prefs.updateTargetVersion = '';
       return;
     }
     if (window.matchMedia('(prefers-color-scheme: dark)').matches) prefs.theme = 'dark';
@@ -5052,12 +5210,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
     try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (err) { /* storage may be blocked */ }
   }
 
-  function syncUpdateChannelPicker() {
-    const ch = prefs.updateChannel || 'stable';
-    $$('#updateChannelPicker button').forEach(btn => {
-      btn.setAttribute('aria-pressed', String(btn.dataset.updateChannel === ch));
-    });
-  }
 
   function syncThemeUI() {
     const theme = document.documentElement.dataset.theme || 'light';
@@ -5392,8 +5544,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (acct && !acct.hidden && mailLive.configured) { closeAccountOverlay(); return; }
     if (!els.cmdk.hidden) { closePalette(); return; }
     if (!els.settingsPop.hidden) { closeSettings(); return; }
-    const updatePop = $('#updatePop');
-    if (updatePop && !updatePop.hidden) { closeUpdatePop(); return; }
+    const updateOverlay = $('#updateCatalogOverlay');
+    if (updateOverlay && !updateOverlay.hidden) { closeUpdateCatalog(); return; }
     if (!els.mailMenu.hidden) { closeMenu(); return; }
     if (els.reply.dataset.open === 'true') { els.reply.dataset.open = 'false'; return; }
     if (!els.composer.hidden) { closeCompose(); return; }
@@ -5664,14 +5816,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
     window.addEventListener('resize', () => {
       if (!$('#mailRouteOverlay').hidden) drawMailRouteLines();
     });
-    $('#updateChannelPicker').addEventListener('click', e => {
-      const btn = e.target.closest('[data-update-channel]');
-      if (!btn) return;
-      prefs.updateChannel = btn.dataset.updateChannel;
-      savePrefs();
-      syncUpdateChannelPicker();
-      toast('升级通道已切换为「' + btn.textContent.trim() + '」');
-    });
     $('#composeDraft').addEventListener('click', () => {
       if (saveComposeDraftLocal()) {
         closeCompose();
@@ -5838,11 +5982,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
       if (!els.settingsPop.hidden && !els.settingsPop.contains(e.target) &&
         !e.target.closest('#settingsBtn') && !e.target.closest('#userBtn')) {
         closeSettings();
-      }
-      const updatePop = $('#updatePop');
-      if (updatePop && !updatePop.hidden && !updatePop.contains(e.target) &&
-        !e.target.closest('#updateBtn')) {
-        closeUpdatePop();
       }
       if (!els.mailMenu.hidden && !els.mailMenu.contains(e.target) && !e.target.closest('#moreBtn')) {
         closeMenu();

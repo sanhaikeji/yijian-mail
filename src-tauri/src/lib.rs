@@ -39,16 +39,30 @@ fn app_version() -> String {
 }
 
 #[tauri::command]
-async fn check_app_update(update_channel: Option<String>) -> Result<serde_json::Value, String> {
+async fn check_app_update(
+    update_channel: Option<String>,
+    target_version: Option<String>,
+) -> Result<serde_json::Value, String> {
     let channel = update_channel
         .as_deref()
         .filter(|s| !s.is_empty())
-        .unwrap_or("stable")
+        .unwrap_or("all")
         .to_string();
-    let info = tauri::async_runtime::spawn_blocking(move || update::check_for_update_channel(&channel))
-        .await
-        .map_err(|e| format!("检查更新任务失败: {e}"))??;
+    let target = target_version.filter(|s| !s.trim().is_empty());
+    let info = tauri::async_runtime::spawn_blocking(move || {
+        update::check_for_update_channel(&channel, target.as_deref())
+    })
+    .await
+    .map_err(|e| format!("检查更新任务失败: {e}"))??;
     serde_json::to_value(info).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn list_app_releases() -> Result<serde_json::Value, String> {
+    let catalog = tauri::async_runtime::spawn_blocking(update::list_release_catalog)
+        .await
+        .map_err(|e| format!("加载版本列表失败: {e}"))??;
+    Ok(catalog)
 }
 
 #[tauri::command]
@@ -603,6 +617,7 @@ pub fn run() {
             api_request,
             app_version,
             check_app_update,
+            list_app_releases,
             get_staged_update_status,
             get_update_download_progress,
             start_app_update_download,
