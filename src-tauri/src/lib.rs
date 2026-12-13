@@ -6,8 +6,8 @@ mod update;
 
 use mail::{
     clear_account_state, filter_mails_for_list, get_mail_by_id, move_mail, patch_mail, purge_mail,
-    save_account_from_json, save_mail_attachment_to_downloads, send_mail, status, sync_all,
-    AppState, SharedState,
+    remove_account_state, save_account_from_json, save_mail_attachment_to_downloads, send_mail,
+    switch_account_state, status, sync_all, AppState, OutgoingAttachment, SharedState,
 };
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -361,14 +361,59 @@ async fn api_request(
         let to = b["to"].as_str().unwrap_or("").trim().to_string();
         let subject = b["subject"].as_str().unwrap_or("").trim().to_string();
         let text = b["body"].as_str().unwrap_or("").trim().to_string();
-        if to.is_empty() || subject.is_empty() || text.is_empty() {
-            return Err("收件人、主题与正文不能为空".into());
+        let attachments: Vec<OutgoingAttachment> = b["attachments"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|item| {
+                        let filename = item["filename"].as_str()?.trim().to_string();
+                        let data = item["data"].as_str()?.to_string();
+                        if filename.is_empty() || data.is_empty() {
+                            return None;
+                        }
+                        Some(OutgoingAttachment {
+                            filename,
+                            content_type: item["contentType"]
+                                .as_str()
+                                .map(|s| s.trim().to_string())
+                                .filter(|s| !s.is_empty()),
+                            data_base64: data,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if to.is_empty() || subject.is_empty() || (text.is_empty() && attachments.is_empty()) {
+            return Err("请填写收件人、主题，以及正文或至少一个附件".into());
         }
         return with_state_blocking(shared.clone(), move |guard| {
-            send_mail(guard, &to, &subject, &text)?;
+            send_mail(guard, &to, &subject, &text, &attachments)?;
             Ok(json!({ "ok": true, "status": status(guard) }))
         })
         .await;
+    }
+
+    if method == "GET" && path == "/accounts" {
+        return with_state_blocking(shared.clone(), |guard| {
+            Ok(json!({ "accounts": status(guard)["accounts"].clone() }))
+        })
+        .await;
+    }
+
+    if method == "POST" && path == "/accounts/switch" {
+        let id = body
+            .as_ref()
+            .and_then(|b| b["id"].as_str())
+            .ok_or("缺少账户 id")?
+            .to_string();
+        return with_state_blocking(shared.clone(), move |guard| switch_account_state(guard, &id))
+            .await;
+    }
+
+    if method == "DELETE" && path.starts_with("/accounts/") {
+        let id = decode_mail_id(path.trim_start_matches("/accounts/").trim_end_matches('/'));
+        return with_state_blocking(shared.clone(), move |guard| remove_account_state(guard, &id))
+            .await;
     }
 
     if method == "POST" && path.ends_with("/move") {

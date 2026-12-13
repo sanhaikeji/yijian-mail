@@ -25,43 +25,232 @@ pub struct Account {
     pub smtp: ServerConfig,
 }
 
-pub fn config_path() -> PathBuf {
+fn config_dir() -> PathBuf {
     let base = std::env::var("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| dirs::home_dir().unwrap_or_default().join(".config"));
-    base.join("yijian-mail").join("account.json")
+    base.join("yijian-mail")
 }
 
-pub fn load_account() -> Option<Account> {
-    let path = config_path();
-    let raw = fs::read_to_string(path).ok()?;
-    serde_json::from_str(&raw).ok()
+pub fn config_path() -> PathBuf {
+    config_dir().join("account.json")
 }
 
-pub fn save_account(account: &Account) -> Result<(), String> {
-    let path = config_path();
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
-        }
-    }
-    let json = serde_json::to_string_pretty(account).map_err(|e| e.to_string())?;
-    fs::write(&path, json).map_err(|e| e.to_string())?;
+fn accounts_store_path() -> PathBuf {
+    config_dir().join("accounts.json")
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AccountEntry {
+    pub id: String,
+    #[serde(flatten)]
+    pub account: Account,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct AccountsStore {
+    #[serde(default = "accounts_store_version")]
+    version: u32,
+    #[serde(rename = "activeId")]
+    active_id: String,
+    accounts: Vec<AccountEntry>,
+}
+
+fn accounts_store_version() -> u32 {
+    2
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountSummary {
+    pub id: String,
+    pub email: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub display_name: String,
+    pub active: bool,
+}
+
+fn ensure_private_dir(dir: &PathBuf) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+    }
+    Ok(())
+}
+
+fn write_private_json(path: &PathBuf, value: &impl Serialize) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        ensure_private_dir(&parent.to_path_buf())?;
+    }
+    let json = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    fs::write(path, json).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+fn new_account_id() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let n = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("acc-{n:x}")
+}
+
+fn migrate_legacy_account_store() -> AccountsStore {
+    let legacy = config_path();
+    if let Ok(raw) = fs::read_to_string(&legacy) {
+        if let Ok(account) = serde_json::from_str::<Account>(&raw) {
+            let id = new_account_id();
+            return AccountsStore {
+                version: 2,
+                active_id: id.clone(),
+                accounts: vec![AccountEntry { id, account }],
+            };
+        }
+    }
+    AccountsStore {
+        version: 2,
+        active_id: String::new(),
+        accounts: Vec::new(),
+    }
+}
+
+fn load_accounts_store_raw() -> AccountsStore {
+    let path = accounts_store_path();
+    if let Ok(raw) = fs::read_to_string(&path) {
+        if let Ok(mut store) = serde_json::from_str::<AccountsStore>(&raw) {
+            if store.version == 0 {
+                store.version = 2;
+            }
+            return store;
+        }
+    }
+    migrate_legacy_account_store()
+}
+
+fn save_accounts_store(store: &AccountsStore) -> Result<(), String> {
+    write_private_json(&accounts_store_path(), store)
+}
+
+fn active_entry(store: &AccountsStore) -> Option<&AccountEntry> {
+    store
+        .accounts
+        .iter()
+        .find(|e| e.id == store.active_id)
+        .or_else(|| store.accounts.first())
+}
+
+pub fn load_account() -> Option<Account> {
+    let store = load_accounts_store_raw();
+    active_entry(&store).map(|e| e.account.clone())
+}
+
+pub fn list_account_summaries() -> Vec<AccountSummary> {
+    let store = load_accounts_store_raw();
+    let active = active_entry(&store).map(|e| e.id.as_str()).unwrap_or("");
+    store
+        .accounts
+        .iter()
+        .map(|e| AccountSummary {
+            id: e.id.clone(),
+            email: e.account.email.clone(),
+            display_name: e.account.display_name.clone(),
+            active: e.id == active,
+        })
+        .collect()
+}
+
+pub fn active_account_id() -> Option<String> {
+    let store = load_accounts_store_raw();
+    active_entry(&store).map(|e| e.id.clone())
+}
+
+pub fn upsert_account(account: Account) -> Result<String, String> {
+    let mut store = load_accounts_store_raw();
+    let email_key = account.email.trim().to_lowercase();
+    if let Some(existing) = store
+        .accounts
+        .iter_mut()
+        .find(|e| e.account.email.eq_ignore_ascii_case(&email_key))
+    {
+        existing.account = account.clone();
+        let id = existing.id.clone();
+        store.active_id = id.clone();
+        save_accounts_store(&store)?;
+        let _ = sync_legacy_account_file(&account);
+        return Ok(id);
+    }
+    let id = new_account_id();
+    store.accounts.push(AccountEntry {
+        id: id.clone(),
+        account: account.clone(),
+    });
+    store.active_id = id.clone();
+    save_accounts_store(&store)?;
+    let _ = sync_legacy_account_file(&account);
+    Ok(id)
+}
+
+fn sync_legacy_account_file(account: &Account) -> Result<(), String> {
+    write_private_json(&config_path(), account)
+}
+
+pub fn save_account(account: &Account) -> Result<(), String> {
+    upsert_account(account.clone()).map(|_| ())
+}
+
+pub fn switch_active_account(id: &str) -> Result<Account, String> {
+    let mut store = load_accounts_store_raw();
+    let entry = store
+        .accounts
+        .iter()
+        .find(|e| e.id == id)
+        .ok_or("找不到该邮箱账户")?;
+    store.active_id = entry.id.clone();
+    let account = entry.account.clone();
+    save_accounts_store(&store)?;
+    sync_legacy_account_file(&account)?;
+    Ok(account)
+}
+
+pub fn remove_account(id: &str) -> Result<(), String> {
+    let mut store = load_accounts_store_raw();
+    let before = store.accounts.len();
+    store.accounts.retain(|e| e.id != id);
+    if store.accounts.len() == before {
+        return Err("找不到该邮箱账户".into());
+    }
+    if store.active_id == id {
+        store.active_id = store
+            .accounts
+            .first()
+            .map(|e| e.id.clone())
+            .unwrap_or_default();
+    }
+    save_accounts_store(&store)?;
+    if let Some(active) = active_entry(&store) {
+        sync_legacy_account_file(&active.account)?;
+    } else if config_path().exists() {
+        let _ = fs::remove_file(config_path());
     }
     Ok(())
 }
 
 pub fn clear_account() -> Result<(), String> {
-    let path = config_path();
+    let path = accounts_store_path();
     if path.exists() {
         fs::remove_file(path).map_err(|e| e.to_string())?;
+    }
+    let legacy = config_path();
+    if legacy.exists() {
+        fs::remove_file(legacy).map_err(|e| e.to_string())?;
     }
     Ok(())
 }

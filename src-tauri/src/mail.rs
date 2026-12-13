@@ -2,7 +2,6 @@ use crate::config::{load_account, Account};
 use chrono::{Datelike, Local, TimeZone, Timelike};
 use imap::types::Flag;
 use imap::Session;
-use lettre::message::SinglePart;
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{Message, SmtpTransport, Transport};
@@ -678,12 +677,15 @@ pub fn sync_all(state: &mut AppState) -> Result<Value, String> {
 }
 
 pub fn status(state: &AppState) -> Value {
+    use crate::config::{active_account_id, list_account_summaries};
     json!({
         "configured": state.account.is_some(),
         "email": state.account.as_ref().map(|a| a.email.clone()),
         "displayName": state.account.as_ref().map(|a| a.display_name.clone()).filter(|s| !s.is_empty()),
         "syncedAt": state.synced_at,
-        "mailCount": state.mails.len()
+        "mailCount": state.mails.len(),
+        "activeAccountId": active_account_id(),
+        "accounts": list_account_summaries(),
     })
 }
 
@@ -702,6 +704,32 @@ pub fn get_mail_by_id(state: &AppState, id: &str) -> Option<UiMail> {
     state.mails.iter().find(|m| m.id == id).cloned()
 }
 
+fn mail_matches_query(mail: &UiMail, q: &str) -> bool {
+    let q = q.trim().to_lowercase();
+    if q.is_empty() {
+        return true;
+    }
+    let mut hay = format!(
+        "{} {} {} {} {}",
+        mail.name, mail.email, mail.subject, mail.snippet, mail.tags.join(" ")
+    );
+    for msg in &mail.messages {
+        hay.push(' ');
+        if let Some(paragraphs) = &msg.text {
+            hay.push_str(&paragraphs.join(" "));
+        }
+        if let Some(html) = &msg.html {
+            hay.push(' ');
+            hay.push_str(html);
+        }
+    }
+    for att in &mail.attachments {
+        hay.push(' ');
+        hay.push_str(&att.name);
+    }
+    hay.to_lowercase().contains(&q)
+}
+
 pub fn filter_mails(
     state: &AppState,
     folder: &str,
@@ -709,8 +737,12 @@ pub fn filter_mails(
     filter: &str,
     query: &str,
 ) -> Vec<UiMail> {
+    let q = query.trim();
+    let global_search = !q.is_empty() && label.is_none() && folder != "starred";
     let mut list: Vec<UiMail> = state.mails.clone();
-    if let Some(l) = label {
+    if global_search {
+        list.retain(|m| m.folder != "trash" && m.folder != "spam");
+    } else if let Some(l) = label {
         list.retain(|m| m.tags.iter().any(|t| t == l) && m.folder != "trash");
     } else if folder == "starred" {
         list.retain(|m| m.starred && m.folder != "trash" && m.folder != "spam");
@@ -724,16 +756,8 @@ pub fn filter_mails(
     } else if filter == "attach" {
         list.retain(|m| !m.attachments.is_empty());
     }
-    let q = query.trim().to_lowercase();
     if !q.is_empty() {
-        list.retain(|m| {
-            let hay = format!(
-                "{} {} {} {} {}",
-                m.name, m.email, m.subject, m.snippet, m.tags.join(" ")
-            )
-            .to_lowercase();
-            hay.contains(&q)
-        });
+        list.retain(|m| mail_matches_query(m, q));
     }
     list.sort_by_key(|m| m.rank);
     list
@@ -847,19 +871,63 @@ pub fn patch_mail(state: &mut AppState, id: &str, starred: Option<bool>, unread:
     Ok(())
 }
 
-pub fn send_mail(state: &mut AppState, to: &str, subject: &str, body: &str) -> Result<(), String> {
+#[derive(Clone, Debug)]
+pub struct OutgoingAttachment {
+    pub filename: String,
+    pub content_type: Option<String>,
+    pub data_base64: String,
+}
+
+pub fn send_mail(
+    state: &mut AppState,
+    to: &str,
+    subject: &str,
+    body: &str,
+    attachments: &[OutgoingAttachment],
+) -> Result<(), String> {
     let account = state.account.clone().ok_or("尚未配置邮箱")?;
     let from = if account.display_name.is_empty() {
         account.email.clone()
     } else {
         format!("{} <{}>", account.display_name, account.email)
     };
-    let email = Message::builder()
+    use base64::Engine;
+    use lettre::message::header::ContentType;
+    use lettre::message::{Attachment, Body, MultiPart, SinglePart};
+    let message_builder = Message::builder()
         .from(from.parse().map_err(|e: lettre::address::AddressError| e.to_string())?)
         .to(to.parse().map_err(|e: lettre::address::AddressError| e.to_string())?)
-        .subject(subject)
-        .singlepart(SinglePart::plain(body.to_string()))
-        .map_err(|e| e.to_string())?;
+        .subject(subject);
+    let email = if attachments.is_empty() {
+        message_builder
+            .singlepart(SinglePart::plain(body.to_string()))
+            .map_err(|e| e.to_string())?
+    } else {
+        let mut multipart = MultiPart::mixed().singlepart(SinglePart::plain(body.to_string()));
+        for att in attachments {
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(att.data_base64.trim())
+                .map_err(|e| format!("附件解码失败: {e}"))?;
+            if bytes.is_empty() {
+                return Err(format!("附件「{}」内容为空", att.filename));
+            }
+            if bytes.len() > 25 * 1024 * 1024 {
+                return Err(format!("附件「{}」超过 25MB 上限", att.filename));
+            }
+            let mime = att
+                .content_type
+                .as_deref()
+                .unwrap_or("application/octet-stream");
+            let ctype = ContentType::parse(mime).unwrap_or(ContentType::TEXT_PLAIN);
+            multipart = multipart.singlepart(
+                Attachment::new(att.filename.clone())
+                    .body(Body::new(bytes), ctype),
+            );
+        }
+        message_builder
+            .multipart(multipart)
+            .map_err(|e| e.to_string())?
+    };
 
     let creds = Credentials::new(account.email.clone(), account.password.clone());
     let host = account.smtp.host.clone();
@@ -900,8 +968,23 @@ pub fn test_connection(account: &Account) -> Result<(), String> {
     Ok(())
 }
 
+pub fn switch_account_state(state: &mut AppState, id: &str) -> Result<Value, String> {
+    use crate::config::switch_active_account;
+    let account = switch_active_account(id)?;
+    state.account = Some(account);
+    state.mails.clear();
+    state.mailbox_map.clear();
+    state.synced_at = None;
+    let sync = sync_all(state)?;
+    Ok(json!({
+        "ok": true,
+        "status": status(state),
+        "sync": sync,
+    }))
+}
+
 pub fn save_account_from_json(body: &Value, state: &mut AppState) -> Result<Value, String> {
-    use crate::config::{preset_servers, save_account, Account};
+    use crate::config::{preset_servers, upsert_account, Account};
     let preset = body["preset"].as_str().unwrap_or("custom");
     let (mut imap, mut smtp) = preset_servers(preset);
     if let Some(h) = body["imap"]["host"].as_str() {
@@ -931,7 +1014,7 @@ pub fn save_account_from_json(body: &Value, state: &mut AppState) -> Result<Valu
         return Err("请填写 IMAP 与 SMTP 服务器".into());
     }
     test_connection(&account)?;
-    save_account(&account)?;
+    upsert_account(account.clone())?;
     state.account = Some(account);
     let sync = sync_all(state)?;
     Ok(json!({
@@ -939,7 +1022,28 @@ pub fn save_account_from_json(body: &Value, state: &mut AppState) -> Result<Valu
         "configured": true,
         "email": state.account.as_ref().map(|a| a.email.clone()),
         "displayName": state.account.as_ref().map(|a| a.display_name.clone()),
+        "status": status(state),
         "sync": sync
+    }))
+}
+
+pub fn remove_account_state(state: &mut AppState, id: &str) -> Result<Value, String> {
+    use crate::config::{load_account, remove_account};
+    remove_account(id)?;
+    state.account = load_account();
+    state.mails.clear();
+    state.mailbox_map.clear();
+    state.synced_at = None;
+    let sync = if state.account.is_some() {
+        Some(sync_all(state)?)
+    } else {
+        None
+    };
+    Ok(json!({
+        "ok": true,
+        "configured": state.account.is_some(),
+        "status": status(state),
+        "sync": sync,
     }))
 }
 
@@ -947,6 +1051,7 @@ pub fn clear_account_state(state: &mut AppState) -> Result<(), String> {
     crate::config::clear_account()?;
     state.account = None;
     state.mails.clear();
+    state.mailbox_map.clear();
     state.synced_at = None;
     Ok(())
 }

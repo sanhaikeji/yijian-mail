@@ -5,6 +5,9 @@ import {
   clearAccount,
   loadAccount,
   saveAccount,
+  switchAccount,
+  removeAccount,
+  listAccounts,
   PRESETS,
 } from "./config.js";
 import { rejectUntrustedWrite } from "./security.js";
@@ -22,7 +25,7 @@ const PORT = Number(
 );
 
 const app = express();
-app.use(express.json({ limit: "2mb" }));
+app.use(express.json({ limit: "32mb" }));
 app.use(rejectUntrustedWrite);
 
 app.get("/api/health", (_req, res) => {
@@ -91,7 +94,42 @@ api.post("/account", asViewer(async (req, res) => {
 
 api.delete("/account", asViewer((_req, res) => {
   clearAccount();
+  mail.resetMailCache();
   res.json({ ok: true, configured: false });
+}));
+
+api.get("/accounts", asViewer((_req, res) => {
+  res.json({ accounts: listAccounts() });
+}));
+
+api.post("/accounts/switch", asViewer(async (req, res) => {
+  try {
+    const id = String(req.body?.id || "").trim();
+    if (!id) {
+      res.status(400).json({ error: "缺少账户 id" });
+      return;
+    }
+    switchAccount(id);
+    mail.resetMailCache();
+    const sync = await mail.syncAll();
+    res.json({ ok: true, status: mail.status(), sync });
+  } catch (err) {
+    res.status(400).json({ error: err.message || "切换失败" });
+  }
+}));
+
+api.delete("/accounts/:id", asViewer(async (req, res) => {
+  try {
+    removeAccount(req.params.id);
+    mail.resetMailCache();
+    let sync = null;
+    if (loadAccount()) {
+      sync = await mail.syncAll();
+    }
+    res.json({ ok: true, configured: !!loadAccount(), status: mail.status(), sync });
+  } catch (err) {
+    res.status(400).json({ error: err.message || "移除失败" });
+  }
 }));
 
 api.post("/sync", asViewer(async (_req, res) => {
@@ -154,12 +192,13 @@ api.get("/mail/:id/attachment", asViewer(async (req, res) => {
 
 api.post("/mail/send", asViewer(async (req, res) => {
   try {
-    const { to, subject, body } = req.body || {};
-    if (!to || !subject || !body) {
-      res.status(400).json({ error: "收件人、主题与正文不能为空" });
+    const { to, subject, body, attachments } = req.body || {};
+    const hasAttach = Array.isArray(attachments) && attachments.length > 0;
+    if (!to || !subject || (!(body && String(body).trim()) && !hasAttach)) {
+      res.status(400).json({ error: "请填写收件人、主题，以及正文或至少一个附件" });
       return;
     }
-    await mail.sendMail({ to, subject, body });
+    await mail.sendMail({ to, subject, body: body || "", attachments });
     res.json({ ok: true, status: mail.status() });
   } catch (err) {
     res.status(502).json({ error: err.message || "发送失败" });

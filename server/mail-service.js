@@ -1,7 +1,7 @@
 import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
 import { simpleParser } from "mailparser";
-import { loadAccount } from "./config.js";
+import { getActiveAccountId, listAccounts, loadAccount } from "./config.js";
 import { mapMessageToUi } from "./mapper.js";
 import { getViewerId } from "./viewer-context.js";
 import { matchMailbox, imapFetchRanges } from "./folder-match.js";
@@ -15,6 +15,11 @@ function mailCache() {
     caches.set(id, { syncedAt: null, mailboxes: {}, mails: [] });
   }
   return caches.get(id);
+}
+
+export function resetMailCache() {
+  const id = getViewerId();
+  caches.set(id, { syncedAt: null, mailboxes: {}, mails: [] });
 }
 
 function accountOrThrow() {
@@ -158,10 +163,28 @@ function slimMailForList(mail) {
   };
 }
 
+function mailMatchesQuery(mail, query) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return true;
+  const parts = [mail.name, mail.email, mail.subject, mail.snippet, (mail.tags || []).join(" ")];
+  for (const msg of mail.messages || []) {
+    parts.push(msg.text || "");
+    if (msg.html) parts.push(msg.html);
+  }
+  for (const att of mail.attachments || []) {
+    parts.push(att.name || "");
+  }
+  return parts.join(" ").toLowerCase().includes(q);
+}
+
 export function getMails({ folder, label, filter, query, view }) {
   const state = mailCache();
   let list = state.mails.slice();
-  if (label) {
+  const qRaw = (query || "").trim();
+  const globalSearch = qRaw && !label && folder !== "starred";
+  if (globalSearch) {
+    list = list.filter((m) => m.folder !== "trash" && m.folder !== "spam");
+  } else if (label) {
     list = list.filter((m) => m.tags.includes(label) && m.folder !== "trash");
   } else if (folder === "starred") {
     list = list.filter((m) => m.starred && m.folder !== "trash" && m.folder !== "spam");
@@ -171,12 +194,8 @@ export function getMails({ folder, label, filter, query, view }) {
   if (filter === "unread") list = list.filter((m) => m.unread);
   if (filter === "starred") list = list.filter((m) => m.starred);
   if (filter === "attach") list = list.filter((m) => m.attachments?.length);
-  const q = (query || "").trim().toLowerCase();
-  if (q) {
-    list = list.filter((m) => {
-      const hay = [m.name, m.email, m.subject, m.snippet, (m.tags || []).join(" ")].join(" ").toLowerCase();
-      return hay.includes(q);
-    });
+  if (qRaw) {
+    list = list.filter((m) => mailMatchesQuery(m, qRaw));
   }
   list.sort((a, b) => a.rank - b.rank);
   if (view === "thread") {
@@ -298,7 +317,7 @@ export async function setUnread(id, unread) {
   });
 }
 
-export async function sendMail({ to, subject, body }) {
+export async function sendMail({ to, subject, body, attachments }) {
   const account = accountOrThrow();
   const smtpPort = Number(account.smtp.port);
   const smtpSecure = account.smtp.secure !== false;
@@ -310,11 +329,29 @@ export async function sendMail({ to, subject, body }) {
     ignoreTLS: !smtpSecure && smtpPort !== 587,
     requireTLS: !smtpSecure && smtpPort === 587,
   });
+  const nodemailerAttachments = (attachments || [])
+    .map((att) => {
+      const filename = String(att.filename || "").trim();
+      const data = String(att.data || "").trim();
+      if (!filename || !data) return null;
+      const buf = Buffer.from(data, "base64");
+      if (!buf.length) return null;
+      if (buf.length > 25 * 1024 * 1024) {
+        throw new Error(`附件「${filename}」超过 25MB 上限`);
+      }
+      return {
+        filename,
+        content: buf,
+        contentType: att.contentType || undefined,
+      };
+    })
+    .filter(Boolean);
   await transporter.sendMail({
     from: account.displayName ? `"${account.displayName}" <${account.email}>` : account.email,
     to,
     subject,
-    text: body,
+    text: body || "",
+    attachments: nodemailerAttachments,
   });
   await syncAll();
 }
@@ -328,5 +365,7 @@ export function status() {
     displayName: account?.displayName || null,
     syncedAt: state.syncedAt,
     mailCount: state.mails.length,
+    activeAccountId: account ? getActiveAccountId() : null,
+    accounts: listAccounts(),
   };
 }

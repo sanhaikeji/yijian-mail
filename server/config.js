@@ -3,6 +3,15 @@ import path from "path";
 import os from "os";
 import crypto from "node:crypto";
 import { getViewerId } from "./viewer-context.js";
+import {
+  loadActiveAccount,
+  upsertAccount as upsertStoredAccount,
+  clearAllAccounts,
+  listAccountSummaries,
+  activeAccountId,
+  switchActiveAccount,
+  removeAccount as removeStoredAccount,
+} from "./accounts-store.js";
 
 function configDir() {
   const base = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
@@ -67,37 +76,32 @@ function decryptSecret(stored) {
 }
 
 export function loadAccount() {
-  try {
-    const raw = fs.readFileSync(accountPath(), "utf8");
-    const data = JSON.parse(raw);
-    const password = decryptSecret(data);
-    if (!data?.email || !password) return null;
-    return { ...data, password };
-  } catch {
-    return null;
-  }
+  const viewerId = getViewerId();
+  return loadActiveAccount(viewerId);
 }
 
 export function saveAccount(account) {
-  const dir = path.dirname(accountPath());
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const { password, ...rest } = account;
-  const toStore = { ...rest, ...encryptSecret(password) };
-  fs.writeFileSync(accountPath(), JSON.stringify(toStore, null, 2), { mode: 0o600 });
-  try {
-    fs.chmodSync(dir, 0o700);
-    fs.chmodSync(accountPath(), 0o600);
-  } catch {
-    /* best effort on Windows */
-  }
+  upsertStoredAccount(getViewerId(), account);
 }
 
 export function clearAccount() {
-  try {
-    fs.unlinkSync(accountPath());
-  } catch {
-    /* ignore */
-  }
+  clearAllAccounts(getViewerId());
+}
+
+export function listAccounts() {
+  return listAccountSummaries(getViewerId());
+}
+
+export function switchAccount(id) {
+  return switchActiveAccount(getViewerId(), id);
+}
+
+export function removeAccount(id) {
+  return removeStoredAccount(getViewerId(), id);
+}
+
+export function getActiveAccountId() {
+  return activeAccountId(getViewerId());
 }
 
 export const PRESETS = {
