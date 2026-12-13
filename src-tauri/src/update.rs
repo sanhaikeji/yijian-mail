@@ -4,8 +4,8 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Mutex;
-use std::time::Instant;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 static DL_ACTIVE: AtomicBool = AtomicBool::new(false);
 static DL_JOB_RUNNING: AtomicBool = AtomicBool::new(false);
@@ -224,17 +224,28 @@ fn github_agent(current: &str) -> String {
     format!("yijian-mail/{current}")
 }
 
+fn github_http() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| {
+        ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(12))
+            .timeout_read(Duration::from_secs(28))
+            .build()
+    })
+}
+
 fn github_get_json(path: &str, agent: &str) -> Result<Value, String> {
     let url = if path.starts_with("https://") {
         path.to_string()
     } else {
         format!("https://api.github.com{path}")
     };
-    let response = ureq::get(&url)
+    let response = github_http()
+        .get(&url)
         .set("Accept", "application/vnd.github+json")
         .set("User-Agent", agent)
         .call()
-        .map_err(|e| format!("无法连接更新服务器: {e}"))?;
+        .map_err(|e| format!("无法连接更新服务器（若网络较慢请稍后重试）: {e}"))?;
     if response.status() != 200 {
         return Err(format!("更新检查失败 (HTTP {})", response.status()));
     }
@@ -417,100 +428,24 @@ pub fn check_for_update_channel(
 
 fn check_for_update_inner(channel: &str) -> Result<UpdateCheck, String> {
     let current = env!("CARGO_PKG_VERSION").to_string();
+    let current_norm = current.trim().trim_start_matches('v').to_string();
     let agent = github_agent(&current);
 
-    if let Ok(Some(picked)) = newest_release_with_asset(&current, &agent, channel) {
+    if let Some(picked) = newest_release_with_asset(&current, &agent, channel)? {
         return Ok(picked);
     }
 
-    let latest_body = match github_get_json(&format!("/repos/{GITHUB_REPO}/releases/latest"), &agent)
-    {
-        Ok(body) => body,
-        Err(_) => {
-            return newest_release_with_asset(&current, &agent, channel)?.ok_or_else(|| {
-                "未找到符合当前通道的可用更新（需 Release 已发布且含安装包）".into()
-            });
-        }
-    };
-    let tag = latest_body
-        .get("tag_name")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-    if !release_matches_channel(tag, channel) {
-        if let Some(fallback) = newest_release_with_asset(&current, &agent, channel)? {
-            return Ok(fallback);
-        }
-        return Ok(UpdateCheck {
-            current: current.clone(),
-            latest: current,
-            update_available: false,
-            release_url: None,
-            download_url: None,
-            download_size: None,
-            release_notes: Some(format!(
-                "当前通道「{channel}」下没有比你更新的版本；可尝试在设置中切换升级通道。"
-            )),
-        });
-    }
-
-    if let Some(check) = update_check_from_release(&latest_body, &current) {
-        if check.download_url.is_some() {
-            return Ok(check);
-        }
-        if let Some(fallback) = newest_release_with_asset(&current, &agent, channel)? {
-            return Ok(fallback);
-        }
-        let tag = latest_body
-            .get("tag_name")
-            .and_then(|v| v.as_str())
-            .unwrap_or(&current);
-        let latest = tag.trim_start_matches('v').to_string();
-        return Ok(UpdateCheck {
-            current,
-            latest,
-            update_available: true,
-            release_url: latest_body
-                .get("html_url")
-                .and_then(|v| v.as_str())
-                .map(String::from),
-            download_url: None,
-            download_size: None,
-            release_notes: latest_body
-                .get("body")
-                .and_then(|v| v.as_str())
-                .map(|s| s.chars().take(800).collect()),
-        });
-    }
-
-    if let Some(fallback) = newest_release_with_asset(&current, &agent, channel)? {
-        return Ok(fallback);
-    }
-
-    let tag = latest_body
-        .get("tag_name")
-        .and_then(|v| v.as_str())
-        .unwrap_or(&current);
-    let latest = tag.trim_start_matches('v').to_string();
-    let assets = latest_body
-        .get("assets")
-        .and_then(|v| v.as_array())
-        .map(|a| a.as_slice())
-        .unwrap_or(&[]);
-    let picked = pick_download_asset(assets);
     Ok(UpdateCheck {
-        current,
-        latest,
+        current: current.clone(),
+        latest: current_norm.clone(),
         update_available: false,
-        release_url: latest_body
-            .get("html_url")
-            .and_then(|v| v.as_str())
-            .map(String::from),
-        download_url: picked.as_ref().map(|(u, _)| u.clone()),
-        download_size: picked.and_then(|(_, s)| s),
-        release_notes: latest_body
-            .get("body")
-            .and_then(|v| v.as_str())
-            .map(|s| s.chars().take(800).collect()),
+        release_url: Some(format!("https://github.com/{GITHUB_REPO}/releases")),
+        download_url: None,
+        download_size: None,
+        release_notes: Some(
+            "当前已安装本仓库中可检测到的最新可安装版本。RC/Beta 不会在「Latest」里顶替正式版，请在「版本与更新」面板点选其它 Release。"
+                .into(),
+        ),
     })
 }
 

@@ -1978,6 +1978,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       <button class="btn btn-ghost update-catalog-refresh" id="updateCatalogRefresh" type="button">刷新</button>
       <button class="icon-btn" id="updatePopClose" type="button" aria-label="关闭" style="margin-left:4px"><svg class="ic" aria-hidden="true"><use href="#i-close"></use></svg></button>
     </div>
+    <p class="set-hint" id="updateCatalogStatus" style="margin:8px 0 0" aria-live="polite"></p>
     <div class="update-catalog-list" id="updateCatalogList" role="listbox" aria-label="GitHub 发布版本"></div>
     <pre class="update-notes" id="updatePopNotes"></pre>
     <div class="update-dl-progress" id="updateDlProgress" hidden>
@@ -2197,7 +2198,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
       el.textContent = '上次应用内下载失败：' + updateDownloadError + '。请点「检查更新」或更新弹窗中的重试。';
       return;
     }
-    if (updateDownloadActive || silentUpdateDownloadBusy || updateOpBusy) {
+    if (updateOpBusy && !updateDownloadActive && !silentUpdateDownloadBusy) {
+      el.textContent = '正在检查更新…';
+      return;
+    }
+    if (updateDownloadActive || silentUpdateDownloadBusy) {
       el.textContent = '正在下载更新安装包…';
       return;
     }
@@ -2711,20 +2716,38 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
   }
 
+  function invokeTauriWithTimeout(inv, cmd, args, ms = 35000) {
+    return Promise.race([
+      args == null ? inv(cmd) : inv(cmd, args),
+      new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('连接 GitHub 超时，请检查网络或稍后点「刷新」重试')), ms);
+      }),
+    ]);
+  }
+
   async function loadUpdateCatalog({ selectDefault } = { selectDefault: true }) {
     const inv = tauriInvokeFn();
     if (!inv) throw new Error('请在桌面安装版中使用应用内更新');
     const list = $('#updateCatalogList');
+    const status = $('#updateCatalogStatus');
+    if (status) status.textContent = '正在从 GitHub 拉取版本列表…';
     if (list) list.classList.add('is-loading');
     try {
-      const data = await inv('list_app_releases');
+      const data = await invokeTauriWithTimeout(inv, 'list_app_releases', null);
       updateCatalogData = data;
       renderUpdateCatalogList(data);
+      if (status) {
+        const n = (data.releases || []).length;
+        status.textContent = n ? ('共 ' + n + ' 个 Release，点选卡片后下载') : '未拉取到 Release';
+      }
       if (selectDefault) {
         const pick = pickDefaultRelease(data);
         if (pick) selectUpdateRelease(pick.version, { silent: true });
       }
       return data;
+    } catch (err) {
+      if (status) status.textContent = (err && err.message) || '加载失败';
+      throw err;
     } finally {
       if (list) list.classList.remove('is-loading');
     }
@@ -2776,13 +2799,14 @@ html[data-theme="dark"] .icon-moon { display: none; }
     setUpdateUiBusy(true);
     await yieldToPaint();
     try {
-      const info = await inv('check_app_update', {
+      const info = await invokeTauriWithTimeout(inv, 'check_app_update', {
         update_channel: 'all',
         target_version: prefs.updateTargetVersion || null,
       });
       applyUpdateInfo(info, { silent });
     } catch (err) {
       if (!silent) toast(err.message || '检查更新失败', { tone: 'alert' });
+      else refreshUpdateStatusHint();
     } finally {
       setUpdateUiBusy(false);
       refreshUpdateStatusHint();
