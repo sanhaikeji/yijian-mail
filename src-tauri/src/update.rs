@@ -7,16 +7,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
-struct DownloadProgressGuard;
-impl Drop for DownloadProgressGuard {
-    fn drop(&mut self) {
-        finish_download_progress();
-    }
-}
-
 static DL_ACTIVE: AtomicBool = AtomicBool::new(false);
+static DL_JOB_RUNNING: AtomicBool = AtomicBool::new(false);
 static DL_RECEIVED: AtomicU64 = AtomicU64::new(0);
 static DL_TOTAL: AtomicU64 = AtomicU64::new(0);
+static DL_LAST_ERROR: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn begin_download_progress() {
     DL_RECEIVED.store(0, Ordering::Relaxed);
@@ -38,11 +33,44 @@ pub fn finish_download_progress() {
 
 pub fn download_progress_json() -> Value {
     let total = DL_TOTAL.load(Ordering::Relaxed);
+    let err = DL_LAST_ERROR
+        .lock()
+        .ok()
+        .and_then(|g| g.clone());
     serde_json::json!({
-        "active": DL_ACTIVE.load(Ordering::Relaxed),
+        "active": DL_ACTIVE.load(Ordering::Relaxed) || DL_JOB_RUNNING.load(Ordering::Relaxed),
         "received": DL_RECEIVED.load(Ordering::Relaxed),
         "total": if total > 0 { Some(total) } else { None::<u64> },
+        "error": err,
     })
+}
+
+pub fn try_begin_download_job(expected_total: Option<u64>) -> Result<(), String> {
+    if DL_JOB_RUNNING
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("已有更新正在下载".into());
+    }
+    if let Ok(mut g) = DL_LAST_ERROR.lock() {
+        *g = None;
+    }
+    begin_download_progress();
+    if let Some(t) = expected_total.filter(|n| *n > 0) {
+        DL_TOTAL.store(t, Ordering::Relaxed);
+    }
+    Ok(())
+}
+
+pub fn end_download_job() {
+    finish_download_progress();
+    DL_JOB_RUNNING.store(false, Ordering::SeqCst);
+}
+
+pub fn set_download_job_error(message: String) {
+    if let Ok(mut g) = DL_LAST_ERROR.lock() {
+        *g = Some(message);
+    }
 }
 
 const GITHUB_REPO: &str = "sanhaikeji/yijian-mail";
@@ -55,6 +83,7 @@ pub struct UpdateCheck {
     pub update_available: bool,
     pub release_url: Option<String>,
     pub download_url: Option<String>,
+    pub download_size: Option<u64>,
     pub release_notes: Option<String>,
 }
 
@@ -91,48 +120,42 @@ fn asset_download_url(asset: &Value) -> Option<String> {
         .map(String::from)
 }
 
-fn pick_download_url(assets: &[Value]) -> Option<String> {
+fn asset_byte_size(asset: &Value) -> Option<u64> {
+    asset.get("size").and_then(|v| v.as_u64()).filter(|n| *n > 0)
+}
+
+fn pick_download_asset(assets: &[Value]) -> Option<(String, Option<u64>)> {
+    let pick = |pred: &dyn Fn(&str) -> bool| -> Option<(String, Option<u64>)> {
+        for asset in assets {
+            let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            if !pred(name) {
+                continue;
+            }
+            if let Some(url) = asset_download_url(asset) {
+                return Some((url, asset_byte_size(asset)));
+            }
+        }
+        None
+    };
+
     #[cfg(target_os = "windows")]
     {
-        for asset in assets {
-            let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        if let Some(hit) = pick(&|name| {
             let lower = name.to_ascii_lowercase();
-            if lower.contains("setup") && lower.ends_with(".exe") {
-                if let Some(url) = asset_download_url(asset) {
-                    return Some(url);
-                }
-            }
+            lower.contains("setup") && lower.ends_with(".exe")
+        }) {
+            return Some(hit);
         }
-        for asset in assets {
-            let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
-            if name.to_ascii_lowercase().ends_with(".exe") {
-                if let Some(url) = asset_download_url(asset) {
-                    return Some(url);
-                }
-            }
-        }
+        return pick(&|name| name.to_ascii_lowercase().ends_with(".exe"));
     }
 
     #[cfg(not(target_os = "windows"))]
     {
-        for asset in assets {
-            let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
-            if name.to_ascii_lowercase().ends_with("_amd64.deb") {
-                if let Some(url) = asset_download_url(asset) {
-                    return Some(url);
-                }
-            }
+        if let Some(hit) = pick(&|name| name.to_ascii_lowercase().ends_with("_amd64.deb")) {
+            return Some(hit);
         }
-        for asset in assets {
-            let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
-            if name.to_ascii_lowercase().ends_with(".deb") {
-                if let Some(url) = asset_download_url(asset) {
-                    return Some(url);
-                }
-            }
-        }
+        return pick(&|name| name.to_ascii_lowercase().ends_with(".deb"));
     }
-    None
 }
 
 fn github_agent(current: &str) -> String {
@@ -175,13 +198,16 @@ fn update_check_from_release(body: &Value, current: &str) -> Option<UpdateCheck>
         .and_then(|v| v.as_array())
         .map(|a| a.as_slice())
         .unwrap_or(&[]);
-    let download_url = pick_download_url(assets);
+    let (download_url, download_size) = pick_download_asset(assets)
+        .map(|(u, s)| (Some(u), s))
+        .unwrap_or((None, None));
     Some(UpdateCheck {
         current: current.to_string(),
         latest,
         update_available: true,
         release_url,
         download_url,
+        download_size,
         release_notes,
     })
 }
@@ -237,6 +263,7 @@ pub fn check_for_update() -> Result<UpdateCheck, String> {
                 .and_then(|v| v.as_str())
                 .map(String::from),
             download_url: None,
+            download_size: None,
             release_notes: latest_body
                 .get("body")
                 .and_then(|v| v.as_str())
@@ -253,6 +280,12 @@ pub fn check_for_update() -> Result<UpdateCheck, String> {
         .and_then(|v| v.as_str())
         .unwrap_or(&current);
     let latest = tag.trim_start_matches('v').to_string();
+    let assets = latest_body
+        .get("assets")
+        .and_then(|v| v.as_array())
+        .map(|a| a.as_slice())
+        .unwrap_or(&[]);
+    let picked = pick_download_asset(assets);
     Ok(UpdateCheck {
         current,
         latest,
@@ -261,13 +294,8 @@ pub fn check_for_update() -> Result<UpdateCheck, String> {
             .get("html_url")
             .and_then(|v| v.as_str())
             .map(String::from),
-        download_url: pick_download_url(
-            latest_body
-                .get("assets")
-                .and_then(|v| v.as_array())
-                .map(|a| a.as_slice())
-                .unwrap_or(&[]),
-        ),
+        download_url: picked.as_ref().map(|(u, _)| u.clone()),
+        download_size: picked.and_then(|(_, s)| s),
         release_notes: latest_body
             .get("body")
             .and_then(|v| v.as_str())
@@ -366,13 +394,12 @@ where
         return Err(format!("下载失败 (HTTP {})", response.status()));
     }
 
-    begin_download_progress();
-    let _dl_guard = DownloadProgressGuard;
-
-    let total = response
+    let header_total = response
         .header("Content-Length")
         .and_then(|s| s.parse::<u64>().ok())
         .filter(|n| *n > 0);
+    let preset_total = DL_TOTAL.load(Ordering::Relaxed);
+    let total = header_total.or_else(|| (preset_total > 0).then_some(preset_total));
     on_progress(0, total);
 
     let throttle = Mutex::new((Instant::now(), 0_u64));

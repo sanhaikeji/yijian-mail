@@ -55,6 +55,52 @@ fn get_update_download_progress() -> Value {
     update::download_progress_json()
 }
 
+async fn run_blocking_app_update_download(
+    app: AppHandle,
+    download_url: String,
+    version: String,
+    install: bool,
+) -> Result<update::StagedUpdate, String> {
+    let app_emit = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        update::download_update_package(&download_url, &version, install, |received, total| {
+            emit_update_download_progress(&app_emit, received, total);
+        })
+    })
+    .await
+    .map_err(|e| format!("下载任务失败: {e}"))?
+}
+
+#[tauri::command]
+async fn start_app_update_download(
+    app: AppHandle,
+    download_url: String,
+    version: String,
+    install_on_launch: Option<bool>,
+    download_size: Option<u64>,
+) -> Result<(), String> {
+    update::try_begin_download_job(download_size)?;
+    let install = install_on_launch.unwrap_or(true);
+    tauri::async_runtime::spawn(async move {
+        let result =
+            run_blocking_app_update_download(app.clone(), download_url, version, install).await;
+        update::end_download_job();
+        match result {
+            Ok(staged) => {
+                let _ = app.emit(
+                    "update-download-complete",
+                    json!({ "ok": true, "version": staged.version }),
+                );
+            }
+            Err(err) => {
+                update::set_download_job_error(err.clone());
+                let _ = app.emit("update-download-error", json!({ "message": err }));
+            }
+        }
+    });
+    Ok(())
+}
+
 #[tauri::command]
 async fn download_app_update(
     app: AppHandle,
@@ -63,18 +109,15 @@ async fn download_app_update(
     install_on_launch: Option<bool>,
 ) -> Result<serde_json::Value, String> {
     let install = install_on_launch.unwrap_or(true);
-    let app_emit = app.clone();
-    let staged = tauri::async_runtime::spawn_blocking(move || {
-        update::download_update_package(&download_url, &version, install, |received, total| {
-            emit_update_download_progress(&app_emit, received, total);
-        })
-    })
-    .await
-    .map_err(|e| format!("下载任务失败: {e}"))?;
+    update::try_begin_download_job(None)?;
+    let staged =
+        run_blocking_app_update_download(app.clone(), download_url, version, install).await;
+    update::end_download_job();
     let staged = match staged {
         Ok(s) => s,
         Err(err) => {
             let msg = err.clone();
+            update::set_download_job_error(msg.clone());
             let _ = app.emit("update-download-error", json!({ "message": msg }));
             return Err(err);
         }
@@ -405,6 +448,7 @@ pub fn run() {
             check_app_update,
             get_staged_update_status,
             get_update_download_progress,
+            start_app_update_download,
             download_app_update,
             apply_staged_update_now,
             discard_staged_update,

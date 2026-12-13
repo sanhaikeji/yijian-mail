@@ -1886,7 +1886,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (verLabel && capLabel) verLabel.textContent = capLabel;
     if (capBar) {
       capBar.hidden = false;
-      capBar.style.width = (pct != null && pct > 0 ? pct : received > 0 ? 36 : 0) + '%';
+      capBar.style.width = (pct != null ? pct : received > 0 ? 36 : 0) + '%';
     }
   }
 
@@ -2175,6 +2175,76 @@ html[data-theme="dark"] .icon-moon { display: none; }
     refreshStagedUpdateUi();
   }
 
+  function expectedUpdateDownloadTotal(info) {
+    if (!info) return null;
+    const n = info.downloadSize;
+    if (n == null || n === '') return null;
+    const v = Number(n);
+    return v > 0 ? v : null;
+  }
+
+  function ensureUpdateCapsuleVisible() {
+    const btn = $('#updateBtn');
+    if (btn) btn.hidden = false;
+  }
+
+  async function waitForAppUpdateDownloadComplete(inv) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const finish = (fn) => {
+        if (settled) return;
+        settled = true;
+        clearInterval(timer);
+        fn();
+      };
+      const timer = setInterval(() => {
+        inv('get_update_download_progress')
+          .then(async (p) => {
+            if (p && p.error) {
+              finish(() => reject(new Error(p.error)));
+              return;
+            }
+            if (p && p.active) {
+              setUpdateDownloadProgress(
+                Number(p.received) || 0,
+                p.total != null ? Number(p.total) : null,
+              );
+              return;
+            }
+            const st = await inv('get_staged_update_status');
+            if (st && st.ready) finish(() => resolve(st));
+          })
+          .catch((err) => finish(() => reject(err)));
+      }, 120);
+      const deadline = Date.now() + 45 * 60 * 1000;
+      const watchdog = setInterval(() => {
+        if (Date.now() > deadline) {
+          clearInterval(watchdog);
+          finish(() => reject(new Error('下载超时，请重试')));
+        }
+      }, 5000);
+    });
+  }
+
+  async function runAppUpdateDownload(info) {
+    const inv = tauriInvokeFn();
+    if (!inv || !info || !info.downloadUrl) {
+      throw new Error('无法开始应用内下载');
+    }
+    const totalHint = expectedUpdateDownloadTotal(info);
+    await bindUpdateDownloadProgress();
+    ensureUpdateCapsuleVisible();
+    setUpdateDownloadProgress(0, totalHint);
+    startUpdateProgressPoll();
+    await inv('start_app_update_download', {
+      downloadUrl: info.downloadUrl,
+      version: info.latest,
+      installOnLaunch: prefs.autoUpdate !== false,
+      downloadSize: totalHint,
+    });
+    return waitForAppUpdateDownloadComplete(inv);
+  }
+
   async function pullStagedUpdateStatus() {
     const inv = tauriInvokeFn();
     if (!inv) return;
@@ -2202,9 +2272,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
     silentUpdateDownloadBusy = true;
     clearUpdateDownloadError();
     refreshStagedUpdateUi();
-    await bindUpdateDownloadProgress();
-    setUpdateDownloadProgress(0, null);
-    startUpdateProgressPoll();
     try {
       const st = await inv('get_staged_update_status');
       if (st && st.staged && st.staged.version === info.latest && st.ready) {
@@ -2216,11 +2283,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
         await inv('discard_staged_update');
         updateStagedReady = false;
       }
-      await inv('download_app_update', {
-        downloadUrl: info.downloadUrl,
-        version: info.latest,
-        installOnLaunch: prefs.autoUpdate !== false,
-      });
+      await runAppUpdateDownload(info);
       updateStagedReady = true;
       clearUpdateDownloadError();
       refreshStagedUpdateUi();
@@ -2373,19 +2436,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
     setUpdateUiBusy(true);
     clearUpdateDownloadError();
-    await bindUpdateDownloadProgress();
     await yieldToPaint();
-    hideUpdateDownloadProgress();
-    setUpdateDownloadProgress(0, null);
-    startUpdateProgressPoll();
     try {
       const dlBtn = $('#updateDownloadBtn');
       if (dlBtn) dlBtn.textContent = '下载中…';
-      await inv('download_app_update', {
-        downloadUrl: pendingUpdate.downloadUrl,
-        version: pendingUpdate.latest,
-        installOnLaunch: prefs.autoUpdate !== false,
-      });
+      await runAppUpdateDownload(pendingUpdate);
       updateStagedReady = true;
       clearUpdateDownloadError();
       hideUpdateDownloadProgress();
