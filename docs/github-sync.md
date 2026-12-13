@@ -56,4 +56,17 @@ bash -c 'curl -fsSL https://raw.githubusercontent.com/sanhaikeji/yijian-mail/mai
 sudo dpkg -i yijian-mail_1.2.3_amd64.deb
 ```
 
-维护者在本地打新 Release：`gh release create vX.Y.Z releases/yijian-mail_X.Y.Z_amd64.deb --title "…" --notes "…"`
+## 发版（维护者必看）
+
+**只推 Origin 不会触发 GitHub Release / Windows CI。** 打 tag 或发版时要同时推到 `github`：
+
+```bash
+npm run test:mail
+npm run build:deb
+bash scripts/push-remotes.sh vX.Y.Z    # 同时推 origin + github 的 main 与 tag
+bash scripts/create-github-release.sh  # 上传 deb；exe 由 CI 自动挂上
+```
+
+或手动：`git push github main` 与 `git push github vX.Y.Z`。
+
+当前：**[Releases](https://github.com/sanhaikeji/yijian-mail/releases)** · 最新见 `package.json` 版本号。

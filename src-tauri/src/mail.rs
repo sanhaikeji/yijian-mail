@@ -4,6 +4,7 @@ use imap::types::Flag;
 use imap::Session;
 use lettre::message::SinglePart;
 use lettre::transport::smtp::authentication::Credentials;
+use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{Message, SmtpTransport, Transport};
 use mailparse::MailHeaderMap;
 use native_tls::TlsConnector;
@@ -537,17 +538,27 @@ pub fn send_mail(state: &mut AppState, to: &str, subject: &str, body: &str) -> R
         .map_err(|e| e.to_string())?;
 
     let creds = Credentials::new(account.email.clone(), account.password.clone());
-    let mailer = if account.smtp.secure {
-        SmtpTransport::relay(&account.smtp.host)
+    let host = account.smtp.host.clone();
+    let port = account.smtp.port;
+    let mailer = if account.smtp.secure && port == 465 {
+        let tls = TlsParameters::new(host.clone()).map_err(|e| e.to_string())?;
+        SmtpTransport::relay(&host)
+            .map_err(|e| e.to_string())?
+            .port(port)
+            .tls(Tls::Wrapper(tls))
+            .credentials(creds)
+            .build()
+    } else if account.smtp.secure {
+        SmtpTransport::relay(&host)
             .map_err(|e| e.to_string())?
             .credentials(creds)
-            .port(account.smtp.port)
+            .port(port)
             .build()
     } else {
-        SmtpTransport::starttls_relay(&account.smtp.host)
+        SmtpTransport::starttls_relay(&host)
             .map_err(|e| e.to_string())?
             .credentials(creds)
-            .port(account.smtp.port)
+            .port(port)
             .build()
     };
     mailer.send(&email).map_err(|e| format!("发送失败: {e}"))?;
