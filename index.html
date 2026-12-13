@@ -1351,6 +1351,8 @@ kbd {
 }
 .account-field input:focus, .account-field select:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
 .account-hint { font-size: 11px; color: var(--fg-3); margin: -4px 0 var(--sp-3); line-height: 1.5; }
+.account-oauth-fallback { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.account-oauth-fallback input { width: 100%; font-size: 11px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: var(--fg-2); }
 .account-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
 .account-actions { display: flex; gap: 8px; margin-top: var(--sp-2); }
 .account-actions .grow { flex: 1; }
@@ -2044,6 +2046,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
     </div>
     <div class="account-field" id="acctOauthRow" hidden>
       <button class="btn btn-primary grow" id="acctOauthBtn" type="button">使用浏览器登录</button>
+      <p class="account-hint" id="acctOauthProxyHint" hidden>若浏览器出现 <code>ERR_SOCKS_CONNECTION_FAILED</code>，说明走了 SOCKS 代理。可点「复制登录链接」到无代理/直连浏览器打开，或暂时关闭 VPN/系统代理后重试。</p>
+      <div class="account-oauth-fallback" id="acctOauthFallback" hidden>
+        <input type="text" id="acctOauthUrl" readonly aria-label="Google 登录链接" placeholder="登录链接">
+        <button class="btn btn-ghost btn-sm" type="button" id="acctOauthCopy">复制登录链接</button>
+      </div>
     </div>
     <div class="account-field">
       <label for="acctName">显示名称（可选）</label>
@@ -5074,7 +5081,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   const ACCT_HINTS = {
     qq: '需在 QQ 邮箱设置中开启 IMAP/SMTP，并使用授权码作为密码。',
     netease163: '请使用网易邮箱的客户端授权密码。',
-    gmail: '点下方按钮，在浏览器里用 Google 账号授权。不用再填应用专用密码。',
+    gmail: '点下方按钮在浏览器授权。若开 VPN/系统代理出现 SOCKS 错误，请复制登录链接到直连浏览器，或暂时关闭代理。',
     outlook: 'Microsoft 请使用应用密码，并确认已允许 IMAP/SMTP。浏览器一键登录暂未开放。',
     custom: '填写你的 IMAP/SMTP 服务器地址。'
   };
@@ -5224,8 +5231,12 @@ html[data-theme="dark"] .icon-moon { display: none; }
       const passRow = $('#acctPassRow');
       const oauthRow = $('#acctOauthRow');
       const saveBtn = $('#acctSave');
+      const proxyHint = $('#acctOauthProxyHint');
+      const oauthFallback = $('#acctOauthFallback');
       if (passRow) passRow.hidden = oauth;
       if (oauthRow) oauthRow.hidden = !oauth;
+      if (proxyHint) proxyHint.hidden = !oauth;
+      if (oauthFallback) oauthFallback.hidden = true;
       if (saveBtn) saveBtn.hidden = oauth;
       const oauthBtn = $('#acctOauthBtn');
       if (oauthBtn) {
@@ -5246,7 +5257,19 @@ html[data-theme="dark"] .icon-moon { display: none; }
       }
       const btn = $('#acctOauthBtn');
       if (btn) btn.disabled = true;
-      inv('oauth_sign_in', { provider: preset.value })
+      inv('oauth_prepare', { provider: preset.value })
+        .then(prep => {
+          const url = prep && prep.authorizeUrl ? String(prep.authorizeUrl) : '';
+          const urlInput = $('#acctOauthUrl');
+          const fallback = $('#acctOauthFallback');
+          if (urlInput && url) urlInput.value = url;
+          if (fallback && url) fallback.hidden = false;
+          if (url) {
+            return inv('open_oauth_url', { url }).catch(() => null).then(() => prep);
+          }
+          return prep;
+        })
+        .then(() => inv('oauth_complete', { provider: preset.value }))
         .then(res => apiJson('/account', {
           method: 'POST',
           body: JSON.stringify({
@@ -5273,6 +5296,25 @@ html[data-theme="dark"] .icon-moon { display: none; }
           errEl.textContent = (err && err.message) || String(err);
         })
         .finally(() => { if (btn) btn.disabled = false; });
+    });
+
+    $('#acctOauthCopy')?.addEventListener('click', async () => {
+      const url = ($('#acctOauthUrl') && $('#acctOauthUrl').value) || '';
+      if (!url) {
+        toast('请先点「使用 Google 账号登录」生成链接', { tone: 'alert' });
+        return;
+      }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(url);
+        } else {
+          $('#acctOauthUrl').select();
+          document.execCommand('copy');
+        }
+        toast('已复制登录链接，请在可访问 Google 的浏览器中打开');
+      } catch {
+        toast('复制失败，请手动选中链接复制', { tone: 'alert' });
+      }
     });
 
     $('#acctSave').addEventListener('click', () => {

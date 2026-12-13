@@ -253,7 +253,31 @@ fn open_external_url(url: String) -> Result<(), String> {
     if !trimmed.starts_with("https://") {
         return Err("仅允许打开 https 链接".into());
     }
+    if trimmed.contains("accounts.google.com/o/oauth2")
+        || trimmed.contains("login.microsoftonline.com")
+    {
+        return oauth::open_oauth_in_browser(trimmed);
+    }
     open::that(trimmed).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_oauth_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("https://") {
+        return Err("仅允许打开 https 登录链接".into());
+    }
+    oauth::open_oauth_in_browser(trimmed)
+}
+
+#[tauri::command]
+fn oauth_prepare(provider: String) -> Result<serde_json::Value, String> {
+    oauth::oauth_prepare(provider.trim())
+}
+
+#[tauri::command]
+fn oauth_complete(provider: String) -> Result<serde_json::Value, String> {
+    oauth::oauth_complete(provider.trim())
 }
 
 #[tauri::command]
@@ -633,6 +657,9 @@ pub fn run() {
             save_mail_attachment,
             otp_ai_extract,
             open_external_url,
+            open_oauth_url,
+            oauth_prepare,
+            oauth_complete,
             oauth_sign_in
         ])
         .run(tauri::generate_context!())

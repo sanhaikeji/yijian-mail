@@ -8,7 +8,125 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+struct PendingOauth {
+    listener: TcpListener,
+    verifier: String,
+    client_id: String,
+    token_url: String,
+    provider_key: String,
+    redirect: String,
+}
+
+static PENDING_OAUTH: Mutex<Option<PendingOauth>> = Mutex::new(None);
+
+/// 尽量用「不经系统 SOCKS/HTTP 代理」的方式打开 OAuth 页（常见 ERR_SOCKS_CONNECTION_FAILED）。
+pub fn open_oauth_in_browser(url: &str) -> Result<(), String> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Err("登录链接为空".into());
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        for bin in [
+            "google-chrome-stable",
+            "google-chrome",
+            "chromium-browser",
+            "chromium",
+            "brave-browser",
+            "microsoft-edge",
+            "microsoft-edge-stable",
+        ] {
+            if try_chrome_direct(bin, url) {
+                return Ok(());
+            }
+        }
+        if Command::new("xdg-open")
+            .env("NO_PROXY", "*")
+            .env("no_proxy", "*")
+            .env_remove("ALL_PROXY")
+            .env_remove("all_proxy")
+            .env_remove("HTTP_PROXY")
+            .env_remove("http_proxy")
+            .env_remove("HTTPS_PROXY")
+            .env_remove("https_proxy")
+            .env_remove("SOCKS_PROXY")
+            .env_remove("socks_proxy")
+            .arg(url)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .is_ok()
+        {
+            return Ok(());
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        for app in ["Google Chrome", "Chromium", "Microsoft Edge", "Brave Browser"] {
+            if Command::new("open")
+                .args([
+                    "-na",
+                    app,
+                    "--args",
+                    "--proxy-server=direct://",
+                    "--new-window",
+                    url,
+                ])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        for bin in [
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        ] {
+            if std::path::Path::new(bin).exists() && try_chrome_direct(bin, url) {
+                return Ok(());
+            }
+        }
+    }
+
+    open::that(url).map_err(|e| format!("无法打开浏览器（若使用 VPN/代理，请尝试复制登录链接到无代理浏览器）: {e}"))
+}
+
+#[cfg(any(unix, windows))]
+fn try_chrome_direct(program: &str, url: &str) -> bool {
+    Command::new(program)
+        .args(["--proxy-server=direct://", "--new-window", url])
+        .env("NO_PROXY", "*")
+        .env("no_proxy", "*")
+        .env_remove("ALL_PROXY")
+        .env_remove("all_proxy")
+        .env_remove("HTTP_PROXY")
+        .env_remove("http_proxy")
+        .env_remove("HTTPS_PROXY")
+        .env_remove("https_proxy")
+        .env_remove("SOCKS_PROXY")
+        .env_remove("socks_proxy")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .is_ok()
+}
 
 #[derive(Debug, Deserialize)]
 struct OauthApps {
@@ -164,9 +282,16 @@ fn wait_for_code(listener: TcpListener) -> Result<String, String> {
     }
 }
 
-pub fn sign_in(provider: &str) -> Result<Value, String> {
-    let apps = load_apps();
-    let (client_id, auth_url, token_url, scope) = match provider {
+struct OauthEndpoints {
+    client_id: String,
+    auth_url: &'static str,
+    token_url: &'static str,
+    scope: &'static str,
+    provider_key: String,
+}
+
+fn oauth_endpoints(provider: &str, apps: &OauthApps) -> Result<OauthEndpoints, String> {
+    match provider {
         "gmail" | "google" => {
             if apps.google_client_id.trim().is_empty() {
                 return Err(missing_client(
@@ -175,12 +300,13 @@ pub fn sign_in(provider: &str) -> Result<Value, String> {
                     "https://console.cloud.google.com/apis/credentials",
                 ));
             }
-            (
-                apps.google_client_id.trim().to_string(),
-                "https://accounts.google.com/o/oauth2/v2/auth",
-                "https://oauth2.googleapis.com/token",
-                "openid email https://mail.google.com/",
-            )
+            Ok(OauthEndpoints {
+                client_id: apps.google_client_id.trim().to_string(),
+                auth_url: "https://accounts.google.com/o/oauth2/v2/auth",
+                token_url: "https://oauth2.googleapis.com/token",
+                scope: "openid email https://mail.google.com/",
+                provider_key: "gmail".into(),
+            })
         }
         "outlook" | "microsoft" => {
             if apps.microsoft_client_id.trim().is_empty() {
@@ -190,38 +316,79 @@ pub fn sign_in(provider: &str) -> Result<Value, String> {
                     "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
                 ));
             }
-            (
-                apps.microsoft_client_id.trim().to_string(),
-                "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
-                "https://login.microsoftonline.com/common/oauth2/v2.0/token",
-                "offline_access openid email https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send",
-            )
+            Ok(OauthEndpoints {
+                client_id: apps.microsoft_client_id.trim().to_string(),
+                auth_url: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+                token_url: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+                scope: "offline_access openid email https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send",
+                provider_key: "outlook".into(),
+            })
         }
-        _ => return Err("仅支持 Google 与 Outlook".into()),
-    };
+        _ => Err("仅支持 Google 与 Outlook".into()),
+    }
+}
 
+pub fn oauth_prepare(provider: &str) -> Result<Value, String> {
+    let apps = load_apps();
+    let ep = oauth_endpoints(provider, &apps)?;
     let listener = TcpListener::bind("127.0.0.1:45821")
         .map_err(|e| format!("登录回调端口 45821 被占用: {e}"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let redirect = format!("http://127.0.0.1:{port}/callback");
     let verifier = random_verifier()?;
-    let url = format!(
-        "{auth_url}?client_id={}&redirect_uri={}&response_type=code&scope={}&code_challenge={}&code_challenge_method=S256&access_type=offline&prompt=consent",
-        urlencoding::encode(&client_id),
+    let authorize_url = format!(
+        "{}?client_id={}&redirect_uri={}&response_type=code&scope={}&code_challenge={}&code_challenge_method=S256&access_type=offline&prompt=consent",
+        ep.auth_url,
+        urlencoding::encode(&ep.client_id),
         urlencoding::encode(&redirect),
-        urlencoding::encode(scope),
+        urlencoding::encode(ep.scope),
         urlencoding::encode(&challenge(&verifier)),
     );
-    open::that(&url).map_err(|e| format!("无法打开浏览器: {e}"))?;
-    let code = wait_for_code(listener)?;
+    let pending = PendingOauth {
+        listener,
+        verifier,
+        client_id: ep.client_id,
+        token_url: ep.token_url.to_string(),
+        provider_key: ep.provider_key,
+        redirect,
+        authorize_url: authorize_url.clone(),
+    };
+    let mut guard = PENDING_OAUTH
+        .lock()
+        .map_err(|_| "登录状态锁不可用".to_string())?;
+    *guard = Some(pending);
+    Ok(json!({
+        "authorizeUrl": authorize_url,
+        "hint": "若浏览器报 SOCKS/代理错误，请用下方「复制登录链接」在无代理浏览器打开，或暂时关闭系统代理/VPN。",
+    }))
+}
+
+pub fn oauth_complete(provider: &str) -> Result<Value, String> {
+    let mut guard = PENDING_OAUTH
+        .lock()
+        .map_err(|_| "登录状态锁不可用".to_string())?;
+    let pending = guard.take().ok_or("请先点击「使用 Google 账号登录」开始授权")?;
+    let expect = if provider.starts_with('o') || provider == "microsoft" {
+        "outlook"
+    } else {
+        "gmail"
+    };
+    if pending.provider_key != expect {
+        return Err("登录会话与邮箱类型不一致，请重新开始".into());
+    }
+    finish_oauth_exchange(pending, expect)
+}
+
+fn finish_oauth_exchange(pending: PendingOauth, provider_label: &str) -> Result<Value, String> {
+    let code = wait_for_code(pending.listener)?;
     let body = format!(
         "client_id={}&code={}&redirect_uri={}&grant_type=authorization_code&code_verifier={}",
-        urlencoding::encode(&client_id),
+        urlencoding::encode(&pending.client_id),
         urlencoding::encode(&code),
-        urlencoding::encode(&redirect),
-        urlencoding::encode(&verifier),
+        urlencoding::encode(&pending.redirect),
+        urlencoding::encode(&pending.verifier),
     );
-    let token = form_post(token_url, &body)?;
+    let token = form_post(&pending.token_url, &body)?;
     let access = token["access_token"]
         .as_str()
         .ok_or("登录响应里没有 access_token")?
@@ -230,7 +397,7 @@ pub fn sign_in(provider: &str) -> Result<Value, String> {
     if refresh.is_empty() {
         return Err("没有拿到 refresh_token。请在同意页勾选离线访问后重试。".into());
     }
-    let email = if provider.starts_with('g') || provider == "google" {
+    let email = if provider_label == "gmail" {
         let profile = auth_get("https://www.googleapis.com/oauth2/v2/userinfo", &access)?;
         profile["email"].as_str().unwrap_or("").to_string()
     } else {
@@ -248,8 +415,17 @@ pub fn sign_in(provider: &str) -> Result<Value, String> {
     Ok(json!({
         "email": email,
         "refreshToken": refresh,
-        "provider": if provider == "outlook" || provider == "microsoft" { "outlook" } else { "gmail" },
+        "provider": provider_label,
     }))
+}
+
+pub fn sign_in(provider: &str) -> Result<Value, String> {
+    let prep = oauth_prepare(provider)?;
+    let url = prep["authorizeUrl"]
+        .as_str()
+        .ok_or("无法生成登录链接")?;
+    open_oauth_in_browser(url)?;
+    oauth_complete(provider)
 }
 
 fn missing_client(name: &str, field: &str, console: &str) -> String {
