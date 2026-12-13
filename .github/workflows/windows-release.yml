@@ -38,6 +38,7 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          shared-key: release-windows
 
       - name: Install npm dependencies
         run: npm ci

@@ -15,7 +15,7 @@
     "electron:dev": "concurrently -k \"npm run dev\" \"wait-on http://127.0.0.1:4317 && electron .\"",
     "electron:pack": "npm run build && electron-builder --linux",
     "tauri": "tauri",
-    "build:deb": "npm run tauri build -- --bundles deb && node scripts/stage-deb.js",
+    "build:deb": "bash -c 'source scripts/apply-fast-rust-linker.sh && npm run tauri build -- --bundles deb && node scripts/stage-deb.js'",
     "build:win": "npm run tauri build -- --bundles nsis",
     "tauri:dev": "tauri dev"
   },

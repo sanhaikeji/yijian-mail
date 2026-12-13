@@ -45,6 +45,8 @@ sudo apt-get install -y libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0 libgtk-3-
 sudo dpkg -i yijian-mail_1.1.1_amd64.deb
 ```
 
+打 deb / CI 编译加速说明见 [docs/build-performance.md](docs/build-performance.md)。
+
 ## 快速开始（开发）
 
 ```bash

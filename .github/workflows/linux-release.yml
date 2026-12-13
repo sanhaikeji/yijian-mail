@@ -32,7 +32,7 @@ jobs:
           cache: npm
 
       - name: Install Linux build deps
-        run: bash scripts/install-linux-deps.sh
+        run: bash scripts/install-linux-build-deps.sh
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -40,12 +40,16 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          shared-key: release-linux
 
       - name: Install npm dependencies
         run: npm ci
 
       - name: Build deb
-        run: npm run build:deb
+        run: |
+          # shellcheck source=/dev/null
+          source scripts/apply-fast-rust-linker.sh
+          npm run build:deb
 
       - name: Publish deb to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')

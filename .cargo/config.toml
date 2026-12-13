@@ -1,0 +1,2 @@
+# 在已安装 mold 的环境，可在 shell 中 source scripts/apply-fast-rust-linker.sh 设置 RUSTFLAGS。
+# 无 mold 时不改链接器，保持默认可移植构建。

@@ -2,6 +2,12 @@
 
 本文件记录每个对外版本的变更。发布 GitHub Release 时会读取对应版本说明（见 `releases/notes/`）。
 
+## [未发版] — 构建
+
+### 改进
+- Release 编译：`thin` LTO + 16 个 codegen 单元，缩短 `tauri build`；可选 `release-small` 极限体积配置。
+- 打 deb：复用根目录 `target` / `node_modules`；可选 mold/lld 链接器；CI 安装 mold 并加强 rust-cache。
+
 ## [1.2.25] — 2026-12-13
 
 ### 修复

@@ -29,5 +29,12 @@ urlencoding = "2"
 
 [profile.release]
 strip = true
+# thin LTO + 多 codegen 单元：显著缩短 release 编译/链接，体积略增，运行时差异可忽略
+lto = "thin"
+codegen-units = 16
+
+# 需要极限体积时手动：cargo build --profile release-small
+[profile.release-small]
+inherits = "release"
 lto = true
 codegen-units = 1
