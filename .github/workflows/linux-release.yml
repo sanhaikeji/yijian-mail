@@ -24,6 +24,11 @@ jobs:
           if [[ -f "$notes" ]]; then
             echo "body_path=$notes" >> "$GITHUB_OUTPUT"
           fi
+          if [[ "$ver" =~ -(beta|rc|alpha) ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -56,6 +61,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: releases/yijian-mail_${{ steps.meta.outputs.ver }}_amd64.deb
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.meta.outputs.prerelease != 'true' }}
           generate_release_notes: false
           append_body: false
           body_path: ${{ steps.meta.outputs.body_path }}

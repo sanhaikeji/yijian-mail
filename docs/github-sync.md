@@ -62,10 +62,12 @@ sudo dpkg -i yijian-mail_1.2.3_amd64.deb
 
 ```bash
 npm run test:mail
-npm run build:deb
 bash scripts/push-remotes.sh vX.Y.Z    # 同时推 origin + github 的 main 与 tag
-bash scripts/create-github-release.sh  # 上传 deb；exe 由 CI 自动挂上
+bash scripts/release-linux-from-agent.sh   # Linux：本地 ~1min 打 deb 并 gh 上传（推荐）
+# 或：npm run build:deb && bash scripts/create-github-release.sh
 ```
+
+在 **Cloud Agent / 本机 Linux** 上发版可先打 tag 推送，再执行 `release-linux-from-agent.sh`，无需等 GitHub Linux CI。Windows `Setup.exe` 仍由 tag 触发 [Windows Release](https://github.com/sanhaikeji/yijian-mail/actions/workflows/windows-release.yml) 上传。
 
 或手动：`git push github main` 与 `git push github vX.Y.Z`。
 

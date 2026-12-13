@@ -212,10 +212,6 @@ fn sync_legacy_account_file(account: &Account) -> Result<(), String> {
     write_private_json(&config_path(), account)
 }
 
-pub fn save_account(account: &Account) -> Result<(), String> {
-    upsert_account(account.clone()).map(|_| ())
-}
-
 pub fn switch_active_account(id: &str) -> Result<Account, String> {
     let mut store = load_accounts_store_raw();
     let entry = store

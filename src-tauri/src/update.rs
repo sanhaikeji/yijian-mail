@@ -105,10 +105,6 @@ struct ParsedVersion {
     prerelease: String,
 }
 
-pub fn parse_version(raw: &str) -> Option<(u32, u32, u32)> {
-    parse_version_full(raw).map(|p| (p.major, p.minor, p.patch))
-}
-
 fn parse_version_full(raw: &str) -> Option<ParsedVersion> {
     let s = raw.trim().trim_start_matches('v').trim_start_matches('V');
     let (base, prerelease) = match s.split_once('-') {
@@ -417,10 +413,6 @@ pub fn check_for_update_channel(
         return check_release_by_version(target, channel);
     }
     check_for_update_inner(channel)
-}
-
-pub fn check_for_update() -> Result<UpdateCheck, String> {
-    check_for_update_inner("stable")
 }
 
 fn check_for_update_inner(channel: &str) -> Result<UpdateCheck, String> {

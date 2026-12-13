@@ -26,11 +26,26 @@ bash scripts/install-linux-deps.sh
 sudo dpkg -i yijian-mail_${VERSION}_amd64.deb
 \`\`\`
 EOF
+PRERELEASE_ARGS=()
+if [[ "$(bash scripts/release-prerelease-flag.sh "$VERSION")" == "true" ]]; then
+  PRERELEASE_ARGS=(--prerelease)
+fi
+OFFICIAL_NOTES="releases/notes/${VERSION}.md"
 if gh release view "$TAG" --repo sanhaikeji/yijian-mail &>/dev/null; then
   gh release upload "$TAG" "$DEB" --repo sanhaikeji/yijian-mail --clobber
+  if ((${#PRERELEASE_ARGS[@]})); then
+    gh release edit "$TAG" --repo sanhaikeji/yijian-mail --prerelease
+  fi
   echo "已向已有 Release $TAG 上传 deb"
 else
-  gh release create "$TAG" "$DEB" --repo sanhaikeji/yijian-mail --title "$TAG" --notes-file "$NOTES_FILE"
+  CREATE_ARGS=(release create "$TAG" "$DEB" --repo sanhaikeji/yijian-mail --title "$TAG")
+  if [[ -f "$OFFICIAL_NOTES" ]]; then
+    CREATE_ARGS+=(--notes-file "$OFFICIAL_NOTES")
+  else
+    CREATE_ARGS+=(--notes-file "$NOTES_FILE")
+  fi
+  CREATE_ARGS+=("${PRERELEASE_ARGS[@]}")
+  gh "${CREATE_ARGS[@]}"
   echo "已创建 Release $TAG"
 fi
 rm -f "$NOTES_FILE"
