@@ -89,9 +89,13 @@ export function mapMessageToUi({
     tone: "system",
     time: formatDateLabel(date),
     to: toAddr.includes("@") ? toAddr.split("@")[0] : toAddr || "我",
-    text: bodyParagraphs.length ? bodyParagraphs : html ? ["(HTML 邮件，请在客户端查看原始内容)"] : [snippet || "(空正文)"],
+    text: html
+      ? null
+      : bodyParagraphs.length
+        ? bodyParagraphs
+        : [snippet || "(空正文)"],
   };
-  if (html && !text) msg.html = sanitizeMailHtml(html);
+  if (html) msg.html = sanitizeMailHtml(html);
 
   return {
     id,
