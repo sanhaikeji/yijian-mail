@@ -15,6 +15,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Release version from tag
+        id: meta
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          notes="releases/notes/${ver}.md"
+          if [[ -f "$notes" ]]; then
+            echo "body_path=$notes" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -42,6 +52,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: releases/yijian-mail_*_amd64.deb
-          generate_release_notes: true
+          generate_release_notes: false
+          append_body: false
+          body_path: ${{ steps.meta.outputs.body_path }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

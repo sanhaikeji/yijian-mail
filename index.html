@@ -4845,6 +4845,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     bindEvents();
     refreshAppVersionLabel();
     if (tauriInvokeFn()) {
+      await bindUpdateDownloadProgress();
       await pullStagedUpdateStatus();
       runUpdateCheck({ silent: true });
     }

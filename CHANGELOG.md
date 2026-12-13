@@ -2,6 +2,15 @@
 
 本文件记录每个对外版本的变更。发布 GitHub Release 时会读取对应版本说明（见 `releases/notes/`）。
 
+## [1.2.24] — 2026-12-13
+
+### 修复
+- GitHub Release 重复执行 `publish-github-release.sh` 时 deb 上传 422（已存在则跳过或按需替换）。
+- Actions 发版不再用 `generate_release_notes` 覆盖中文 Release 正文；有 `releases/notes/X.Y.Z.md` 时作为说明。
+
+### 改进
+- 应用启动时先绑定更新下载进度事件，再静默检查更新，避免首屏后台下载丢进度。
+
 ## [1.2.23] — 2026-12-13
 
 ### 新增
