@@ -3,6 +3,8 @@ use serde_json::Value;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Instant;
 
 const GITHUB_REPO: &str = "sanhaikeji/yijian-mail";
 
@@ -234,6 +236,31 @@ where
         .filter(|n| *n > 0);
     on_progress(0, total);
 
+    let throttle = Mutex::new((Instant::now(), 0_u64));
+    let mut emit_progress = |received: u64, done: bool| {
+        let mut gate = throttle.lock().ok();
+        let should = if done {
+            true
+        } else if let Some(ref mut g) = gate {
+            if received == 0 {
+                true
+            } else if g.1 == 0 || received.saturating_sub(g.1) >= 256 * 1024 {
+                true
+            } else {
+                g.0.elapsed().as_millis() >= 100
+            }
+        } else {
+            true
+        };
+        if should {
+            if let Some(ref mut g) = gate {
+                g.0 = Instant::now();
+                g.1 = received;
+            }
+            on_progress(received, total);
+        }
+    };
+
     let mut reader = response.into_reader();
     let mut file = File::create(&dest).map_err(|e| e.to_string())?;
     let mut buffer = [0_u8; 65536];
@@ -245,8 +272,9 @@ where
         }
         file.write_all(&buffer[..n]).map_err(|e| e.to_string())?;
         received += n as u64;
-        on_progress(received, total);
+        emit_progress(received, false);
     }
+    emit_progress(received, true);
     file.sync_all().map_err(|e| e.to_string())?;
 
     let meta = fs::metadata(&dest).map_err(|e| e.to_string())?;

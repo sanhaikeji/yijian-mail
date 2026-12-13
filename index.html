@@ -424,6 +424,17 @@ kbd {
 .update-capsule.is-staged { border-color: color-mix(in srgb, #22c55e 40%, var(--line)); }
 .update-capsule.is-staged .update-capsule-dot { background: #22c55e; box-shadow: 0 0 0 2px color-mix(in srgb, #22c55e 25%, transparent); }
 .update-capsule.is-busy .update-capsule-dot { background: var(--fg-3); animation: update-dot-pulse 1.2s ease-in-out infinite; }
+.update-capsule.is-downloading { position: relative; overflow: hidden; border-color: color-mix(in srgb, #3b82f6 40%, var(--line)); color: var(--fg); }
+.update-capsule.is-downloading .update-capsule-dot { background: #3b82f6; animation: none; opacity: 1; transform: none; }
+.update-capsule-dl-bar {
+  position: absolute; left: 0; bottom: 0; height: 2px; width: 0%;
+  background: color-mix(in srgb, #3b82f6 75%, transparent);
+  pointer-events: none;
+  transition: width 0.12s ease-out;
+}
+.app.rail-collapsed .update-capsule.is-downloading .update-capsule-dot {
+  box-shadow: 0 0 0 2px color-mix(in srgb, #3b82f6 30%, transparent);
+}
 @keyframes update-dot-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.45; transform: scale(0.85); }
@@ -1410,6 +1421,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
         <button type="button" class="update-capsule" id="updateBtn" hidden aria-expanded="false" aria-controls="updatePop" aria-label="有新版本可更新">
           <span class="update-capsule-dot" aria-hidden="true"></span>
           <span class="update-capsule-label" id="updateVerLabel">v0.0.0</span>
+          <span class="update-capsule-dl-bar" id="updateCapsuleDlBar" hidden aria-hidden="true"></span>
         </button>
         <button class="icon-btn" id="railToggle" data-tip="折叠功能栏" aria-label="折叠或展开功能栏" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-panel"></use></svg></button>
         <button class="icon-btn" id="themeBtn" data-tip="切换主题" aria-label="切换深浅主题"><svg class="ic" id="themeGlyph" aria-hidden="true"><use href="#i-moon"></use></svg></button>
@@ -1801,11 +1813,48 @@ html[data-theme="dark"] .icon-moon { display: none; }
   let silentUpdateDownloadBusy = false;
   let updateOpBusy = false;
   let updateProgressBound = false;
+  let updateDownloadActive = false;
 
   function formatDlBytes(n) {
     if (!n || n < 0) return '';
     if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KB';
     return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function applyUpdateCapsuleProgress(received, total, { pct, capLabel } = {}) {
+    updateDownloadActive = true;
+    const btn = $('#updateBtn');
+    const verLabel = $('#updateVerLabel');
+    const capBar = $('#updateCapsuleDlBar');
+    if (btn) {
+      btn.hidden = false;
+      btn.classList.add('is-downloading', 'is-busy');
+      btn.classList.remove('is-staged');
+      btn.setAttribute('aria-busy', 'true');
+      const hint = capLabel && total && total > 0
+        ? `正在下载更新 ${capLabel}（${formatDlBytes(received)} / ${formatDlBytes(total)}）`
+        : capLabel
+          ? `正在下载更新 ${capLabel}`
+          : '正在下载更新…';
+      btn.setAttribute('aria-label', hint);
+      setUpdateCapsuleHint(btn, hint);
+    }
+    if (verLabel && capLabel) verLabel.textContent = capLabel;
+    if (capBar) {
+      capBar.hidden = false;
+      capBar.style.width = (pct != null && pct > 0 ? pct : received > 0 ? 36 : 0) + '%';
+    }
+  }
+
+  function clearUpdateCapsuleProgress() {
+    updateDownloadActive = false;
+    const capBar = $('#updateCapsuleDlBar');
+    const btn = $('#updateBtn');
+    if (capBar) {
+      capBar.hidden = true;
+      capBar.style.width = '0%';
+    }
+    if (btn) btn.classList.remove('is-downloading');
   }
 
   function setUpdateDownloadProgress(received, total) {
@@ -1816,18 +1865,23 @@ html[data-theme="dark"] .icon-moon { display: none; }
     wrap.hidden = false;
     let pct = 0;
     let label = '下载中…';
+    let capLabel = '…';
     if (total && total > 0) {
       pct = Math.min(100, Math.round((received / total) * 100));
       label = pct + '% · ' + formatDlBytes(received) + ' / ' + formatDlBytes(total);
+      capLabel = pct + '%';
     } else if (received > 0) {
       label = formatDlBytes(received) + ' 已下载';
+      capLabel = formatDlBytes(received);
       pct = 0;
       fill.style.width = '38%';
       pctEl.textContent = label;
+      applyUpdateCapsuleProgress(received, total, { pct: 36, capLabel });
       return;
     }
     fill.style.width = pct + '%';
     pctEl.textContent = label;
+    applyUpdateCapsuleProgress(received, total, { pct, capLabel });
   }
 
   function hideUpdateDownloadProgress() {
@@ -1841,6 +1895,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
   function resetUpdateDownloadUi() {
     hideUpdateDownloadProgress();
+    clearUpdateCapsuleProgress();
     updateOpBusy = false;
     const b = $('#updateDownloadBtn');
     if (b) b.textContent = '应用内下载';
@@ -1850,16 +1905,31 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
   async function bindUpdateDownloadProgress() {
     if (updateProgressBound) return;
-    const ev = window.__TAURI__ && window.__TAURI__.event;
-    if (!ev || typeof ev.listen !== 'function') return;
-    updateProgressBound = true;
-    await ev.listen('update-download-progress', (e) => {
+    const onProgress = (e) => {
       const p = (e && e.payload) || {};
       setUpdateDownloadProgress(Number(p.received) || 0, p.total != null ? Number(p.total) : null);
-    });
-    await ev.listen('update-download-complete', () => {
-      resetUpdateDownloadUi();
-    });
+    };
+    const onComplete = () => {
+      if (!silentUpdateDownloadBusy) resetUpdateDownloadUi();
+      else {
+        hideUpdateDownloadProgress();
+        clearUpdateCapsuleProgress();
+        refreshStagedUpdateUi();
+      }
+    };
+    const ev = window.__TAURI__ && window.__TAURI__.event;
+    if (ev && typeof ev.listen === 'function') {
+      updateProgressBound = true;
+      await ev.listen('update-download-progress', onProgress);
+      await ev.listen('update-download-complete', onComplete);
+      return;
+    }
+    const internal = window.__TAURI_INTERNALS__;
+    if (internal && typeof internal.listen === 'function') {
+      updateProgressBound = true;
+      await internal.listen('update-download-progress', onProgress);
+      await internal.listen('update-download-complete', onComplete);
+    }
   }
 
   async function readAppVersion() {
@@ -1920,12 +1990,15 @@ html[data-theme="dark"] .icon-moon { display: none; }
     const verLabel = $('#updateVerLabel');
     if (!btn || !verLabel) return;
     btn.hidden = false;
-    btn.classList.toggle('is-new', !!highlight);
-    btn.classList.toggle('is-staged', !!staged);
-    btn.classList.toggle('is-busy', !!busy);
-    verLabel.textContent = 'v' + version;
-    btn.setAttribute('aria-label', '更新 v' + version);
-    if (hint) setUpdateCapsuleHint(btn, hint);
+    btn.classList.toggle('is-new', !!highlight && !updateDownloadActive);
+    btn.classList.toggle('is-staged', !!staged && !updateDownloadActive);
+    btn.classList.toggle('is-busy', !!busy || updateDownloadActive);
+    if (!updateDownloadActive) {
+      btn.classList.remove('is-downloading');
+      verLabel.textContent = 'v' + version;
+      btn.setAttribute('aria-label', '更新 v' + version);
+    }
+    if (hint && !updateDownloadActive) setUpdateCapsuleHint(btn, hint);
   }
 
   function showUpdateBadge(info, { openPop } = {}) {
@@ -1966,8 +2039,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
         hint = prefs.autoUpdate !== false
           ? '已下载，完全退出后再打开将安装'
           : '已下载，点击立即重启安装';
-      } else if (silentUpdateDownloadBusy || updateOpBusy) {
-        hint = '正在后台下载更新…';
+      } else if (updateDownloadActive || silentUpdateDownloadBusy || updateOpBusy) {
+        hint = '正在下载更新…';
       }
       showUpdateRailBadge(pendingUpdate.latest, {
         highlight: !updateStagedReady && !updateOpBusy,
@@ -2015,6 +2088,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     silentUpdateDownloadBusy = true;
     refreshStagedUpdateUi();
     await bindUpdateDownloadProgress();
+    setUpdateDownloadProgress(0, null);
     try {
       const st = await inv('get_staged_update_status');
       if (st && st.staged && st.staged.version === info.latest && st.ready) {
@@ -2032,7 +2106,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
     } catch (err) { /* 后台下载失败时保留手动入口 */ }
     finally {
       silentUpdateDownloadBusy = false;
-      hideUpdateDownloadProgress();
+      if (!updateOpBusy) {
+        hideUpdateDownloadProgress();
+        clearUpdateCapsuleProgress();
+      }
       refreshStagedUpdateUi();
     }
   }

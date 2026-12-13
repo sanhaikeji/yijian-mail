@@ -3,4 +3,5 @@ dist/
 release/
 src-tauri/target/
 .DS_Store
-*.log.deb-build-*
+
+.deb-build-*

@@ -48,11 +48,7 @@ async fn download_app_update(
     let staged = tauri::async_runtime::spawn_blocking(move || {
         update::download_update_package(&download_url, &version, install, |received, total| {
             let payload = json!({ "received": received, "total": total });
-            let app = app_emit.clone();
-            let emit_on = app.clone();
-            let _ = app.run_on_main_thread(move || {
-                let _ = emit_on.emit("update-download-progress", payload);
-            });
+            let _ = app_emit.emit("update-download-progress", payload);
         })
     })
     .await
