@@ -7,6 +7,23 @@ cd "$ROOT"
 TAG="${1:?用法: publish-github-release.sh v1.2.20}"
 VER="${TAG#v}"
 DEB="$ROOT/releases/yijian-mail_${VER}_amd64.deb"
+NOTES_FILE="$ROOT/releases/notes/${VER}.md"
+
+release_body() {
+  if [[ -f "$NOTES_FILE" ]]; then
+    cat "$NOTES_FILE"
+    return
+  fi
+  if [[ -f "$ROOT/CHANGELOG.md" ]]; then
+    awk -v ver="$VER" '
+      $0 ~ "^## \\[" ver "\\]" { grab=1; next }
+      grab && /^## \[/ { exit }
+      grab { print }
+    ' "$ROOT/CHANGELOG.md"
+    return
+  fi
+  echo "详见仓库 CHANGELOG.md。"
+}
 
 if [[ ! -f "$DEB" ]]; then
   echo "构建 $DEB …"
@@ -19,15 +36,37 @@ if [[ -z "$TOKEN" ]]; then
   exit 1
 fi
 
+BODY_TEXT=$(release_body)
+export BODY_TEXT TAG
+
 HTTP=$(curl -sS -o /tmp/yijian-rel.json -w "%{http_code}" \
   -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
   "https://api.github.com/repos/sanhaikeji/yijian-mail/releases/tags/$TAG")
 if [[ "$HTTP" == "404" ]]; then
-  echo "创建 GitHub Release $TAG …"
+  echo "创建 GitHub Release $TAG（含中文更新说明）…"
+  CREATE_PAYLOAD=$(python3 - <<PY
+import json, os
+tag = os.environ["TAG"]
+body = os.environ.get("BODY_TEXT", "")
+print(json.dumps({"tag_name": tag, "name": tag, "body": body}))
+PY
+  )
   curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
     "https://api.github.com/repos/sanhaikeji/yijian-mail/releases" \
-    -d "{\"tag_name\":\"$TAG\",\"name\":\"$TAG\",\"generate_release_notes\":true}" >/dev/null
-elif [[ "$HTTP" != "200" ]]; then
+    -d "$CREATE_PAYLOAD" >/dev/null
+elif [[ "$HTTP" == "200" ]]; then
+  REL_ID=$(python3 -c 'import json; print(json.load(open("/tmp/yijian-rel.json"))["id"])')
+  echo "更新 Release $TAG 正文…"
+  PATCH_PAYLOAD=$(python3 - <<PY
+import json, os
+body = os.environ.get("BODY_TEXT", "")
+print(json.dumps({"body": body}))
+PY
+  )
+  curl -sS -X PATCH -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+    "https://api.github.com/repos/sanhaikeji/yijian-mail/releases/${REL_ID}" \
+    -d "$PATCH_PAYLOAD" >/dev/null
+else
   echo "查询 Release 失败 HTTP $HTTP"; cat /tmp/yijian-rel.json; exit 1
 fi
 

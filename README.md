@@ -12,6 +12,8 @@ Linux 邮件客户端，界面参照 `index.html` 三栏设计，支持 **IMAP �
 
 账户密码保存在本机 `~/.config/yijian-mail/account.json`（权限 600），不会写入仓库或上传。
 
+版本变更见 [CHANGELOG.md](CHANGELOG.md)；发版说明同步写在 `releases/notes/` 并会作为 GitHub Release 正文发布。
+
 ## 仓库镜像
 
 | 位置 | 地址 |
