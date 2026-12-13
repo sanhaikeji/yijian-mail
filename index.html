@@ -1712,6 +1712,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   let pendingUpdate = null;
   let updateStagedReady = false;
   let silentUpdateDownloadBusy = false;
+  let updateOpBusy = false;
 
   async function readAppVersion() {
     const inv = tauriInvokeFn();
@@ -1879,17 +1880,40 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
   }
 
+  function setUpdateUiBusy(busy) {
+    updateOpBusy = busy;
+    const ids = ['checkUpdateBtn', 'updateDownloadBtn', 'updateRestartBtn', 'updateBtn'];
+    ids.forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.disabled = busy && (id === 'checkUpdateBtn' || id === 'updateDownloadBtn' || id === 'updateRestartBtn');
+      if (id === 'updateBtn') el.setAttribute('aria-busy', String(busy));
+    });
+    const chk = $('#checkUpdateBtn');
+    if (chk && busy) chk.textContent = '检查中…';
+    else if (chk && !busy) chk.textContent = '检查更新';
+  }
+
+  function yieldToPaint() {
+    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }
+
   async function runUpdateCheck({ silent } = {}) {
     const inv = tauriInvokeFn();
     if (!inv) {
       if (!silent) toast('请在桌面安装版中使用应用内更新', { tone: 'alert' });
       return;
     }
+    if (updateOpBusy) return;
+    setUpdateUiBusy(true);
+    await yieldToPaint();
     try {
       const info = await inv('check_app_update');
       applyUpdateInfo(info, { silent });
     } catch (err) {
       if (!silent) toast(err.message || '检查更新失败', { tone: 'alert' });
+    } finally {
+      setUpdateUiBusy(false);
     }
   }
 
@@ -1922,8 +1946,12 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
     const inv = tauriInvokeFn();
     if (inv && pendingUpdate && pendingUpdate.downloadUrl && pendingUpdate.updateAvailable) {
+      if (updateOpBusy) return;
+      setUpdateUiBusy(true);
+      await yieldToPaint();
       try {
-        $('#updateDownloadBtn').disabled = true;
+        const dlBtn = $('#updateDownloadBtn');
+        if (dlBtn) dlBtn.textContent = '下载中…';
         await inv('download_app_update', {
           downloadUrl: pendingUpdate.downloadUrl,
           version: pendingUpdate.latest,
@@ -1942,7 +1970,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
         toast(err.message || '下载失败', { tone: 'alert' });
       } finally {
         const b = $('#updateDownloadBtn');
-        if (b) b.disabled = false;
+        if (b) b.textContent = updateStagedReady ? '浏览器下载' : '下载安装包';
+        setUpdateUiBusy(false);
       }
     }
     if (inv) {

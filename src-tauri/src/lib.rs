@@ -22,8 +22,10 @@ fn app_version() -> String {
 }
 
 #[tauri::command]
-fn check_app_update() -> Result<serde_json::Value, String> {
-    let info = update::check_for_update()?;
+async fn check_app_update() -> Result<serde_json::Value, String> {
+    let info = tauri::async_runtime::spawn_blocking(update::check_for_update)
+        .await
+        .map_err(|e| format!("检查更新任务失败: {e}"))??;
     serde_json::to_value(info).map_err(|e| e.to_string())
 }
 
@@ -33,29 +35,35 @@ fn get_staged_update_status() -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-fn download_app_update(
+async fn download_app_update(
     download_url: String,
     version: String,
     install_on_launch: Option<bool>,
 ) -> Result<serde_json::Value, String> {
-    let staged = update::download_update_package(
-        &download_url,
-        &version,
-        install_on_launch.unwrap_or(true),
-    )?;
+    let install = install_on_launch.unwrap_or(true);
+    let staged = tauri::async_runtime::spawn_blocking(move || {
+        update::download_update_package(&download_url, &version, install)
+    })
+    .await
+    .map_err(|e| format!("下载任务失败: {e}"))??;
     serde_json::to_value(staged).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn apply_staged_update_now() -> Result<(), String> {
-    let current = env!("CARGO_PKG_VERSION");
-    let staged = update::read_staged_update().ok_or("暂无已下载的安装包")?;
-    if !update::version_gt(&staged.version, current) {
+async fn apply_staged_update_now() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| -> Result<(), String> {
+        let current = env!("CARGO_PKG_VERSION");
+        let staged = update::read_staged_update().ok_or("暂无已下载的安装包")?;
+        if !update::version_gt(&staged.version, current) {
+            update::clear_staged_update()?;
+            return Err("已是最新版本".into());
+        }
+        update::apply_staged_update(&staged)?;
         update::clear_staged_update()?;
-        return Err("已是最新版本".into());
-    }
-    update::apply_staged_update(&staged)?;
-    update::clear_staged_update()?;
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("安装任务失败: {e}"))??;
     Ok(())
 }
 
