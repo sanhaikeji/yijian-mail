@@ -48,7 +48,7 @@ if [[ "$HTTP" == "404" ]]; then
 import json, os
 tag = os.environ["TAG"]
 body = os.environ.get("BODY_TEXT", "")
-print(json.dumps({"tag_name": tag, "name": tag, "body": body}))
+print(json.dumps({"tag_name": tag, "name": tag, "body": body, "draft": False}))
 PY
   )
   curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
@@ -60,7 +60,7 @@ elif [[ "$HTTP" == "200" ]]; then
   PATCH_PAYLOAD=$(python3 - <<PY
 import json, os
 body = os.environ.get("BODY_TEXT", "")
-print(json.dumps({"body": body}))
+print(json.dumps({"body": body, "draft": False}))
 PY
   )
   curl -sS -X PATCH -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
@@ -72,7 +72,10 @@ fi
 
 bash "$ROOT/scripts/upload-release-deb.sh" "$VER"
 echo "已发布 Linux deb 至 https://github.com/sanhaikeji/yijian-mail/releases/tag/$TAG"
-echo "Windows 安装包：Actions → Windows Release（tag 推送后约 8–10 分钟）"
+if git remote get-url github >/dev/null 2>&1; then
+  echo "提示: Windows exe 需 tag 在 github.com: bash scripts/push-tags-to-github.sh $TAG"
+fi
+echo "Windows 安装包：git push github $TAG 后 Actions → Windows Release（约 8–15 分钟）"
 if [[ -x "$ROOT/scripts/verify-github-release.sh" ]]; then
   bash "$ROOT/scripts/verify-github-release.sh" "$TAG" || echo "警告: Release 校验未完全通过（可能 Windows 包尚在构建）"
 fi
