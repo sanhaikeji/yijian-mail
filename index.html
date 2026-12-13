@@ -1617,7 +1617,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     <input type="checkbox" id="setAutoUpdate" checked>
     <span>无感更新：后台下载，下次启动自动安装</span>
   </label>
-  <p class="set-hint" id="autoUpdateHint" hidden>Linux 首次自动安装可能弹出一次系统授权（输入登录密码）。Windows 使用静默安装。</p>
+  <p class="set-hint" id="autoUpdateHint" hidden>需完全退出应用后再打开才会安装。Linux 会弹出 PolicyKit 输密码（非安装向导）。Windows 无安装界面，但可能仍有 UAC。</p>
   <button class="btn btn-ghost reset-btn" id="resetPrefs" type="button">恢复默认外观</button>
 </div>
 
@@ -1765,7 +1765,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
     fill.style.width = pct + '%';
     pctEl.textContent = label;
-    if (sub && updateOpBusy) {
+    if (sub && (updateOpBusy || silentUpdateDownloadBusy)) {
       sub.hidden = false;
       sub.textContent = label;
     }
@@ -1780,6 +1780,15 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (pctEl) pctEl.textContent = '0%';
   }
 
+  function resetUpdateDownloadUi() {
+    hideUpdateDownloadProgress();
+    updateOpBusy = false;
+    const b = $('#updateDownloadBtn');
+    if (b) b.textContent = '应用内下载';
+    setUpdateUiBusy(false);
+    refreshStagedUpdateUi();
+  }
+
   async function bindUpdateDownloadProgress() {
     if (updateProgressBound) return;
     const ev = window.__TAURI__ && window.__TAURI__.event;
@@ -1788,6 +1797,9 @@ html[data-theme="dark"] .icon-moon { display: none; }
     await ev.listen('update-download-progress', (e) => {
       const p = (e && e.payload) || {};
       setUpdateDownloadProgress(Number(p.received) || 0, p.total != null ? Number(p.total) : null);
+    });
+    await ev.listen('update-download-complete', () => {
+      resetUpdateDownloadUi();
     });
   }
 
@@ -1822,7 +1834,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (notes) {
       const base = info.releaseNotes || '可在 GitHub Release 查看完整更新说明。';
       let tip = prefs.autoUpdate !== false
-        ? '\n\n已开启无感更新：应用内后台下载，退出后再次打开时自动安装（Windows 静默；Linux 可能弹出一次系统授权）。'
+        ? '\n\n已开启无感更新：应用内后台下载，完全退出后再打开时安装。Windows 为无界面静默安装（仍可能出现 UAC）；Linux 需一次系统密码授权，不是安装向导。'
         : '\n\n推荐使用「应用内下载」，完成后点「立即重启并更新」。';
       if (!info.downloadUrl && tauriInvokeFn()) {
         tip += '\n\n⚠ 当前 Release 未检测到本机安装包附件，只能用浏览器打开 GitHub 发布页手动下载。';
@@ -1886,13 +1898,16 @@ html[data-theme="dark"] .icon-moon { display: none; }
       browserBtn.hidden = !(pendingUpdate && pendingUpdate.updateAvailable);
     }
     if (btn) btn.classList.toggle('is-staged', updateStagedReady);
-    if (sub && !updateOpBusy) {
+    if (sub && !updateOpBusy && !silentUpdateDownloadBusy) {
       if (updateStagedReady) {
         sub.hidden = false;
-        sub.textContent = prefs.autoUpdate !== false ? '已下载，重启后自动安装' : '已下载，可立即重启安装';
+        sub.textContent = prefs.autoUpdate !== false ? '已下载，退出后再开将静默安装' : '已下载，可立即重启安装';
       } else {
         sub.hidden = true;
       }
+    } else if (sub && silentUpdateDownloadBusy) {
+      sub.hidden = false;
+      sub.textContent = '后台下载中…';
     }
     if (pendingUpdate && pendingUpdate.latest) {
       showUpdateRailBadge(pendingUpdate.latest, { highlight: !updateStagedReady });
@@ -1934,6 +1949,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     const inv = tauriInvokeFn();
     if (!inv) return;
     silentUpdateDownloadBusy = true;
+    refreshStagedUpdateUi();
     await bindUpdateDownloadProgress();
     try {
       const st = await inv('get_staged_update_status');
@@ -1952,6 +1968,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
     } catch (err) { /* 后台下载失败时保留手动入口 */ }
     finally {
       silentUpdateDownloadBusy = false;
+      hideUpdateDownloadProgress();
+      refreshStagedUpdateUi();
     }
   }
 
@@ -2068,7 +2086,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
       await openUpdateInBrowser();
       return;
     }
-    if (updateOpBusy) return;
+    if (updateOpBusy || silentUpdateDownloadBusy) {
+      toast('已在下载更新包，请稍候…');
+      return;
+    }
     setUpdateUiBusy(true);
     await bindUpdateDownloadProgress();
     await yieldToPaint();
@@ -2094,11 +2115,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     } catch (err) {
       toast((err.message || '应用内下载失败') + '，可改用浏览器手动下载', { tone: 'alert' });
     } finally {
-      const b = $('#updateDownloadBtn');
-      if (b) b.textContent = '应用内下载';
-      hideUpdateDownloadProgress();
-      setUpdateUiBusy(false);
-      refreshStagedUpdateUi();
+      resetUpdateDownloadUi();
     }
   }
 

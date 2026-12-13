@@ -273,8 +273,19 @@ pub fn apply_staged_update(staged: &StagedUpdate) -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new(path)
-            .arg("/S")
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut cmd = std::process::Command::new(path);
+        cmd.arg("/S");
+        if let Ok(exe) = std::env::current_exe() {
+            let lower = exe.to_string_lossy().to_ascii_lowercase();
+            if lower.contains("\\program files") {
+                cmd.arg("/ALLUSERS");
+            } else {
+                cmd.arg("/CURRENTUSER");
+            }
+        }
+        cmd.creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map_err(|e| format!("无法启动安装程序: {e}"))?;
         return Ok(());
@@ -283,7 +294,14 @@ pub fn apply_staged_update(staged: &StagedUpdate) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
         let status = std::process::Command::new("pkexec")
-            .args(["dpkg", "-i", &staged.path])
+            .args([
+                "env",
+                "DEBIAN_FRONTEND=noninteractive",
+                "NEEDRESTART_MODE=a",
+                "dpkg",
+                "-i",
+                &staged.path,
+            ])
             .status()
             .map_err(|e| format!("无法调用 pkexec/dpkg（请安装 policykit-1）: {e}"))?;
         if !status.success() {

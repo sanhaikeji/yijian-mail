@@ -45,14 +45,20 @@ async fn download_app_update(
     let app_emit = app.clone();
     let staged = tauri::async_runtime::spawn_blocking(move || {
         update::download_update_package(&download_url, &version, install, |received, total| {
-            let _ = app_emit.emit(
-                "update-download-progress",
-                json!({ "received": received, "total": total }),
-            );
+            let payload = json!({ "received": received, "total": total });
+            let app = app_emit.clone();
+            let emit_on = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                let _ = emit_on.emit("update-download-progress", payload);
+            });
         })
     })
     .await
     .map_err(|e| format!("下载任务失败: {e}"))??;
+    let _ = app.emit(
+        "update-download-complete",
+        json!({ "ok": true, "version": staged.version }),
+    );
     serde_json::to_value(staged).map_err(|e| e.to_string())
 }
 
