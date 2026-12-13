@@ -877,6 +877,8 @@ kbd {
   transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
 }
 .attach:hover { background: var(--surface); border-color: var(--line-strong); transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+.attach.is-busy { opacity: 0.68; pointer-events: none; cursor: wait; }
+.attach.is-busy .attach-name::after { content: '…'; }
 .attach-kind {
   padding: 2px 5px; border-radius: 4px;
   font-size: 8.5px; font-weight: 700; letter-spacing: 0.06em;
@@ -2213,6 +2215,50 @@ html[data-theme="dark"] .icon-moon { display: none; }
     return suffix ? base + '/' + suffix : base;
   }
 
+  async function downloadMailAttachment(mailId, fileName, btn) {
+    const name = String(fileName || '').trim();
+    if (!mailId || !name) return;
+    if (btn) {
+      btn.classList.add('is-busy');
+      btn.disabled = true;
+    }
+    const tauriInvoke = tauriInvokeFn();
+    try {
+      if (typeof tauriInvoke === 'function') {
+        const result = await tauriInvoke('save_mail_attachment', { mailId: mailId, filename: name });
+        const pathStr = result && result.path ? String(result.path) : '';
+        const label = pathStr ? pathStr.split(/[/\\]/).pop() : name;
+        toast('已保存到下载文件夹：' + label);
+      } else {
+        const url = mailLive.apiBase + '/mail/' + encodeURIComponent(mailId) +
+          '/attachment?name=' + encodeURIComponent(name);
+        const res = await fetch(url);
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || ('下载失败 ' + res.status));
+        }
+        const blob = await res.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = objectUrl;
+        a.download = name;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
+        toast('已下载 ' + name);
+      }
+    } catch (err) {
+      toast((err && err.message) || '下载失败', { tone: 'alert' });
+    } finally {
+      if (btn) {
+        btn.classList.remove('is-busy');
+        btn.disabled = false;
+      }
+    }
+  }
+
   async function apiJson(path, opts) {
     const tauriInvoke = tauriInvokeFn();
     if (typeof tauriInvoke === 'function') {
@@ -3038,8 +3084,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (state.selectedId) markSelected(state.selectedId);
   }
 
-  function attHTML(att) {
-    return '<button class="attach" type="button" data-attach="' + esc(att.name) + '" aria-label="下载 ' + esc(att.name) + '">' +
+  function attHTML(att, mailId) {
+    return '<button class="attach" type="button" data-mail-id="' + esc(mailId) + '" data-attach="' + esc(att.name) + '" aria-label="下载 ' + esc(att.name) + '">' +
       '<span class="attach-kind tone-' + (att.tone || 'system') + '">' + esc(att.kind) + '</span>' +
       '<span class="attach-name">' + esc(att.name) + '</span>' +
       '<span class="attach-size">' + esc(att.size) + '</span>' +
@@ -3074,7 +3120,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
     const quote = msg.quote ? '<blockquote class="quote">' + esc(msg.quote) + '</blockquote>' : '';
     const atts = withAttachments && mail.attachments && mail.attachments.length
-      ? '<div class="attachments msg-attachments">' + mail.attachments.map(attHTML).join('') + '</div>'
+      ? '<div class="attachments msg-attachments">' + mail.attachments.map(a => attHTML(a, mail.id)).join('') + '</div>'
       : '';
     const isReply = !!msg.quoted;
     const originBtn = isReply
@@ -4287,7 +4333,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
         return;
       }
       const att = e.target.closest('.attach');
-      if (att) { toast('正在下载 ' + att.dataset.attach); return; }
+      if (att) {
+        const mailId = att.dataset.mailId || (currentMail() && currentMail().id);
+        if (mailId) void downloadMailAttachment(mailId, att.dataset.attach, att);
+        return;
+      }
       const draftBtn = e.target.closest('[data-act="edit-draft"]');
       if (draftBtn) {
         const mail = currentMail();

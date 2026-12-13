@@ -182,6 +182,41 @@ function targetFolderForAction(target) {
   return target;
 }
 
+function attachmentFromParsed(parsed, filename) {
+  const want = String(filename || "").trim();
+  if (!want) throw new Error("请指定附件文件名");
+  const list = parsed?.attachments || [];
+  for (const att of list) {
+    if (!att.filename) continue;
+    if (att.filename === want || att.filename.toLowerCase() === want.toLowerCase()) {
+      const data = att.content;
+      if (!data || !data.length) throw new Error("附件内容为空");
+      return {
+        data: Buffer.from(data),
+        contentType: att.contentType || "application/octet-stream",
+        filename: att.filename,
+      };
+    }
+  }
+  throw new Error(`找不到附件「${want}」`);
+}
+
+export async function fetchMailAttachment(id, filename) {
+  const mail = getMailById(id);
+  if (!mail) throw new Error("邮件不存在");
+  return withClient(async (client) => {
+    const lock = await client.getMailboxLock(mail.mailbox);
+    try {
+      const msg = await client.fetchOne(mail.uid, { source: true, uid: true }, { uid: true });
+      if (!msg?.source) throw new Error("无法读取邮件原文");
+      const parsed = await simpleParser(msg.source);
+      return attachmentFromParsed(parsed, filename);
+    } finally {
+      lock.release();
+    }
+  });
+}
+
 export async function purgeMail(id) {
   const mail = getMailById(id);
   if (!mail) throw new Error("邮件不存在");

@@ -6,7 +6,7 @@ use lettre::message::SinglePart;
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{Message, SmtpTransport, Transport};
-use mailparse::MailHeaderMap;
+use mailparse::{DispositionType, MailHeaderMap};
 use native_tls::TlsConnector;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -34,6 +34,8 @@ pub struct UiAttachment {
     pub size: String,
     pub kind: String,
     pub tone: String,
+    #[serde(rename = "sizeBytes", skip_serializing_if = "Option::is_none")]
+    pub size_bytes: Option<u64>,
 }
 
 #[derive(Clone, Serialize)]
@@ -205,6 +207,209 @@ fn resolve_mailbox(paths: &[String], folder_key: &str, cache: &mut HashMap<Strin
     None
 }
 
+fn format_size_human(bytes: u64) -> String {
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    if bytes < 1024 * 1024 {
+        return format!("{} KB", (bytes as f64 / 1024.).round().max(1.));
+    }
+    format!("{:.1} MB", bytes as f64 / (1024. * 1024.))
+}
+
+fn attachment_kind(filename: &str) -> (String, String) {
+    let ext = filename
+        .rsplit('.')
+        .next()
+        .unwrap_or("file")
+        .to_uppercase();
+    let kind = ext.chars().take(4).collect::<String>();
+    let tone = match ext.as_str() {
+        "PDF" => "danger",
+        "ZIP" | "RAR" | "7Z" => "warning",
+        "PNG" | "JPG" | "JPEG" | "GIF" | "WEBP" => "info",
+        _ => "info",
+    };
+    (kind, tone.into())
+}
+
+fn clean_filename(raw: &str) -> String {
+    raw.trim().trim_matches('"').trim_matches('\'').to_string()
+}
+
+fn part_filename(part: &mailparse::ParsedMail<'_>) -> Option<String> {
+    let cd = part.get_content_disposition();
+    cd.params
+        .get("filename")
+        .or_else(|| part.ctype.params.get("name"))
+        .map(|s| clean_filename(s))
+        .filter(|n| !n.is_empty())
+}
+
+fn part_is_attachment_part(part: &mailparse::ParsedMail<'_>) -> bool {
+    let Some(_name) = part_filename(part) else {
+        return false;
+    };
+    let cd = part.get_content_disposition();
+    if cd.disposition == DispositionType::Attachment {
+        return true;
+    }
+    let mime = part.ctype.mimetype.as_str();
+    mime != "text/plain" && mime != "text/html"
+}
+
+fn collect_attachment_meta(part: &mailparse::ParsedMail<'_>, out: &mut Vec<UiAttachment>) {
+    if part_is_attachment_part(part) {
+        if let Some(name) = part_filename(part) {
+            let size_bytes = part
+                .headers
+                .get_first_header("Content-Length")
+                .and_then(|h| h.get_value().trim().parse::<u64>().ok());
+            let size = size_bytes
+                .map(format_size_human)
+                .unwrap_or_else(|| "—".into());
+            let (kind, tone) = attachment_kind(&name);
+            if !out.iter().any(|a| a.name == name) {
+                out.push(UiAttachment {
+                    name,
+                    size,
+                    kind,
+                    tone,
+                    size_bytes,
+                });
+            }
+        }
+    }
+    for sub in &part.subparts {
+        collect_attachment_meta(sub, out);
+    }
+}
+
+fn filename_matches(want: &str, part: &mailparse::ParsedMail<'_>) -> bool {
+    part_filename(part)
+        .map(|n| n == want || n.eq_ignore_ascii_case(want))
+        .unwrap_or(false)
+}
+
+fn extract_attachment_bytes(
+    part: &mailparse::ParsedMail<'_>,
+    want: &str,
+) -> Result<(Vec<u8>, String), String> {
+    if filename_matches(want, part) && part_is_attachment_part(part) {
+        let data = part
+            .get_body_raw()
+            .map_err(|e| format!("解码附件失败: {e}"))?;
+        return Ok((data, part.ctype.mimetype.clone()));
+    }
+    for sub in &part.subparts {
+        if let Ok(found) = extract_attachment_bytes(sub, want) {
+            return Ok(found);
+        }
+    }
+    Err(format!("找不到附件「{want}」"))
+}
+
+fn safe_path_filename(name: &str) -> String {
+    let base = std::path::Path::new(name)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("attachment");
+    base.chars()
+        .filter(|c| !matches!(c, '/' | '\\' | ':' | '\0' | '\r' | '\n'))
+        .collect()
+}
+
+pub fn fetch_mail_attachment_bytes(
+    account: &Account,
+    mail: &UiMail,
+    filename: &str,
+) -> Result<(Vec<u8>, String), String> {
+    let want = filename.trim();
+    if want.is_empty() {
+        return Err("请指定附件文件名".into());
+    }
+    with_imap(account, |session| {
+        session
+            .select(&mail.mailbox)
+            .map_err(|e| format!("无法打开邮箱: {e}"))?;
+        let uid_set = mail.uid.to_string();
+        let fetches = session
+            .uid_fetch(&uid_set, "(BODY.PEEK[])")
+            .map_err(|e| format!("读取邮件失败: {e}"))?;
+        let raw = fetches
+            .iter()
+            .next()
+            .and_then(|m| m.body())
+            .ok_or("无法读取邮件正文")?;
+        let parsed = mailparse::parse_mail(raw).map_err(|e| format!("解析邮件失败: {e}"))?;
+        extract_attachment_bytes(&parsed, want)
+    })
+}
+
+pub fn save_mail_attachment_to_downloads(
+    account: &Account,
+    mail: &UiMail,
+    filename: &str,
+) -> Result<Value, String> {
+    let (bytes, mime) = fetch_mail_attachment_bytes(account, mail, filename)?;
+    let path = write_attachment_file(filename, &bytes)?;
+    Ok(json!({
+        "ok": true,
+        "path": path,
+        "size": bytes.len(),
+        "mime": mime,
+        "filename": safe_path_filename(filename),
+    }))
+}
+
+fn write_attachment_file(filename: &str, bytes: &[u8]) -> Result<String, String> {
+    use std::fs::{self, File};
+    use std::io::Write;
+    let safe = safe_path_filename(filename);
+    if safe.is_empty() {
+        return Err("附件文件名无效".into());
+    }
+    const MAX_BYTES: usize = 80 * 1024 * 1024;
+    if bytes.len() > MAX_BYTES {
+        return Err(format!(
+            "附件过大（{}），当前上限 80 MB",
+            format_size_human(bytes.len() as u64)
+        ));
+    }
+    let dir = dirs::download_dir()
+        .or_else(dirs::home_dir)
+        .ok_or("无法定位用户下载目录")?
+        .join("yijian-mail");
+    fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败: {e}"))?;
+    let mut path = dir.join(&safe);
+    if path.exists() {
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("attachment");
+        let ext = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|e| format!(".{e}"))
+            .unwrap_or_default();
+        let mut picked = None;
+        for i in 1..999u32 {
+            let candidate = dir.join(format!("{stem} ({i}){ext}"));
+            if !candidate.exists() {
+                picked = Some(candidate);
+                break;
+            }
+        }
+        path = picked.ok_or("下载目录中同名文件过多")?;
+    }
+    let mut file = File::create(&path).map_err(|e| format!("写入文件失败: {e}"))?;
+    file.write_all(bytes)
+        .map_err(|e| format!("写入文件失败: {e}"))?;
+    path.to_str()
+        .map(|s| s.to_string())
+        .ok_or_else(|| "保存路径无效".into())
+}
+
 fn parse_mail(
     folder_key: &str,
     mailbox: &str,
@@ -278,6 +483,9 @@ fn parse_mail(
         html,
     };
 
+    let mut attachments = Vec::new();
+    collect_attachment_meta(&parsed, &mut attachments);
+
     UiMail {
         id,
         thread: msg_id,
@@ -296,7 +504,7 @@ fn parse_mail(
         unread,
         starred,
         tags: vec![],
-        attachments: vec![],
+        attachments,
         draft,
         messages: vec![ui_msg],
     }

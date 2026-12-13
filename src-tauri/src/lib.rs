@@ -5,7 +5,7 @@ mod update;
 
 use mail::{
     clear_account_state, filter_mails, move_mail, patch_mail, purge_mail, save_account_from_json,
-    send_mail, status, sync_all, SharedState,
+    save_mail_attachment_to_downloads, send_mail, status, sync_all, SharedState,
 };
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, State};
@@ -85,6 +85,59 @@ fn discard_staged_update() -> Result<(), String> {
     update::clear_staged_update()
 }
 
+fn parse_attachment_query(path: &str) -> Option<(String, String)> {
+    let rest = path.strip_prefix("/mail/")?;
+    let (id_part, after) = rest.split_once("/attachment")?;
+    if !after.is_empty() && after != "?" && !after.starts_with('?') {
+        return None;
+    }
+    let id = decode_mail_id(id_part.trim_end_matches('/'));
+    let query = after.strip_prefix('?').unwrap_or(after);
+    let name = query
+        .split('&')
+        .filter_map(|pair| {
+            let mut kv = pair.splitn(2, '=');
+            let k = kv.next()?;
+            let v = kv.next().unwrap_or("");
+            if k == "name" {
+                Some(urlencoding::decode(v).map(|c| c.into_owned()).unwrap_or_else(|_| v.to_string()))
+            } else {
+                None
+            }
+        })
+        .next()?;
+    if name.trim().is_empty() {
+        return None;
+    }
+    Some((id, name))
+}
+
+#[tauri::command]
+async fn save_mail_attachment(
+    mail_id: String,
+    filename: String,
+    state: State<'_, SharedState>,
+) -> Result<Value, String> {
+    let mail_id = decode_mail_id(&mail_id);
+    let filename = filename.trim().to_string();
+    let (account, mail) = {
+        let guard = state.lock().map_err(|e| e.to_string())?;
+        let account = guard.account.clone().ok_or("尚未配置邮箱")?;
+        let mail = guard
+            .mails
+            .iter()
+            .find(|m| m.id == mail_id)
+            .cloned()
+            .ok_or("邮件不存在")?;
+        (account, mail)
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        save_mail_attachment_to_downloads(&account, &mail, &filename)
+    })
+    .await
+    .map_err(|e| format!("下载任务失败: {e}"))?
+}
+
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     let trimmed = url.trim();
@@ -125,6 +178,28 @@ fn api_request(
                 "folderStats": sync["folderStats"],
                 "syncLimitPerFolder": sync["syncLimitPerFolder"],
                 "truncated": sync["truncated"],
+            }))
+        }
+        ("GET", p) if p.contains("/attachment") => {
+            let (id, name) =
+                parse_attachment_query(p).ok_or("附件请求格式错误，需要 name 参数")?;
+            let account = guard.account.clone().ok_or("尚未配置邮箱")?;
+            let mail = guard
+                .mails
+                .iter()
+                .find(|m| m.id == id)
+                .cloned()
+                .ok_or("邮件不存在")?;
+            let (bytes, mime) = mail::fetch_mail_attachment_bytes(&account, &mail, &name)?;
+            let size = bytes.len();
+            use base64::Engine;
+            let data_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+            Ok(json!({
+                "ok": true,
+                "filename": name,
+                "mime": mime,
+                "size": size,
+                "dataBase64": data_base64,
             }))
         }
         ("GET", p) if p.starts_with("/mail?") || p == "/mail" => {
@@ -228,6 +303,7 @@ pub fn run() {
             download_app_update,
             apply_staged_update_now,
             discard_staged_update,
+            save_mail_attachment,
             open_external_url
         ])
         .run(tauri::generate_context!())

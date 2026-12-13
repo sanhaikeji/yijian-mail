@@ -132,6 +132,26 @@ api.get("/mail/:id", asViewer((req, res) => {
   res.json({ mail: item });
 }));
 
+api.get("/mail/:id/attachment", asViewer(async (req, res) => {
+  try {
+    const name = String(req.query.name || "").trim();
+    if (!name) {
+      res.status(400).json({ error: "缺少 name 参数" });
+      return;
+    }
+    const { data, contentType, filename } = await mail.fetchMailAttachment(req.params.id, name);
+    res.setHeader("Content-Type", contentType);
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename*=UTF-8''${encodeURIComponent(filename || name)}`,
+    );
+    res.send(data);
+  } catch (err) {
+    const code = err.message?.includes("不存在") ? 404 : 502;
+    res.status(code).json({ error: err.message || "下载失败" });
+  }
+}));
+
 api.post("/mail/send", asViewer(async (req, res) => {
   try {
     const { to, subject, body } = req.body || {};
