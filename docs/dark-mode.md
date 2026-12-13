@@ -18,6 +18,10 @@
 
 - IMAP 同步、大批量列表 JSON、附件拉取等 **不得在 WebView 主线程长时间运行**；Rust 侧用 `spawn_blocking` / 异步 `api_request`，前端更新列表时分块 `requestAnimationFrame`。
 
+## 验证码 AI（设置）
+
+外观设置中的 **验证码提取 → AI** 使用用户自填的 OpenAI 兼容接口；设置项与提示文案须深浅色均可读（`.set-text` / `.set-hint` 使用 token）。
+
 ## 相关文件
 
 | 文件 | 说明 |

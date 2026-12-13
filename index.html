@@ -1058,6 +1058,13 @@ kbd {
 .set-check { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 4px; font-size: 12px; color: var(--fg-2); cursor: pointer; }
 .set-check input { margin-top: 3px; accent-color: var(--primary); }
 .set-hint { margin: 0 0 8px; font-size: 11px; line-height: 1.45; color: var(--fg-3); }
+.set-field { display: block; margin: 0 0 10px; font-size: 12px; color: var(--fg-2); }
+.set-field span { display: block; margin-bottom: 4px; font-size: 11px; color: var(--fg-3); }
+.set-text {
+  width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: var(--r-sm);
+  border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; font-size: 12px;
+}
+.set-text:focus { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
 .seg-pills { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .seg-pills button { height: 26px; border-radius: var(--r-xs); font-size: 11.5px; color: var(--fg-3); transition: background var(--dur-1), color var(--dur-1), box-shadow var(--dur-1); }
 .seg-pills button:hover { color: var(--fg-2); }
@@ -1637,6 +1644,23 @@ html[data-theme="dark"] .icon-moon { display: none; }
     <span>列表宽度 <output id="outListWidth">404px</output></span>
     <input id="setListWidth" type="range" min="320" max="480" step="4" value="404">
   </label>
+  <div class="set-group">
+    <div class="set-title">验证码提取</div>
+    <div class="seg-pills" id="otpModePicker">
+      <button type="button" data-otp-mode="local" aria-pressed="true">本地规则</button>
+      <button type="button" data-otp-mode="ai" aria-pressed="false">AI</button>
+    </div>
+    <p class="set-hint" id="otpModeHint">在本机用规则识别验证码，邮件正文不会发往外部。</p>
+    <div id="otpAiFields" hidden>
+      <label class="set-field"><span>API Base URL（OpenAI 兼容）</span>
+        <input class="set-text" id="setOtpAiBase" type="url" inputmode="url" autocomplete="off" placeholder="https://api.openai.com/v1"></label>
+      <label class="set-field"><span>API Key</span>
+        <input class="set-text" id="setOtpAiKey" type="password" autocomplete="off" placeholder="sk-…"></label>
+      <label class="set-field"><span>模型</span>
+        <input class="set-text" id="setOtpAiModel" type="text" autocomplete="off" placeholder="gpt-4o-mini"></label>
+      <p class="set-hint">启用 AI 时，仅将主题与正文摘要（约 6000 字内）发向你填写的接口；Key 仅存本机偏好，不上传服务器。</p>
+    </div>
+  </div>
   <div class="set-group">
     <div class="set-title">状态预览</div>
     <div class="state-grid" id="statePreview">
@@ -2637,16 +2661,25 @@ html[data-theme="dark"] .icon-moon { display: none; }
     });
   }
 
-  function renderOtpStrip(mail) {
-    const strip = $('#otpStrip');
-    const host = $('#otpStripCodes');
-    if (!strip || !host) return;
+  function mailBodySnippetForOtp(mail) {
+    const parts = [];
+    if (mail && mail.subject) parts.push('Subject: ' + mail.subject);
+    (mail && mail.messages || []).forEach(msg => {
+      if (msg.text && msg.text.length) parts.push(msg.text.join('\n'));
+      else if (msg.html) {
+        const tpl = document.createElement('template');
+        tpl.innerHTML = msg.html;
+        tpl.content.querySelectorAll('script,style').forEach(n => n.remove());
+        parts.push((tpl.content.textContent || '').trim());
+      }
+    });
+    return parts.join('\n\n').slice(0, 6000);
+  }
+
+  function paintOtpHits(host, strip, hits, sourceLabel) {
+    if (!host || !strip) return;
     host.innerHTML = '';
-    const MailOtp = window.MailOtp;
-    const hits = MailOtp && typeof MailOtp.extractFromMail === 'function'
-      ? MailOtp.extractFromMail(mail)
-      : [];
-    if (!hits.length) {
+    if (!hits || !hits.length) {
       strip.hidden = true;
       return;
     }
@@ -2655,11 +2688,61 @@ html[data-theme="dark"] .icon-moon { display: none; }
       btn.type = 'button';
       btn.className = 'otp-chip' + (i === 0 ? ' is-primary' : '');
       btn.dataset.copyOtp = hit.code;
-      btn.title = '点击复制验证码';
+      btn.title = sourceLabel ? ('点击复制（' + sourceLabel + '）') : '点击复制验证码';
       btn.textContent = hit.code;
       host.appendChild(btn);
     });
     strip.hidden = false;
+  }
+
+  async function extractOtpWithAi(mail) {
+    const key = (prefs.otpAiKey || '').trim();
+    if (!key) throw new Error('请先在设置中填写 API Key');
+    const snippet = mailBodySnippetForOtp(mail);
+    const tauri = tauriInvokeFn();
+    if (typeof tauri !== 'function') {
+      throw new Error('AI 提取需在驿简 Mail 桌面客户端使用');
+    }
+    const res = await tauri('otp_ai_extract', {
+      subject: (mail && mail.subject) || '',
+      bodySnippet: snippet,
+      apiBase: (prefs.otpAiBase || 'https://api.openai.com/v1').trim(),
+      apiKey: key,
+      model: (prefs.otpAiModel || 'gpt-4o-mini').trim(),
+    });
+    const codes = (res && res.codes) || [];
+    return codes.map((code, i) => ({ code: String(code), score: 96 - i }));
+  }
+
+  async function renderOtpStrip(mail) {
+    const strip = $('#otpStrip');
+    const host = $('#otpStripCodes');
+    if (!strip || !host || !mail) return;
+    const MailOtp = window.MailOtp;
+    const localHits = MailOtp && typeof MailOtp.extractFromMail === 'function'
+      ? MailOtp.extractFromMail(mail)
+      : [];
+    const mode = prefs.otpMode === 'ai' ? 'ai' : 'local';
+
+    if (mode === 'local') {
+      paintOtpHits(host, strip, localHits, '');
+      return;
+    }
+
+    host.innerHTML = '<button type="button" class="otp-chip" disabled>AI 识别中…</button>';
+    strip.hidden = false;
+    try {
+      const aiHits = await extractOtpWithAi(mail);
+      paintOtpHits(host, strip, aiHits, 'AI');
+    } catch (err) {
+      if (localHits.length) {
+        paintOtpHits(host, strip, localHits, '本地');
+        if (err && err.message) toast(err.message, { tone: 'alert' });
+      } else {
+        strip.hidden = true;
+        if (err && err.message) toast(err.message, { tone: 'alert' });
+      }
+    }
   }
 
   function icon(name, cls) {
@@ -3932,6 +4015,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
   const ACCENTS = ['ink', 'lavender', 'clay'];
   const prefs = {
     theme: 'light', accent: 'ink', density: 1, radius: 12, motion: 1, listWidth: 404, autoUpdate: true,
+    otpMode: 'local',
+    otpAiBase: 'https://api.openai.com/v1',
+    otpAiModel: 'gpt-4o-mini',
+    otpAiKey: '',
   };
 
   function loadPrefs() {
@@ -3945,6 +4032,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
       prefs.accent = ACCENT_ALIAS[prefs.accent] || prefs.accent;
       if (!ACCENTS.includes(prefs.accent)) prefs.accent = 'ink';
       if (typeof prefs.autoUpdate !== 'boolean') prefs.autoUpdate = true;
+      if (prefs.otpMode !== 'ai') prefs.otpMode = 'local';
+      if (!prefs.otpAiBase) prefs.otpAiBase = 'https://api.openai.com/v1';
+      if (!prefs.otpAiModel) prefs.otpAiModel = 'gpt-4o-mini';
+      if (typeof prefs.otpAiKey !== 'string') prefs.otpAiKey = '';
       return;
     }
     if (window.matchMedia('(prefers-color-scheme: dark)').matches) prefs.theme = 'dark';
@@ -3991,7 +4082,34 @@ html[data-theme="dark"] .icon-moon { display: none; }
     });
     const autoInput = $('#setAutoUpdate');
     if (autoInput) autoInput.checked = prefs.autoUpdate !== false;
+    const otpMode = prefs.otpMode === 'ai' ? 'ai' : 'local';
+    prefs.otpMode = otpMode;
+    $$('#otpModePicker button').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.otpMode === otpMode));
+    });
+    const aiFields = $('#otpAiFields');
+    const otpHint = $('#otpModeHint');
+    if (aiFields) aiFields.hidden = otpMode !== 'ai';
+    if (otpHint) {
+      otpHint.textContent = otpMode === 'ai'
+        ? '使用你所配置的 OpenAI 兼容接口提取；失败时会自动退回本地规则。'
+        : '在本机用规则识别验证码，邮件正文不会发往外部。';
+    }
+    const baseInput = $('#setOtpAiBase');
+    const keyInput = $('#setOtpAiKey');
+    const modelInput = $('#setOtpAiModel');
+    if (baseInput) baseInput.value = prefs.otpAiBase || '';
+    if (keyInput) keyInput.value = prefs.otpAiKey || '';
+    if (modelInput) modelInput.value = prefs.otpAiModel || '';
     syncThemeUI();
+  }
+
+  function setOtpMode(mode) {
+    prefs.otpMode = mode === 'ai' ? 'ai' : 'local';
+    savePrefs();
+    syncSettingsUI();
+    const mail = currentMail();
+    if (mail) void renderOtpStrip(mail);
   }
 
   function setAccent(name) {
@@ -4082,6 +4200,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
     prefs.motion = 1;
     prefs.listWidth = 404;
     prefs.autoUpdate = true;
+    prefs.otpMode = 'local';
+    prefs.otpAiKey = '';
     applyPrefs();
     savePrefs();
     toast('已恢复默认外观');
@@ -4532,6 +4652,22 @@ html[data-theme="dark"] .icon-moon { display: none; }
     $('#accentPicker').addEventListener('click', e => {
       const swatch = e.target.closest('[data-accent]');
       if (swatch) setAccent(swatch.dataset.accent);
+    });
+    $('#otpModePicker').addEventListener('click', e => {
+      const btn = e.target.closest('[data-otp-mode]');
+      if (btn) setOtpMode(btn.dataset.otpMode);
+    });
+    $('#setOtpAiBase')?.addEventListener('change', e => {
+      prefs.otpAiBase = e.target.value.trim() || 'https://api.openai.com/v1';
+      savePrefs();
+    });
+    $('#setOtpAiModel')?.addEventListener('change', e => {
+      prefs.otpAiModel = e.target.value.trim() || 'gpt-4o-mini';
+      savePrefs();
+    });
+    $('#setOtpAiKey')?.addEventListener('change', e => {
+      prefs.otpAiKey = e.target.value;
+      savePrefs();
     });
     $('#statePreview').addEventListener('click', e => {
       const btn = e.target.closest('[data-preview]');

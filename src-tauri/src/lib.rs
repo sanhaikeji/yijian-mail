@@ -1,6 +1,7 @@
 mod config;
 mod mail;
 mod mail_host;
+mod otp_ai;
 mod update;
 
 use mail::{
@@ -137,6 +138,27 @@ async fn save_mail_attachment(
     })
     .await
     .map_err(|e| format!("下载任务失败: {e}"))?
+}
+
+#[tauri::command]
+async fn otp_ai_extract(
+    subject: String,
+    body_snippet: String,
+    api_base: String,
+    api_key: String,
+    model: String,
+) -> Result<Value, String> {
+    let subject = subject;
+    let body_snippet = body_snippet;
+    let api_base = api_base;
+    let api_key = api_key;
+    let model = model;
+    let codes = tauri::async_runtime::spawn_blocking(move || {
+        otp_ai::extract_otp_via_chat_api(&subject, &body_snippet, &api_base, &api_key, &model)
+    })
+    .await
+    .map_err(|e| format!("AI 任务失败: {e}"))??;
+    Ok(json!({ "codes": codes }))
 }
 
 #[tauri::command]
@@ -364,6 +386,7 @@ pub fn run() {
             apply_staged_update_now,
             discard_staged_update,
             save_mail_attachment,
+            otp_ai_extract,
             open_external_url
         ])
         .run(tauri::generate_context!())
