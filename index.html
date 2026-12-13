@@ -423,6 +423,8 @@ kbd {
 }
 .update-capsule.is-staged { border-color: color-mix(in srgb, #22c55e 40%, var(--line)); }
 .update-capsule.is-staged .update-capsule-dot { background: #22c55e; box-shadow: 0 0 0 2px color-mix(in srgb, #22c55e 25%, transparent); }
+.update-capsule.is-error { border-color: color-mix(in srgb, var(--seed-danger) 42%, var(--line)); color: var(--fg); }
+.update-capsule.is-error .update-capsule-dot { background: var(--danger); animation: none; opacity: 1; }
 .update-capsule.is-busy .update-capsule-dot { background: var(--fg-3); animation: update-dot-pulse 1.2s ease-in-out infinite; }
 .update-capsule.is-downloading { position: relative; overflow: hidden; border-color: color-mix(in srgb, #3b82f6 40%, var(--line)); color: var(--fg); }
 .update-capsule.is-downloading .update-capsule-dot { background: #3b82f6; animation: none; opacity: 1; transform: none; }
@@ -1692,6 +1694,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     <span>无感更新：后台下载，下次启动自动安装</span>
   </label>
   <p class="set-hint" id="autoUpdateHint" hidden>需完全退出应用后再打开才会安装。Linux 会弹出 PolicyKit 输密码（非安装向导）。Windows 无安装界面，但可能仍有 UAC。</p>
+  <p class="set-hint" id="updateStatusHint" hidden aria-live="polite"></p>
   <button class="btn btn-ghost reset-btn" id="resetPrefs" type="button">恢复默认外观</button>
 </div>
 
@@ -1814,6 +1817,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
   let updateOpBusy = false;
   let updateProgressBound = false;
   let updateDownloadActive = false;
+  let updateDownloadError = '';
+  let updateErrorToasted = false;
 
   function formatDlBytes(n) {
     if (!n || n < 0) return '';
@@ -1844,6 +1849,49 @@ html[data-theme="dark"] .icon-moon { display: none; }
       capBar.hidden = false;
       capBar.style.width = (pct != null && pct > 0 ? pct : received > 0 ? 36 : 0) + '%';
     }
+  }
+
+  function clearUpdateDownloadError() {
+    updateDownloadError = '';
+    updateErrorToasted = false;
+    const btn = $('#updateBtn');
+    if (btn) btn.classList.remove('is-error');
+  }
+
+  function setUpdateDownloadError(message) {
+    updateDownloadError = String(message || '下载失败').trim() || '下载失败';
+    updateDownloadActive = false;
+    clearUpdateCapsuleProgress();
+    const btn = $('#updateBtn');
+    if (btn) {
+      btn.classList.add('is-error');
+      btn.hidden = false;
+    }
+    refreshStagedUpdateUi();
+    refreshUpdateStatusHint();
+  }
+
+  function refreshUpdateStatusHint() {
+    const el = $('#updateStatusHint');
+    if (!el || !tauriInvokeFn()) return;
+    el.hidden = false;
+    if (updateStagedReady && pendingUpdate && pendingUpdate.latest) {
+      el.textContent = '已下载 v' + pendingUpdate.latest + '，完全退出后再打开将自动安装。';
+      return;
+    }
+    if (updateDownloadError) {
+      el.textContent = '上次应用内下载失败：' + updateDownloadError + '。请点「检查更新」或更新弹窗中的重试。';
+      return;
+    }
+    if (updateDownloadActive || silentUpdateDownloadBusy || updateOpBusy) {
+      el.textContent = '正在下载更新安装包…';
+      return;
+    }
+    if (pendingUpdate && pendingUpdate.updateAvailable) {
+      el.textContent = '有新版本 v' + pendingUpdate.latest + '，侧栏胶囊可查看详情。';
+      return;
+    }
+    el.textContent = '暂未检测到比当前更高的可安装版本。';
   }
 
   function clearUpdateCapsuleProgress() {
@@ -1909,19 +1957,26 @@ html[data-theme="dark"] .icon-moon { display: none; }
       const p = (e && e.payload) || {};
       setUpdateDownloadProgress(Number(p.received) || 0, p.total != null ? Number(p.total) : null);
     };
+    const onError = (e) => {
+      const p = (e && e.payload) || {};
+      setUpdateDownloadError(p.message || '下载失败');
+    };
     const onComplete = () => {
+      clearUpdateDownloadError();
       if (!silentUpdateDownloadBusy) resetUpdateDownloadUi();
       else {
         hideUpdateDownloadProgress();
         clearUpdateCapsuleProgress();
         refreshStagedUpdateUi();
       }
+      refreshUpdateStatusHint();
     };
     const ev = window.__TAURI__ && window.__TAURI__.event;
     if (ev && typeof ev.listen === 'function') {
       updateProgressBound = true;
       await ev.listen('update-download-progress', onProgress);
       await ev.listen('update-download-complete', onComplete);
+      await ev.listen('update-download-error', onError);
       return;
     }
     const internal = window.__TAURI_INTERNALS__;
@@ -1929,6 +1984,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       updateProgressBound = true;
       await internal.listen('update-download-progress', onProgress);
       await internal.listen('update-download-complete', onComplete);
+      await internal.listen('update-download-error', onError);
     }
   }
 
@@ -1985,18 +2041,25 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
   }
 
-  function showUpdateRailBadge(version, { highlight, staged, busy, hint } = {}) {
+  function showUpdateRailBadge(version, { highlight, staged, busy, error, hint } = {}) {
     const btn = $('#updateBtn');
     const verLabel = $('#updateVerLabel');
     if (!btn || !verLabel) return;
     btn.hidden = false;
-    btn.classList.toggle('is-new', !!highlight && !updateDownloadActive);
-    btn.classList.toggle('is-staged', !!staged && !updateDownloadActive);
+    const isErr = !!error || !!updateDownloadError;
+    btn.classList.toggle('is-error', isErr && !updateDownloadActive);
+    btn.classList.toggle('is-new', !!highlight && !updateDownloadActive && !isErr);
+    btn.classList.toggle('is-staged', !!staged && !updateDownloadActive && !isErr);
     btn.classList.toggle('is-busy', !!busy || updateDownloadActive);
     if (!updateDownloadActive) {
       btn.classList.remove('is-downloading');
-      verLabel.textContent = 'v' + version;
-      btn.setAttribute('aria-label', '更新 v' + version);
+      if (isErr) {
+        verLabel.textContent = '重试';
+        btn.setAttribute('aria-label', '更新下载失败，点击重试');
+      } else {
+        verLabel.textContent = 'v' + version;
+        btn.setAttribute('aria-label', '更新 v' + version);
+      }
     }
     if (hint && !updateDownloadActive) setUpdateCapsuleHint(btn, hint);
   }
@@ -2026,7 +2089,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (dlBtn) {
       const showInApp = !updateStagedReady && hasAsset && tauriInvokeFn();
       dlBtn.hidden = !showInApp;
-      dlBtn.textContent = '应用内下载';
+      dlBtn.textContent = updateDownloadError ? '重试应用内下载' : '应用内下载';
       dlBtn.classList.add('btn-primary');
       dlBtn.classList.remove('btn-ghost');
     }
@@ -2039,16 +2102,20 @@ html[data-theme="dark"] .icon-moon { display: none; }
         hint = prefs.autoUpdate !== false
           ? '已下载，完全退出后再打开将安装'
           : '已下载，点击立即重启安装';
+      } else if (updateDownloadError) {
+        hint = updateDownloadError + '（点击重试）';
       } else if (updateDownloadActive || silentUpdateDownloadBusy || updateOpBusy) {
-        hint = '正在下载更新…';
+        hint = '正在下载更新…（点击可查看进度）';
       }
       showUpdateRailBadge(pendingUpdate.latest, {
-        highlight: !updateStagedReady && !updateOpBusy,
+        highlight: !updateStagedReady && !updateOpBusy && !updateDownloadError,
         staged: updateStagedReady,
-        busy: silentUpdateDownloadBusy || updateOpBusy,
+        busy: silentUpdateDownloadBusy || updateOpBusy || updateDownloadActive,
+        error: !!updateDownloadError,
         hint,
       });
     }
+    refreshUpdateStatusHint();
   }
 
   function showStagedOnlyBadge(version) {
@@ -2086,6 +2153,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     const inv = tauriInvokeFn();
     if (!inv) return;
     silentUpdateDownloadBusy = true;
+    clearUpdateDownloadError();
     refreshStagedUpdateUi();
     await bindUpdateDownloadProgress();
     setUpdateDownloadProgress(0, null);
@@ -2096,14 +2164,26 @@ html[data-theme="dark"] .icon-moon { display: none; }
         refreshStagedUpdateUi();
         return;
       }
+      if (st && st.staged && st.staged.version !== info.latest && st.ready) {
+        await inv('discard_staged_update');
+        updateStagedReady = false;
+      }
       await inv('download_app_update', {
         downloadUrl: info.downloadUrl,
         version: info.latest,
         installOnLaunch: prefs.autoUpdate !== false,
       });
       updateStagedReady = true;
+      clearUpdateDownloadError();
       refreshStagedUpdateUi();
-    } catch (err) { /* 后台下载失败时保留手动入口 */ }
+    } catch (err) {
+      const msg = (err && err.message) || String(err || '下载失败');
+      setUpdateDownloadError(msg);
+      if (!updateErrorToasted) {
+        updateErrorToasted = true;
+        toast('后台更新下载失败：' + msg, { tone: 'alert' });
+      }
+    }
     finally {
       silentUpdateDownloadBusy = false;
       if (!updateOpBusy) {
@@ -2118,6 +2198,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (!info) return;
     pendingUpdate = info;
     if (!info.updateAvailable) {
+      clearUpdateDownloadError();
       if (updateStagedReady) refreshStagedUpdateUi();
       else hideUpdateRail();
       if (!silent) toast('当前已是最新版本');
@@ -2169,11 +2250,19 @@ html[data-theme="dark"] .icon-moon { display: none; }
       if (!silent) toast(err.message || '检查更新失败', { tone: 'alert' });
     } finally {
       setUpdateUiBusy(false);
+      refreshUpdateStatusHint();
     }
   }
 
   function openUpdatePop() {
-    if (!pendingUpdate || !pendingUpdate.updateAvailable) return;
+    const canShow = pendingUpdate && (
+      pendingUpdate.updateAvailable ||
+      updateStagedReady ||
+      updateDownloadActive ||
+      silentUpdateDownloadBusy ||
+      updateDownloadError
+    );
+    if (!canShow) return;
     const pop = $('#updatePop');
     if (!pop) return;
     closeSettings();
@@ -2234,6 +2323,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       return;
     }
     setUpdateUiBusy(true);
+    clearUpdateDownloadError();
     await bindUpdateDownloadProgress();
     await yieldToPaint();
     hideUpdateDownloadProgress();
@@ -2247,6 +2337,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
         installOnLaunch: prefs.autoUpdate !== false,
       });
       updateStagedReady = true;
+      clearUpdateDownloadError();
       hideUpdateDownloadProgress();
       refreshStagedUpdateUi();
       toast(
@@ -2256,9 +2347,12 @@ html[data-theme="dark"] .icon-moon { display: none; }
       );
       closeUpdatePop();
     } catch (err) {
-      toast((err.message || '应用内下载失败') + '，可改用浏览器手动下载', { tone: 'alert' });
+      const msg = (err && err.message) || '应用内下载失败';
+      setUpdateDownloadError(msg);
+      toast(msg + '，可改用浏览器手动下载', { tone: 'alert' });
     } finally {
-      resetUpdateDownloadUi();
+      if (!updateDownloadError) resetUpdateDownloadUi();
+      else setUpdateUiBusy(false);
     }
   }
 
@@ -2288,6 +2382,14 @@ html[data-theme="dark"] .icon-moon { display: none; }
     const updateBtn = $('#updateBtn');
     if (updateBtn) {
       updateBtn.addEventListener('click', () => {
+        if (updateDownloadActive || silentUpdateDownloadBusy || updateOpBusy) {
+          openUpdatePop();
+          return;
+        }
+        if (updateDownloadError && pendingUpdate && pendingUpdate.downloadUrl) {
+          openUpdatePop();
+          return;
+        }
         if (pendingUpdate && pendingUpdate.updateAvailable &&
             localStorage.getItem(UPDATE_DISMISS_KEY) !== pendingUpdate.latest) {
           openUpdatePop();
@@ -4178,6 +4280,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (baseInput) baseInput.value = prefs.otpAiBase || '';
     if (keyInput) keyInput.value = prefs.otpAiKey || '';
     if (modelInput) modelInput.value = prefs.otpAiModel || '';
+    refreshUpdateStatusHint();
     syncThemeUI();
   }
 

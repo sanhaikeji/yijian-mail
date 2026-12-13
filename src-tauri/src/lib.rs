@@ -52,7 +52,15 @@ async fn download_app_update(
         })
     })
     .await
-    .map_err(|e| format!("下载任务失败: {e}"))??;
+    .map_err(|e| format!("下载任务失败: {e}"))?;
+    let staged = match staged {
+        Ok(s) => s,
+        Err(err) => {
+            let msg = err.clone();
+            let _ = app.emit("update-download-error", json!({ "message": msg }));
+            return Err(err);
+        }
+    };
     let _ = app.emit(
         "update-download-complete",
         json!({ "ok": true, "version": staged.version }),

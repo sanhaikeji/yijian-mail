@@ -96,24 +96,33 @@ fn pick_download_url(assets: &[Value]) -> Option<String> {
     None
 }
 
-pub fn check_for_update() -> Result<UpdateCheck, String> {
-    let current = env!("CARGO_PKG_VERSION").to_string();
-    let url = format!("https://api.github.com/repos/{GITHUB_REPO}/releases/latest");
-    let agent = format!("yijian-mail/{}", current);
+fn github_agent(current: &str) -> String {
+    format!("yijian-mail/{current}")
+}
+
+fn github_get_json(path: &str, agent: &str) -> Result<Value, String> {
+    let url = if path.starts_with("https://") {
+        path.to_string()
+    } else {
+        format!("https://api.github.com{path}")
+    };
     let response = ureq::get(&url)
         .set("Accept", "application/vnd.github+json")
-        .set("User-Agent", &agent)
+        .set("User-Agent", agent)
         .call()
         .map_err(|e| format!("无法连接更新服务器: {e}"))?;
     if response.status() != 200 {
         return Err(format!("更新检查失败 (HTTP {})", response.status()));
     }
-    let body: Value = response.into_json().map_err(|e| e.to_string())?;
-    let tag = body
-        .get("tag_name")
-        .and_then(|v| v.as_str())
-        .ok_or("发布信息格式异常")?;
+    response.into_json().map_err(|e| e.to_string())
+}
+
+fn update_check_from_release(body: &Value, current: &str) -> Option<UpdateCheck> {
+    let tag = body.get("tag_name").and_then(|v| v.as_str())?;
     let latest = tag.trim_start_matches('v').to_string();
+    if !version_gt(&latest, current) {
+        return None;
+    }
     let release_url = body
         .get("html_url")
         .and_then(|v| v.as_str())
@@ -128,14 +137,102 @@ pub fn check_for_update() -> Result<UpdateCheck, String> {
         .map(|a| a.as_slice())
         .unwrap_or(&[]);
     let download_url = pick_download_url(assets);
-    let update_available = version_gt(&latest, &current);
-    Ok(UpdateCheck {
-        current,
+    Some(UpdateCheck {
+        current: current.to_string(),
         latest,
-        update_available,
+        update_available: true,
         release_url,
         download_url,
         release_notes,
+    })
+}
+
+fn newest_release_with_asset(current: &str, agent: &str) -> Result<Option<UpdateCheck>, String> {
+    let list = github_get_json(
+        &format!("/repos/{GITHUB_REPO}/releases?per_page=25"),
+        agent,
+    )?;
+    let releases = list.as_array().ok_or("发布列表格式异常")?;
+    let mut best: Option<UpdateCheck> = None;
+    for rel in releases {
+        let Some(cand) = update_check_from_release(rel, current) else {
+            continue;
+        };
+        if cand.download_url.is_none() {
+            continue;
+        }
+        let replace = best
+            .as_ref()
+            .map(|b| version_gt(&cand.latest, &b.latest))
+            .unwrap_or(true);
+        if replace {
+            best = Some(cand);
+        }
+    }
+    Ok(best)
+}
+
+pub fn check_for_update() -> Result<UpdateCheck, String> {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let agent = github_agent(&current);
+    let latest_body = github_get_json(&format!("/repos/{GITHUB_REPO}/releases/latest"), &agent)?;
+
+    if let Some(check) = update_check_from_release(&latest_body, &current) {
+        if check.download_url.is_some() {
+            return Ok(check);
+        }
+        if let Some(fallback) = newest_release_with_asset(&current, &agent)? {
+            return Ok(fallback);
+        }
+        let tag = latest_body
+            .get("tag_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or(&current);
+        let latest = tag.trim_start_matches('v').to_string();
+        return Ok(UpdateCheck {
+            current,
+            latest,
+            update_available: true,
+            release_url: latest_body
+                .get("html_url")
+                .and_then(|v| v.as_str())
+                .map(String::from),
+            download_url: None,
+            release_notes: latest_body
+                .get("body")
+                .and_then(|v| v.as_str())
+                .map(|s| s.chars().take(800).collect()),
+        });
+    }
+
+    if let Some(fallback) = newest_release_with_asset(&current, &agent)? {
+        return Ok(fallback);
+    }
+
+    let tag = latest_body
+        .get("tag_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or(&current);
+    let latest = tag.trim_start_matches('v').to_string();
+    Ok(UpdateCheck {
+        current,
+        latest,
+        update_available: false,
+        release_url: latest_body
+            .get("html_url")
+            .and_then(|v| v.as_str())
+            .map(String::from),
+        download_url: pick_download_url(
+            latest_body
+                .get("assets")
+                .and_then(|v| v.as_array())
+                .map(|a| a.as_slice())
+                .unwrap_or(&[]),
+        ),
+        release_notes: latest_body
+            .get("body")
+            .and_then(|v| v.as_str())
+            .map(|s| s.chars().take(800).collect()),
     })
 }
 
