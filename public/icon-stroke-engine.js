@@ -54,8 +54,8 @@
 
   const EMPTY_ART_CFG = {
     id: 'empty-art',
-    delays: [0, 0.14, 0.28, 0.42, 0.56],
-    dots: [4],
+    delays: [0, 0.22, 0.44],
+    dots: [2],
   };
 
   function cfgFor(id) {
@@ -352,7 +352,8 @@
   }
 
   function onceEmpty(svg) {
-    if (!svg || reducedMotion()) return;
+    if (!svg || reducedMotion() || svg.dataset.emptyStrokeDone === '1') return;
+    svg.dataset.emptyStrokeDone = '1';
     haltDrawing(svg);
     svg.classList.add('ic-stroke');
     svg.dataset.strokeMounted = '1';
