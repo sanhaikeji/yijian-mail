@@ -2373,17 +2373,21 @@ html[data-theme="dark"] .icon-moon { display: none; }
     const dark = document.documentElement.dataset.theme === 'dark';
     const fg = dark ? '#e8eaed' : '#1a1a1a';
     const bg = dark ? '#141414' : '#ffffff';
-    return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>' +
+    return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; base-uri \'none\'; form-action \'none\'; img-src data: https: http: blob:; style-src \'unsafe-inline\'; font-src data: https:;">' +
+      '<style>' +
       'body{margin:0;padding:12px 14px;font:13.5px/1.84 system-ui,sans-serif;color:' + fg + ';background:' + bg + ';word-wrap:break-word;}' +
       'img{max-width:100%;height:auto;}a{color:#2563eb;}blockquote{margin:8px 0;padding-left:12px;border-left:3px solid #94a3b8;}' +
       '</style></head><body>' + innerHtml + '</body></html>';
   }
 
   function setMailFrameDocument(iframe, innerHtml) {
-    if (iframe._blobUrl) URL.revokeObjectURL(iframe._blobUrl);
-    const blob = new Blob([buildMailHtmlDocument(innerHtml)], { type: 'text/html;charset=utf-8' });
-    iframe._blobUrl = URL.createObjectURL(blob);
-    iframe.src = iframe._blobUrl;
+    if (iframe._blobUrl) {
+      URL.revokeObjectURL(iframe._blobUrl);
+      iframe._blobUrl = null;
+    }
+    iframe.removeAttribute('src');
+    iframe.srcdoc = buildMailHtmlDocument(innerHtml);
   }
 
   function resizeMailHtmlFrame(iframe) {
