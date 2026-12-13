@@ -9,7 +9,6 @@ use mail::{
     AppState, SharedState,
 };
 use serde_json::{json, Value};
-use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
 
 fn decode_mail_id(raw: &str) -> String {
@@ -355,7 +354,7 @@ pub fn run() {
     }
 
     tauri::Builder::default()
-        .manage(Arc::new(Mutex::new(AppState::default())) as SharedState)
+        .manage(std::sync::Arc::new(std::sync::Mutex::new(AppState::default())))
         .invoke_handler(tauri::generate_handler![
             api_request,
             app_version,

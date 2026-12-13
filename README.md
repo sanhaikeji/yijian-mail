@@ -140,6 +140,10 @@ npm run electron:dev
 npm run electron:pack
 ```
 
+## 界面与深色模式
+
+所有面板、弹窗（含更新提示、设置、连接邮箱）须在 **浅色 / 深色** 下可用。颜色使用 CSS 变量，不得写死白底黑字。约定见 [docs/dark-mode.md](docs/dark-mode.md)；协作者/Agent 见 [AGENTS.md](AGENTS.md)。
+
 ## 架构
 
 | 路径 | 说明 |
