@@ -11,7 +11,13 @@
 
 ## 发布
 
-版本号：`package.json`、`src-tauri/Cargo.toml`、`tauri.conf.json`、`public/app-version.json`。用户期望修好后自动 tag + GitHub Release（见用户 memory）。
+版本号：`package.json`、`src-tauri/Cargo.toml`、`tauri.conf.json`、`public/app-version.json`。
+
+**打 tag 后必须发布可安装包**（仅 push tag 不够，应用内更新读 GitHub Releases 资源）：
+
+1. `bash scripts/push-remotes.sh vX.Y.Z` — 会推送 tag 并运行 `scripts/publish-github-release.sh`（构建 deb + 创建/上传到 Release）。
+2. Windows `*-setup.exe` 由 CI [Windows Release](https://github.com/sanhaikeji/yijian-mail/actions/workflows/windows-release.yml) 在 tag 推送后上传。
+3. 可将 `releases/yijian-mail_*_amd64.deb` 提交进仓库，便于 `raw` 直链安装。
 
 ## 架构速览
 

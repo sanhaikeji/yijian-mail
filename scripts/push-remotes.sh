@@ -13,5 +13,8 @@ TAG="${1:-}"
 if [[ -n "$TAG" ]]; then
   git push origin "$TAG"
   git push github "$TAG"
-  echo "已推送 tag $TAG — Windows 安装包见 GitHub Actions → Windows Release"
+  echo "已推送 tag $TAG"
+  if [[ -x "$ROOT/scripts/publish-github-release.sh" ]]; then
+    bash "$ROOT/scripts/publish-github-release.sh" "$TAG" || echo "警告: GitHub Release / deb 发布失败，请手动运行 scripts/publish-github-release.sh $TAG"
+  fi
 fi
