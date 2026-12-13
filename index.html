@@ -1003,6 +1003,9 @@ html[data-theme="dark"] .update-pill.is-idle { color: #93c5fd; border-color: #60
 .pop-head .icon-btn { margin-left: auto; }
 .set-group { padding: var(--sp-2) 0; border-top: 1px solid var(--line-soft); }
 .set-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; font-size: 10.5px; font-weight: 650; letter-spacing: 0.04em; color: var(--fg-3); }
+.set-check { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 4px; font-size: 12px; color: var(--fg-2); cursor: pointer; }
+.set-check input { margin-top: 3px; accent-color: var(--primary); }
+.set-hint { margin: 0 0 8px; font-size: 11px; line-height: 1.45; color: var(--fg-3); }
 .seg-pills { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .seg-pills button { height: 26px; border-radius: var(--r-xs); font-size: 11.5px; color: var(--fg-3); transition: background var(--dur-1), color var(--dur-1), box-shadow var(--dur-1); }
 .seg-pills button:hover { color: var(--fg-2); }
@@ -1591,6 +1594,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
     <span>客户端 <strong id="appVerLabel">—</strong></span>
     <button class="btn btn-ghost" id="checkUpdateBtn" type="button" style="padding:4px 10px;font-size:12px">检查更新</button>
   </div>
+  <label class="set-check" id="autoUpdateRow" hidden>
+    <input type="checkbox" id="setAutoUpdate" checked>
+    <span>无感更新：后台下载，下次启动自动安装</span>
+  </label>
+  <p class="set-hint" id="autoUpdateHint" hidden>Linux 首次自动安装可能弹出一次系统授权（输入登录密码）。Windows 使用静默安装。</p>
   <button class="btn btn-ghost reset-btn" id="resetPrefs" type="button">恢复默认外观</button>
 </div>
 
@@ -1605,6 +1613,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   </div>
   <pre class="update-notes" id="updatePopNotes"></pre>
   <div class="update-actions">
+    <button class="btn btn-primary" id="updateRestartBtn" type="button" hidden>立即重启并更新</button>
     <button class="btn btn-primary" id="updateDownloadBtn" type="button">下载安装包</button>
     <button class="btn btn-ghost" id="updateLaterBtn" type="button">稍后</button>
   </div>
@@ -1699,6 +1708,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
   const UPDATE_DISMISS_KEY = 'yijian.update.dismissed';
   let pendingUpdate = null;
+  let updateStagedReady = false;
+  let silentUpdateDownloadBusy = false;
 
   async function readAppVersion() {
     const inv = tauriInvokeFn();
@@ -1729,8 +1740,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (cur) cur.textContent = '当前 v' + info.current;
     if (lat) lat.textContent = 'v' + info.latest;
     if (notes) {
-      notes.textContent =
-        info.releaseNotes || '可在 GitHub Release 查看完整更新说明。安装包下载后覆盖安装即可。';
+      const base = info.releaseNotes || '可在 GitHub Release 查看完整更新说明。';
+      const tip = prefs.autoUpdate !== false
+        ? '\n\n已开启无感更新：后台下载安装包，您关闭应用后再次打开时会自动安装（Windows 静默；Linux 可能弹出一次系统授权）。'
+        : '\n\n可在外观设置中开启「无感更新」，或手动下载安装包。';
+      notes.textContent = base + tip;
     }
   }
 
@@ -1757,7 +1771,66 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (verLabel) verLabel.textContent = 'v' + info.latest;
     if (btn) btn.setAttribute('aria-label', '发现新版本 v' + info.latest);
     fillUpdatePopover(info);
+    refreshStagedUpdateUi();
     if (openPop) openUpdatePop();
+  }
+
+  function refreshStagedUpdateUi() {
+    const restartBtn = $('#updateRestartBtn');
+    const dlBtn = $('#updateDownloadBtn');
+    if (restartBtn) restartBtn.hidden = !updateStagedReady;
+    if (dlBtn && updateStagedReady) {
+      dlBtn.textContent = '浏览器下载';
+      dlBtn.classList.remove('btn-primary');
+      dlBtn.classList.add('btn-ghost');
+    } else if (dlBtn) {
+      dlBtn.textContent = '下载安装包';
+      dlBtn.classList.add('btn-primary');
+      dlBtn.classList.remove('btn-ghost');
+    }
+    const verLabel = $('#updateVerLabel');
+    const btn = $('#updateBtn');
+    if (updateStagedReady && pendingUpdate && verLabel && btn && !btn.classList.contains('is-idle')) {
+      verLabel.textContent = '重启';
+      btn.setAttribute('aria-label', '新版本已就绪，关闭后启动将自动安装');
+    }
+  }
+
+  async function pullStagedUpdateStatus() {
+    const inv = tauriInvokeFn();
+    if (!inv) return;
+    try {
+      const st = await inv('get_staged_update_status');
+      updateStagedReady = !!(st && st.ready);
+      refreshStagedUpdateUi();
+    } catch (err) { /* ignore */ }
+  }
+
+  async function stageUpdateInBackground(info) {
+    if (!info || !info.updateAvailable || !info.downloadUrl) return;
+    if (silentUpdateDownloadBusy) return;
+    if (localStorage.getItem(UPDATE_DISMISS_KEY) === info.latest) return;
+    const inv = tauriInvokeFn();
+    if (!inv) return;
+    silentUpdateDownloadBusy = true;
+    try {
+      const st = await inv('get_staged_update_status');
+      if (st && st.staged && st.staged.version === info.latest && st.ready) {
+        updateStagedReady = true;
+        refreshStagedUpdateUi();
+        return;
+      }
+      await inv('download_app_update', {
+        downloadUrl: info.downloadUrl,
+        version: info.latest,
+        installOnLaunch: prefs.autoUpdate !== false,
+      });
+      updateStagedReady = true;
+      refreshStagedUpdateUi();
+    } catch (err) { /* 后台下载失败时保留手动入口 */ }
+    finally {
+      silentUpdateDownloadBusy = false;
+    }
   }
 
   function applyUpdateInfo(info, { silent } = {}) {
@@ -1765,10 +1838,16 @@ html[data-theme="dark"] .icon-moon { display: none; }
     pendingUpdate = info;
     if (!info.updateAvailable) {
       setUpdatePillIdle();
+      updateStagedReady = false;
+      refreshStagedUpdateUi();
       if (!silent) toast('当前已是最新版本');
       return;
     }
-    showUpdateBadge(info, { openPop: !silent });
+    const openPop = !silent && prefs.autoUpdate === false;
+    showUpdateBadge(info, { openPop });
+    if (prefs.autoUpdate !== false && tauriInvokeFn()) {
+      stageUpdateInBackground(info);
+    }
   }
 
   async function runUpdateCheck({ silent } = {}) {
@@ -1813,6 +1892,30 @@ html[data-theme="dark"] .icon-moon { display: none; }
       return;
     }
     const inv = tauriInvokeFn();
+    if (inv && pendingUpdate && pendingUpdate.downloadUrl && pendingUpdate.updateAvailable) {
+      try {
+        $('#updateDownloadBtn').disabled = true;
+        await inv('download_app_update', {
+          downloadUrl: pendingUpdate.downloadUrl,
+          version: pendingUpdate.latest,
+          installOnLaunch: prefs.autoUpdate !== false,
+        });
+        updateStagedReady = true;
+        refreshStagedUpdateUi();
+        toast(
+          prefs.autoUpdate !== false
+            ? '已下载，关闭后重新打开将自动安装'
+            : '已下载，可点「立即重启并更新」'
+        );
+        closeUpdatePop();
+        return;
+      } catch (err) {
+        toast(err.message || '下载失败', { tone: 'alert' });
+      } finally {
+        const b = $('#updateDownloadBtn');
+        if (b) b.disabled = false;
+      }
+    }
     if (inv) {
       try {
         await inv('open_external_url', { url: url });
@@ -1825,6 +1928,20 @@ html[data-theme="dark"] .icon-moon { display: none; }
       }
     }
     window.open(url, '_blank', 'noopener');
+  }
+
+  async function restartAndApplyUpdate() {
+    const inv = tauriInvokeFn();
+    if (!inv) return;
+    try {
+      await inv('apply_staged_update_now');
+      toast('正在安装更新…');
+      setTimeout(() => {
+        try { window.close(); } catch (err) { /* ignore */ }
+      }, 400);
+    } catch (err) {
+      toast(err.message || '无法安装更新', { tone: 'alert' });
+    }
   }
 
   function dismissUpdate() {
@@ -1849,8 +1966,26 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
     $('#updatePopClose')?.addEventListener('click', closeUpdatePop);
     $('#updateLaterBtn')?.addEventListener('click', dismissUpdate);
+    $('#updateRestartBtn')?.addEventListener('click', restartAndApplyUpdate);
     $('#updateDownloadBtn')?.addEventListener('click', downloadUpdate);
     $('#checkUpdateBtn')?.addEventListener('click', () => runUpdateCheck({ silent: false }));
+    const autoRow = $('#autoUpdateRow');
+    const autoHint = $('#autoUpdateHint');
+    const autoInput = $('#setAutoUpdate');
+    if (tauriInvokeFn() && autoRow && autoHint) {
+      autoRow.hidden = false;
+      autoHint.hidden = false;
+    }
+    if (autoInput) {
+      autoInput.checked = prefs.autoUpdate !== false;
+      autoInput.addEventListener('change', () => {
+        prefs.autoUpdate = autoInput.checked;
+        savePrefs();
+        if (prefs.autoUpdate && pendingUpdate && pendingUpdate.updateAvailable) {
+          stageUpdateInBackground(pendingUpdate);
+        }
+      });
+    }
   }
 
   async function apiJson(path, opts) {
@@ -3246,7 +3381,9 @@ html[data-theme="dark"] .icon-moon { display: none; }
   const PREF_KEY = 'yijian.prefs.v1';
   const ACCENT_ALIAS = { green: 'ink', blue: 'lavender', amber: 'clay' };
   const ACCENTS = ['ink', 'lavender', 'clay'];
-  const prefs = { theme: 'light', accent: 'ink', density: 1, radius: 12, motion: 1, listWidth: 404 };
+  const prefs = {
+    theme: 'light', accent: 'ink', density: 1, radius: 12, motion: 1, listWidth: 404, autoUpdate: true,
+  };
 
   function loadPrefs() {
     let stored = null;
@@ -3258,6 +3395,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       } catch (err) { /* ignore malformed prefs */ }
       prefs.accent = ACCENT_ALIAS[prefs.accent] || prefs.accent;
       if (!ACCENTS.includes(prefs.accent)) prefs.accent = 'ink';
+      if (typeof prefs.autoUpdate !== 'boolean') prefs.autoUpdate = true;
       return;
     }
     if (window.matchMedia('(prefers-color-scheme: dark)').matches) prefs.theme = 'dark';
@@ -3302,6 +3440,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
     $$('#accentPicker .swatch').forEach(btn => {
       btn.setAttribute('aria-pressed', String(btn.dataset.accent === prefs.accent));
     });
+    const autoInput = $('#setAutoUpdate');
+    if (autoInput) autoInput.checked = prefs.autoUpdate !== false;
     syncThemeUI();
   }
 
@@ -3391,6 +3531,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     prefs.radius = 12;
     prefs.motion = 1;
     prefs.listWidth = 404;
+    prefs.autoUpdate = true;
     applyPrefs();
     savePrefs();
     toast('已恢复默认外观');
@@ -3930,6 +4071,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       const slot = $('#railUpdateSlot');
       if (slot) slot.hidden = false;
       setUpdatePillIdle();
+      await pullStagedUpdateStatus();
       runUpdateCheck({ silent: true });
     }
     const host = location.hostname;

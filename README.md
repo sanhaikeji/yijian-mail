@@ -7,6 +7,7 @@ Linux 邮件客户端，界面参照 `index.html` 三栏设计，支持 **IMAP �
 - 连接 QQ / 163 / Gmail / Outlook 或自定义 IMAP/SMTP
 - 同步收件箱、已发送、草稿、归档、垃圾邮件、回收站（默认每文件夹最多 500 封，分块拉取；环境变量 `YIJIAN_SYNC_PER_FOLDER=0` 表示不限制）
 - 阅读邮件、星标、归档/删除/垃圾、回复与写信（真实 SMTP）
+- **桌面版无感更新**：启动时静默检查 GitHub Release，后台下载安装包；关闭应用后再次打开时自动安装（Windows 静默 NSIS；Linux 通过 `pkexec dpkg`，可能需输入一次系统密码）。可在「外观设置」关闭。
 - 命令面板、主题与外观、键盘快捷键（与 UI 稿一致）
 
 账户密码保存在本机 `~/.config/yijian-mail/account.json`（权限 600），不会写入仓库或上传。

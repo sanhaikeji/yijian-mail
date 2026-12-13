@@ -1,5 +1,8 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 
 const GITHUB_REPO: &str = "sanhaikeji/yijian-mail";
 
@@ -14,7 +17,17 @@ pub struct UpdateCheck {
     pub release_notes: Option<String>,
 }
 
-fn parse_version(raw: &str) -> Option<(u32, u32, u32)> {
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StagedUpdate {
+    pub version: String,
+    pub path: String,
+    pub install_on_launch: bool,
+    #[serde(default)]
+    pub downloaded_at: Option<String>,
+}
+
+pub fn parse_version(raw: &str) -> Option<(u32, u32, u32)> {
     let s = raw.trim().trim_start_matches('v').trim_start_matches('V');
     let mut it = s.split('.');
     let major = it.next()?.parse().ok()?;
@@ -23,7 +36,7 @@ fn parse_version(raw: &str) -> Option<(u32, u32, u32)> {
     Some((major, minor, patch))
 }
 
-fn version_gt(latest: &str, current: &str) -> bool {
+pub fn version_gt(latest: &str, current: &str) -> bool {
     match (parse_version(latest), parse_version(current)) {
         (Some(a), Some(b)) => a > b,
         _ => false,
@@ -32,7 +45,7 @@ fn version_gt(latest: &str, current: &str) -> bool {
 
 fn pick_download_url(assets: &[Value]) -> Option<String> {
     #[cfg(target_os = "windows")]
-    let want = |name: &str| name.contains("setup.exe") || name.ends_with(".exe");
+    let want = |name: &str| name.contains("setup.exe") || name.ends_with("_x64-setup.exe");
 
     #[cfg(not(target_os = "windows"))]
     let want = |name: &str| name.ends_with("_amd64.deb") || name.ends_with(".deb");
@@ -89,4 +102,157 @@ pub fn check_for_update() -> Result<UpdateCheck, String> {
         download_url,
         release_notes,
     })
+}
+
+pub fn updates_dir() -> Result<PathBuf, String> {
+    let base = dirs::cache_dir().ok_or("无法定位缓存目录")?;
+    let dir = base.join("yijian-mail").join("updates");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+fn manifest_path() -> Result<PathBuf, String> {
+    Ok(updates_dir()?.join("staged.json"))
+}
+
+pub fn read_staged_update() -> Option<StagedUpdate> {
+    let path = manifest_path().ok()?;
+    let raw = fs::read_to_string(path).ok()?;
+    let staged: StagedUpdate = serde_json::from_str(&raw).ok()?;
+    if Path::new(&staged.path).is_file() {
+        Some(staged)
+    } else {
+        None
+    }
+}
+
+fn write_staged_update(staged: &StagedUpdate) -> Result<(), String> {
+    let path = manifest_path()?;
+    let json = serde_json::to_string_pretty(staged).map_err(|e| e.to_string())?;
+    fs::write(path, json).map_err(|e| e.to_string())
+}
+
+pub fn clear_staged_update() -> Result<(), String> {
+    if let Ok(path) = manifest_path() {
+        let _ = fs::remove_file(path);
+    }
+    Ok(())
+}
+
+pub fn staged_update_status(current: &str) -> Value {
+    let staged = read_staged_update();
+    let ready = staged
+        .as_ref()
+        .map(|s| version_gt(&s.version, current))
+        .unwrap_or(false);
+    serde_json::json!({
+        "ready": ready,
+        "staged": staged,
+        "current": current,
+    })
+}
+
+fn is_allowed_download_url(url: &str) -> bool {
+    let u = url.trim();
+    (u.starts_with("https://github.com/") && u.contains("/releases/download/"))
+        || u.starts_with("https://release-assets.githubusercontent.com/")
+}
+
+fn extension_for_platform() -> &'static str {
+    #[cfg(target_os = "windows")]
+    {
+        ".exe"
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        ".deb"
+    }
+}
+
+pub fn download_update_package(
+    download_url: &str,
+    version: &str,
+    install_on_launch: bool,
+) -> Result<StagedUpdate, String> {
+    if !is_allowed_download_url(download_url) {
+        return Err("下载地址不在允许的 GitHub 发布源内".into());
+    }
+    let ver = version.trim().trim_start_matches('v');
+    let dir = updates_dir()?;
+    let file_name = format!("yijian-mail-{ver}{}", extension_for_platform());
+    let dest = dir.join(&file_name);
+
+    let agent = format!("yijian-mail/{}", env!("CARGO_PKG_VERSION"));
+    let response = ureq::get(download_url)
+        .set("User-Agent", &agent)
+        .call()
+        .map_err(|e| format!("下载失败: {e}"))?;
+    if !(200..300).contains(&response.status()) {
+        return Err(format!("下载失败 (HTTP {})", response.status()));
+    }
+
+    let mut reader = response.into_reader();
+    let mut file = File::create(&dest).map_err(|e| e.to_string())?;
+    let mut buffer = [0_u8; 65536];
+    loop {
+        let n = reader.read(&mut buffer).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        file.write_all(&buffer[..n]).map_err(|e| e.to_string())?;
+    }
+    file.sync_all().map_err(|e| e.to_string())?;
+
+    let meta = fs::metadata(&dest).map_err(|e| e.to_string())?;
+    if meta.len() < 1024 {
+        let _ = fs::remove_file(&dest);
+        return Err("下载的安装包体积异常".into());
+    }
+
+    let staged = StagedUpdate {
+        version: ver.to_string(),
+        path: dest.to_string_lossy().into_owned(),
+        install_on_launch,
+        downloaded_at: Some(chrono::Local::now().to_rfc3339()),
+    };
+    write_staged_update(&staged)?;
+    Ok(staged)
+}
+
+pub fn apply_staged_update(staged: &StagedUpdate) -> Result<(), String> {
+    let path = Path::new(&staged.path);
+    if !path.is_file() {
+        return Err("安装包文件不存在".into());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new(path)
+            .arg("/S")
+            .spawn()
+            .map_err(|e| format!("无法启动安装程序: {e}"))?;
+        return Ok(());
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let status = std::process::Command::new("pkexec")
+            .args(["dpkg", "-i", &staged.path])
+            .status()
+            .map_err(|e| format!("无法调用 pkexec/dpkg（请安装 policykit-1）: {e}"))?;
+        if !status.success() {
+            return Err("系统安装未完成（可能取消了授权）".into());
+        }
+        let exe = std::env::current_exe().ok();
+        if let Some(bin) = exe {
+            let _ = std::process::Command::new(bin).spawn();
+        }
+        return Ok(());
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    {
+        let _ = staged;
+        Err("当前平台暂不支持自动安装".into())
+    }
 }

@@ -19,6 +19,43 @@ fn check_app_update() -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
+fn get_staged_update_status() -> Result<serde_json::Value, String> {
+    Ok(update::staged_update_status(env!("CARGO_PKG_VERSION")))
+}
+
+#[tauri::command]
+fn download_app_update(
+    download_url: String,
+    version: String,
+    install_on_launch: Option<bool>,
+) -> Result<serde_json::Value, String> {
+    let staged = update::download_update_package(
+        &download_url,
+        &version,
+        install_on_launch.unwrap_or(true),
+    )?;
+    serde_json::to_value(staged).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn apply_staged_update_now() -> Result<(), String> {
+    let current = env!("CARGO_PKG_VERSION");
+    let staged = update::read_staged_update().ok_or("暂无已下载的安装包")?;
+    if !update::version_gt(&staged.version, current) {
+        update::clear_staged_update()?;
+        return Err("已是最新版本".into());
+    }
+    update::apply_staged_update(&staged)?;
+    update::clear_staged_update()?;
+    Ok(())
+}
+
+#[tauri::command]
+fn discard_staged_update() -> Result<(), String> {
+    update::clear_staged_update()
+}
+
+#[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     let trimmed = url.trim();
     if !trimmed.starts_with("https://") {
@@ -131,12 +168,29 @@ fn api_request(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let current_version = env!("CARGO_PKG_VERSION").to_string();
+    if let Some(staged) = update::read_staged_update() {
+        if staged.install_on_launch && update::version_gt(&staged.version, &current_version) {
+            match update::apply_staged_update(&staged) {
+                Ok(()) => {
+                    let _ = update::clear_staged_update();
+                    std::process::exit(0);
+                }
+                Err(err) => eprintln!("yijian-mail 自动更新未执行: {err}"),
+            }
+        }
+    }
+
     tauri::Builder::default()
         .manage(SharedState::default())
         .invoke_handler(tauri::generate_handler![
             api_request,
             app_version,
             check_app_update,
+            get_staged_update_status,
+            download_app_update,
+            apply_staged_update_now,
+            discard_staged_update,
             open_external_url
         ])
         .run(tauri::generate_context!())
