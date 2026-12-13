@@ -73,3 +73,6 @@ fi
 bash "$ROOT/scripts/upload-release-deb.sh" "$VER"
 echo "已发布 Linux deb 至 https://github.com/sanhaikeji/yijian-mail/releases/tag/$TAG"
 echo "Windows 安装包：Actions → Windows Release（tag 推送后约 8–10 分钟）"
+if [[ -x "$ROOT/scripts/verify-github-release.sh" ]]; then
+  bash "$ROOT/scripts/verify-github-release.sh" "$TAG" || echo "警告: Release 校验未完全通过（可能 Windows 包尚在构建）"
+fi

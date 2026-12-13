@@ -7,6 +7,7 @@ VER="${TAG#v}"
 WT="${ROOT}/.deb-build-${VER}"
 cleanup() { git -C "$ROOT" worktree remove --force "$WT" 2>/dev/null || rm -rf "$WT"; }
 trap cleanup EXIT
+git -C "$ROOT" worktree remove --force "$WT" 2>/dev/null || rm -rf "$WT"
 git -C "$ROOT" worktree add --detach "$WT" "$TAG"
 cd "$WT"
 npm ci --ignore-scripts 2>/dev/null || npm ci
