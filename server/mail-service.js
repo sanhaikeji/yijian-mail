@@ -4,7 +4,8 @@ import { simpleParser } from "mailparser";
 import { loadAccount } from "./config.js";
 import { mapMessageToUi } from "./mapper.js";
 import { getViewerId } from "./viewer-context.js";
-import { matchMailbox, imapFetchRange } from "./folder-match.js";
+import { matchMailbox, imapFetchRanges } from "./folder-match.js";
+import { syncPerFolderLimit, IMAP_FETCH_CHUNK } from "./sync-limit.js";
 
 const caches = new Map();
 
@@ -52,47 +53,49 @@ async function resolveMailbox(client, folderKey) {
   return path;
 }
 
-async function fetchFolder(client, folderKey, limit = 60) {
+async function fetchFolder(client, folderKey, limit = syncPerFolderLimit()) {
   const path = await resolveMailbox(client, folderKey);
-  if (!path) return [];
+  if (!path) return { mails: [], total: 0, synced: 0 };
   const lock = await client.getMailboxLock(path);
   try {
     const status = await client.status(path, { messages: true, unseen: true });
     const total = status.messages || 0;
-    const range = imapFetchRange(total, limit);
-    if (!range) return [];
+    const ranges = imapFetchRanges(total, limit, IMAP_FETCH_CHUNK);
+    if (!ranges.length) return { mails: [], total, synced: 0 };
     const out = [];
     let rank = 0;
-    for await (const msg of client.fetch(range, {
-      uid: true,
-      envelope: true,
-      source: true,
-      flags: true,
-    })) {
-      rank += 1;
-      if (!msg.source) continue;
-      const parsed = await simpleParser(msg.source);
-      const id = `${folderKey}:${msg.uid}`;
-      const flagSet = msg.flags instanceof Set ? msg.flags : new Set(msg.flags || []);
-      const starred = flagSet.has("\\Flagged");
-      const unread = !flagSet.has("\\Seen");
-      const draft = flagSet.has("\\Draft");
-      out.push(
-        mapMessageToUi({
-          id,
-          folder: folderKey,
-          rank,
-          envelope: msg.envelope,
-          parsed,
-          unread,
-          starred,
-          uid: msg.uid,
-          mailbox: path,
-          draft,
-        }),
-      );
+    for (const range of ranges) {
+      for await (const msg of client.fetch(range, {
+        uid: true,
+        envelope: true,
+        source: true,
+        flags: true,
+      })) {
+        rank += 1;
+        if (!msg.source) continue;
+        const parsed = await simpleParser(msg.source);
+        const id = `${folderKey}:${msg.uid}`;
+        const flagSet = msg.flags instanceof Set ? msg.flags : new Set(msg.flags || []);
+        const starred = flagSet.has("\\Flagged");
+        const unread = !flagSet.has("\\Seen");
+        const draft = flagSet.has("\\Draft");
+        out.push(
+          mapMessageToUi({
+            id,
+            folder: folderKey,
+            rank,
+            envelope: msg.envelope,
+            parsed,
+            unread,
+            starred,
+            uid: msg.uid,
+            mailbox: path,
+            draft,
+          }),
+        );
+      }
     }
-    return out.reverse();
+    return { mails: out.reverse(), total, synced: out.length };
   } finally {
     lock.release();
   }
@@ -115,14 +118,13 @@ export async function syncAll() {
     const state = mailCache();
     state.mailboxes = {};
     const keys = ["inbox", "sent", "drafts", "archive", "spam", "trash"];
-    const batches = [];
-    for (const k of keys) {
-      batches.push(await fetchFolder(client, k));
-    }
+    const folderStats = {};
     const merged = [];
     let rank = 0;
-    for (const batch of batches) {
-      for (const mail of batch) {
+    for (const k of keys) {
+      const { mails, total, synced } = await fetchFolder(client, k);
+      folderStats[k] = { total, synced, truncated: total > synced };
+      for (const mail of mails) {
         rank += 1;
         mail.rank = rank;
         merged.push(mail);
@@ -134,7 +136,14 @@ export async function syncAll() {
     }
     state.mails = merged;
     state.syncedAt = new Date().toISOString();
-    return { count: merged.length, syncedAt: state.syncedAt };
+    const anyTruncated = Object.values(folderStats).some((s) => s.truncated);
+    return {
+      count: merged.length,
+      syncedAt: state.syncedAt,
+      folderStats,
+      syncLimitPerFolder: syncPerFolderLimit(),
+      truncated: anyTruncated,
+    };
   });
 }
 

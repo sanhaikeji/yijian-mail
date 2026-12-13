@@ -9,7 +9,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 import { listenMockMail } from "./mock-mail-server.mjs";
-import { matchMailbox, imapFetchRange } from "../server/folder-match.js";
+import { matchMailbox, imapFetchRange, imapFetchRanges } from "../server/folder-match.js";
 
 const failures = [];
 function assert(cond, msg) {
@@ -19,6 +19,11 @@ function assert(cond, msg) {
 assert(imapFetchRange(0) === null, "empty mailbox has no fetch range");
 assert(imapFetchRange(1) === "1:1", "single message range starts at 1, not 0");
 assert(imapFetchRange(70) === "11:70", "cap last 60 messages");
+assert(
+  imapFetchRanges(200, 500, 80).join("|") === "121:200|41:120|1:40",
+  "chunk full mailbox within cap",
+);
+assert(imapFetchRanges(50, 0, 80).join("|") === "1:50", "limit 0 fetches all in one chunk");
 assert(
   matchMailbox("sent", [{ path: "已发送", specialUse: "\\Sent" }]) === "已发送",
   "special-use Sent matches 已发送",

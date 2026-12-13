@@ -67,3 +67,24 @@ export function imapFetchRange(total, limit = 60) {
   const start = Math.max(1, n - limit + 1);
   return `${start}:${n}`;
 }
+
+/**
+ * IMAP sequence ranges newest-first, in chunks (avoids huge single FETCH).
+ * @param {number} total messages in mailbox
+ * @param {number} limit max messages to pull (0 = all)
+ * @param {number} chunkSize max messages per FETCH
+ */
+export function imapFetchRanges(total, limit = 500, chunkSize = 80) {
+  const n = Number(total) || 0;
+  if (n < 1) return [];
+  const cap = limit > 0 ? Math.min(n, limit) : n;
+  const oldest = n - cap + 1;
+  const ranges = [];
+  let end = n;
+  while (end >= oldest) {
+    const start = Math.max(oldest, end - chunkSize + 1);
+    ranges.push(`${start}:${end}`);
+    end = start - 1;
+  }
+  return ranges;
+}

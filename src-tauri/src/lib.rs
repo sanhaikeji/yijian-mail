@@ -54,7 +54,10 @@ fn api_request(
                 "ok": true,
                 "status": status(&guard),
                 "count": sync["count"],
-                "syncedAt": sync["syncedAt"]
+                "syncedAt": sync["syncedAt"],
+                "folderStats": sync["folderStats"],
+                "syncLimitPerFolder": sync["syncLimitPerFolder"],
+                "truncated": sync["truncated"],
             }))
         }
         ("GET", p) if p.starts_with("/mail?") || p == "/mail" => {

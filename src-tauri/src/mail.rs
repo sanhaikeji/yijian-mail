@@ -345,36 +345,81 @@ fn extract_html(mail: &mailparse::ParsedMail<'_>) -> Option<String> {
     None
 }
 
+const DEFAULT_SYNC_PER_FOLDER: u32 = 500;
+const IMAP_FETCH_CHUNK: u32 = 80;
+
+fn sync_per_folder_limit() -> u32 {
+    std::env::var("YIJIAN_SYNC_PER_FOLDER")
+        .ok()
+        .and_then(|s| s.parse::<u32>().ok())
+        .unwrap_or(DEFAULT_SYNC_PER_FOLDER)
+}
+
+fn imap_fetch_ranges(exists: u32, limit: u32, chunk: u32) -> Vec<(u32, u32)> {
+    if exists == 0 {
+        return vec![];
+    }
+    let cap = if limit > 0 { exists.min(limit) } else { exists };
+    let oldest = exists.saturating_sub(cap).saturating_add(1);
+    let mut ranges = Vec::new();
+    let mut end = exists;
+    while end >= oldest {
+        let start = oldest.max(end.saturating_sub(chunk).saturating_add(1));
+        ranges.push((start, end));
+        if start == 0 {
+            break;
+        }
+        end = start - 1;
+    }
+    ranges
+}
+
+struct FolderFetch {
+    mails: Vec<UiMail>,
+    total: u32,
+    synced: u32,
+}
+
 fn fetch_folder(
     session: &mut Session<native_tls::TlsStream<TcpStream>>,
     folder_key: &str,
     mailbox: &str,
-) -> Result<Vec<UiMail>, String> {
+) -> Result<FolderFetch, String> {
     let mb = session
         .select(mailbox)
         .map_err(|e| format!("无法打开 {mailbox}: {e}"))?;
     let exists = mb.exists;
     if exists == 0 {
-        return Ok(vec![]);
+        return Ok(FolderFetch {
+            mails: vec![],
+            total: 0,
+            synced: 0,
+        });
     }
-    let start = if exists > 60 { exists - 59 } else { 1 };
-    let seq = format!("{start}:{exists}");
-    let fetches = session
-        .fetch(seq, "(UID FLAGS BODY.PEEK[])")
-        .map_err(|e| e.to_string())?;
+    let limit = sync_per_folder_limit();
+    let ranges = imap_fetch_ranges(exists, limit, IMAP_FETCH_CHUNK);
     let mut out = Vec::new();
     let mut rank = 0;
-    for msg in fetches.iter() {
-        let uid = msg.uid.ok_or("缺少 UID")?;
-        rank += 1;
-        let flags: Vec<Flag> = msg.flags().iter().cloned().collect();
-        let body = msg
-            .body()
-            .ok_or("无法读取邮件正文")?;
-        out.push(parse_mail(folder_key, mailbox, uid, rank, body, &flags));
+    for (start, end) in ranges {
+        let seq = format!("{start}:{end}");
+        let fetches = session
+            .fetch(&seq, "(UID FLAGS BODY.PEEK[])")
+            .map_err(|e| e.to_string())?;
+        for msg in fetches.iter() {
+            let uid = msg.uid.ok_or("缺少 UID")?;
+            rank += 1;
+            let flags: Vec<Flag> = msg.flags().iter().cloned().collect();
+            let body = msg.body().ok_or("无法读取邮件正文")?;
+            out.push(parse_mail(folder_key, mailbox, uid, rank, body, &flags));
+        }
     }
     out.reverse();
-    Ok(out)
+    let synced = out.len() as u32;
+    Ok(FolderFetch {
+        mails: out,
+        total: exists,
+        synced,
+    })
 }
 
 pub fn sync_all(state: &mut AppState) -> Result<Value, String> {
@@ -385,21 +430,40 @@ pub fn sync_all(state: &mut AppState) -> Result<Value, String> {
     let keys = ["inbox", "sent", "drafts", "archive", "spam", "trash"];
     let mut merged = Vec::new();
     let mut rank = 0u32;
+    let mut folder_stats = serde_json::Map::new();
+    let mut any_truncated = false;
     for key in keys {
         let Some(mb) = resolve_mailbox(&paths, key, &mut state.mailbox_map) else {
             continue;
         };
         let batch = fetch_folder(&mut session, key, &mb)?;
-        for mut m in batch {
+        let truncated = batch.total > batch.synced;
+        any_truncated |= truncated;
+        folder_stats.insert(
+            key.to_string(),
+            json!({
+                "total": batch.total,
+                "synced": batch.synced,
+                "truncated": truncated,
+            }),
+        );
+        for mut m in batch.mails {
             rank += 1;
             m.rank = rank;
             merged.push(m);
         }
     }
-  let _ = session.logout();
+    let _ = session.logout();
     state.mails = merged;
     state.synced_at = Some(Local::now().to_rfc3339());
-    Ok(json!({ "count": state.mails.len(), "syncedAt": state.synced_at }))
+  let sync_cap = sync_per_folder_limit();
+    Ok(json!({
+        "count": state.mails.len(),
+        "syncedAt": state.synced_at,
+        "folderStats": folder_stats,
+        "syncLimitPerFolder": sync_cap,
+        "truncated": any_truncated,
+    }))
 }
 
 pub fn status(state: &AppState) -> Value {

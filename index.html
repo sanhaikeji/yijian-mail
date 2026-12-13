@@ -753,6 +753,12 @@ html[data-theme="dark"] .update-pill.is-idle { color: #93c5fd; border-color: #60
 .msg-body ul { margin: 4px 0 9px; padding-left: 18px; list-style: disc; }
 .msg-body li { margin-bottom: 3px; }
 .msg-body strong { font-weight: 650; }
+.mail-html-host { max-width: 72ch; }
+.mail-html-toolbar { margin: 0 0 6px; }
+.mail-html-frame {
+  display: block; width: 100%; max-width: 100%; min-height: 80px; max-height: 70vh;
+  border: 1px solid var(--line); border-radius: var(--r-2); background: var(--surface);
+}
 
 /* nested sent reply */
 .msg-reply {
@@ -2021,6 +2027,87 @@ html[data-theme="dark"] .icon-moon { display: none; }
     });
     return tpl.innerHTML;
   }
+
+  const mailHtmlCache = new Map();
+  let mailHtmlKeySeq = 0;
+
+  function mailHasRemoteImages(raw) {
+    return /<img[\s\S]*?\ssrc\s*=\s*["']?\s*https?:/i.test(raw || '');
+  }
+
+  function prepareMailHtmlForFrame(raw, allowImages) {
+    let html = sanitizeMailHtml(raw);
+    if (!allowImages) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = html;
+      tpl.content.querySelectorAll('img[src]').forEach(img => {
+        const src = img.getAttribute('src') || '';
+        if (/^\s*https?:/i.test(src)) {
+          img.setAttribute('data-yijian-src', src);
+          img.setAttribute(
+            'src',
+            'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+          );
+        }
+      });
+      html = tpl.innerHTML;
+    }
+    return html;
+  }
+
+  function buildMailHtmlDocument(innerHtml) {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const fg = dark ? '#e8eaed' : '#1a1a1a';
+    const bg = dark ? '#141414' : '#ffffff';
+    return '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>' +
+      'body{margin:0;padding:12px 14px;font:13.5px/1.84 system-ui,sans-serif;color:' + fg + ';background:' + bg + ';word-wrap:break-word;}' +
+      'img{max-width:100%;height:auto;}a{color:#2563eb;}blockquote{margin:8px 0;padding-left:12px;border-left:3px solid #94a3b8;}' +
+      '</style></head><body>' + innerHtml + '</body></html>';
+  }
+
+  function setMailFrameDocument(iframe, innerHtml) {
+    if (iframe._blobUrl) URL.revokeObjectURL(iframe._blobUrl);
+    const blob = new Blob([buildMailHtmlDocument(innerHtml)], { type: 'text/html;charset=utf-8' });
+    iframe._blobUrl = URL.createObjectURL(blob);
+    iframe.src = iframe._blobUrl;
+  }
+
+  function resizeMailHtmlFrame(iframe) {
+    try {
+      const body = iframe.contentDocument && iframe.contentDocument.body;
+      const h = body ? body.scrollHeight : 0;
+      if (h > 0) iframe.style.height = Math.min(Math.max(h + 10, 88), 2400) + 'px';
+    } catch (_) { /* sandbox */ }
+  }
+
+  function mountMailHtmlFrames(root) {
+    if (!root) return;
+    root.querySelectorAll('.mail-html-host[data-html-key]:not([data-mounted])').forEach(host => {
+      host.dataset.mounted = '1';
+      const key = host.dataset.htmlKey;
+      const entry = mailHtmlCache.get(key);
+      if (!entry) return;
+      const toolbar = document.createElement('div');
+      toolbar.className = 'mail-html-toolbar';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-ghost btn-sm';
+      btn.dataset.act = 'show-remote-images';
+      btn.dataset.htmlKey = key;
+      btn.textContent = '显示远程图片';
+      if (!entry.hasRemote || entry.allowImages) toolbar.hidden = true;
+      const iframe = document.createElement('iframe');
+      iframe.className = 'mail-html-frame';
+      iframe.setAttribute('sandbox', 'allow-same-origin');
+      iframe.setAttribute('title', '邮件 HTML 正文');
+      toolbar.appendChild(btn);
+      host.appendChild(toolbar);
+      host.appendChild(iframe);
+      setMailFrameDocument(iframe, prepareMailHtmlForFrame(entry.raw, entry.allowImages));
+      iframe.addEventListener('load', () => resizeMailHtmlFrame(iframe));
+    });
+  }
+
   function icon(name, cls) {
     return '<svg class="ic ' + (cls || '') + '" data-ic="' + name + '" aria-hidden="true"><use href="#i-' + name + '"></use></svg>';
   }
@@ -2431,9 +2518,18 @@ html[data-theme="dark"] .icon-moon { display: none; }
   }
 
   function msgHTML(msg, index, mail, withAttachments) {
-    const body = msg.html
-      ? sanitizeMailHtml(msg.html)
-      : (msg.text || []).map(p => '<p>' + esc(p) + '</p>').join('');
+    let body;
+    if (msg.html) {
+      const key = 'mh' + (++mailHtmlKeySeq);
+      mailHtmlCache.set(key, {
+        raw: msg.html,
+        allowImages: false,
+        hasRemote: mailHasRemoteImages(msg.html),
+      });
+      body = '<div class="mail-html-host" data-html-key="' + key + '"></div>';
+    } else {
+      body = (msg.text || []).map(p => '<p>' + esc(p) + '</p>').join('');
+    }
     const quote = msg.quote ? '<blockquote class="quote">' + esc(msg.quote) + '</blockquote>' : '';
     const atts = withAttachments && mail.attachments && mail.attachments.length
       ? '<div class="attachments msg-attachments">' + mail.attachments.map(attHTML).join('') + '</div>'
@@ -2507,6 +2603,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     els.reply.dataset.open = 'false';
     els.replyArea.value = '';
     els.thread.innerHTML = buildThread(mail);
+    mountMailHtmlFrames(els.thread);
     els.thread.scrollTop = 0;
     if (options.animate !== false && !reduceMotion()) {
       els.mailView.animate(
@@ -2810,18 +2907,19 @@ html[data-theme="dark"] .icon-moon { display: none; }
     else glyph.classList.add('is-spinning');
     clearTimeout(refreshTimer);
     syncMailboxRemote()
-      .then(() => {
+      .then(data => {
         if (state.preview === 'error') {
           state.preview = null;
           syncPreviewUI();
         }
         renderListNow();
-        toast('已同步 · 刚刚');
+        const meta = Object.assign({}, data, data && data.status);
+        toastAfterMailboxSync(meta);
       })
       .catch(err => {
         state.preview = 'error';
         syncPreviewUI();
-        toast(err.message || '同步失败', { tone: 'alert' });
+        toast(friendlyMailError(err.message) || '同步失败', { tone: 'alert' });
       })
       .finally(() => {
         if (useStrokeLoop) IS.settle(glyph, 'refresh');
@@ -3018,6 +3116,38 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (storageBar) storageBar.hidden = true;
   }
 
+  const SYNC_FOLDER_LABELS = {
+    inbox: '收件箱', sent: '已发送', drafts: '草稿', archive: '归档', spam: '垃圾', trash: '已删除',
+  };
+
+  function describeSyncFolderStats(stats) {
+    if (!stats || typeof stats !== 'object') return '';
+    return Object.entries(stats)
+      .filter(([, s]) => s && (s.synced > 0 || s.total > 0))
+      .map(([k, s]) => {
+        const label = SYNC_FOLDER_LABELS[k] || k;
+        if (s.truncated && s.total > s.synced) return label + ' ' + s.synced + '/' + s.total;
+        return label + ' ' + (s.synced ?? 0);
+      })
+      .join(' · ');
+  }
+
+  function friendlyMailError(message) {
+    const s = String(message || '').trim();
+    if (!s) return '连接失败，请稍后重试。';
+    if (/auth|login|password|credential|535|authentication|授权|密码/i.test(s)) {
+      return '登录失败：请确认邮箱地址正确，并使用邮箱服务商提供的客户端授权码（不是网页登录密码）。';
+    }
+    if (/certificate|tls|ssl|handshake/i.test(s)) {
+      return '安全连接失败：请检查 IMAP/SMTP 主机名与端口（QQ/163 需开启 SSL）。';
+    }
+    if (/timeout|timed out|ETIMEDOUT|ECONNREFUSED/i.test(s)) {
+      return '无法连接邮件服务器：请检查网络，或 IMAP/SMTP 地址是否填写正确。';
+    }
+    if (/尚未配置|NO_ACCOUNT/i.test(s)) return '请先连接邮箱账户。';
+    return s;
+  }
+
   function toastAfterMailboxSync(syncMeta) {
     const count = syncMeta && (syncMeta.count ?? syncMeta.mailCount);
     const n = typeof count === 'number' ? count : MAILS.length;
@@ -3028,7 +3158,14 @@ html[data-theme="dark"] .icon-moon { display: none; }
       );
       return;
     }
-    toast('邮箱已连接 · 已同步 ' + n + ' 封');
+    const detail = describeSyncFolderStats(syncMeta && syncMeta.folderStats);
+    let msg = '已同步 ' + n + ' 封';
+    if (detail) msg += '（' + detail + '）';
+    if (syncMeta && syncMeta.truncated) {
+      const cap = syncMeta.syncLimitPerFolder;
+      msg += '。部分文件夹邮件较多，本次每文件夹最多同步 ' + (cap || 500) + ' 封；可设置环境变量 YIJIAN_SYNC_PER_FOLDER=0 拉取全部。';
+    }
+    toast(msg, syncMeta && syncMeta.truncated ? { tone: 'warn' } : undefined);
   }
 
   function openAccountOverlay(force) {
@@ -3088,7 +3225,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
           toastAfterMailboxSync(meta);
         })
         .catch(err => {
-          errEl.textContent = err.message || '连接失败';
+          errEl.textContent = friendlyMailError(err.message);
           errEl.hidden = false;
           apiJson('/account/status').then(s => {
             mailLive.configured = !!s.configured;
@@ -3526,6 +3663,22 @@ html[data-theme="dark"] .icon-moon { display: none; }
         if (label) label.textContent = open ? '收起原文' : '查看原文';
         return;
       }
+      const imgBtn = e.target.closest('[data-act="show-remote-images"]');
+      if (imgBtn) {
+        const key = imgBtn.dataset.htmlKey;
+        const entry = mailHtmlCache.get(key);
+        if (!entry) return;
+        entry.allowImages = true;
+        const host = imgBtn.closest('.mail-html-host');
+        const iframe = host && host.querySelector('.mail-html-frame');
+        if (iframe) {
+          setMailFrameDocument(iframe, prepareMailHtmlForFrame(entry.raw, true));
+          iframe.addEventListener('load', () => resizeMailHtmlFrame(iframe), { once: true });
+        }
+        const toolbar = imgBtn.closest('.mail-html-toolbar');
+        if (toolbar) toolbar.hidden = true;
+        return;
+      }
       const toggle = e.target.closest('.history-toggle');
       if (toggle) {
         const box = toggle.closest('.msg-history');
@@ -3536,6 +3689,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
         if (label) {
           label.textContent = (open ? '展开 ' : '收起 ') + box.dataset.count + ' 封历史邮件';
         }
+        if (!open) requestAnimationFrame(() => mountMailHtmlFrames(box));
         return;
       }
       const att = e.target.closest('.attach');
