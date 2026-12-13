@@ -17,7 +17,8 @@
 
 1. 双击 `*-setup.exe`，按向导安装。
 2. 首次启动在「连接邮箱」中填写 IMAP/SMTP（与 Linux 版相同，配置保存在用户目录）。
-3. 若提示缺少 WebView2，按向导安装 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
+3. 左下角蓝色 **更新** 入口：启动时自动对照 [GitHub Releases](https://github.com/sanhaikeji/yijian-mail/releases) 检查新版本；有新版本会高亮，点按可下载安装包（在系统浏览器打开）。
+4. 若提示缺少 WebView2，按向导安装 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
 
 ## 自行打包（Windows 本机）
 
