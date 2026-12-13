@@ -1,6 +1,6 @@
 [package]
 name = "yijian-mail"
-version = "1.2.8"
+version = "1.2.9"
 description = "驿简 Mail — Linux IMAP/SMTP 邮件客户端"
 authors = ["sanhaikeji"]
 edition = "2021"
@@ -25,6 +25,7 @@ dirs = "6"
 base64 = "0.22"
 ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }
 open = "5"
+urlencoding = "2"
 
 [profile.release]
 strip = true

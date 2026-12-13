@@ -3,9 +3,18 @@ mod mail;
 mod mail_host;
 mod update;
 
-use mail::{clear_account_state, filter_mails, save_account_from_json, send_mail, status, sync_all, patch_mail, move_mail, SharedState};
+use mail::{
+    clear_account_state, filter_mails, move_mail, patch_mail, purge_mail, save_account_from_json,
+    send_mail, status, sync_all, SharedState,
+};
 use serde_json::{json, Value};
 use tauri::State;
+
+fn decode_mail_id(raw: &str) -> String {
+    urlencoding::decode(raw)
+        .map(|c| c.into_owned())
+        .unwrap_or_else(|_| raw.to_string())
+}
 
 #[tauri::command]
 fn app_version() -> String {
@@ -143,22 +152,29 @@ fn api_request(
         }
         _ => {
             if method == "POST" && path.ends_with("/move") {
-                let id = path
-                    .trim_start_matches("/mail/")
-                    .trim_end_matches("/move");
+                let id = decode_mail_id(
+                    path.trim_start_matches("/mail/")
+                        .trim_end_matches("/move")
+                        .trim_end_matches('/'),
+                );
                 let target = body
                     .as_ref()
                     .and_then(|b| b["target"].as_str())
                     .ok_or("缺少目标文件夹")?;
-                move_mail(&mut guard, id, target)?;
+                move_mail(&mut guard, &id, target)?;
+                return Ok(json!({ "ok": true }));
+            }
+            if method == "DELETE" && path.starts_with("/mail/") {
+                let id = decode_mail_id(path.trim_start_matches("/mail/"));
+                purge_mail(&mut guard, &id)?;
                 return Ok(json!({ "ok": true }));
             }
             if method == "PATCH" && path.starts_with("/mail/") {
-                let id = path.trim_start_matches("/mail/");
+                let id = decode_mail_id(path.trim_start_matches("/mail/"));
                 let b = body.ok_or("缺少请求体")?;
                 let starred = b.get("starred").and_then(|v| v.as_bool());
                 let unread = b.get("unread").and_then(|v| v.as_bool());
-                patch_mail(&mut guard, id, starred, unread)?;
+                patch_mail(&mut guard, &id, starred, unread)?;
                 return Ok(json!({ "ok": true }));
             }
             Err(format!("未知 API: {method} {path}"))

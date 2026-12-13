@@ -140,6 +140,14 @@ try {
       (listJson.mails || []).length >= 1,
       `HTTP inbox ${(listJson.mails || []).length}`,
     );
+    const mailId = listJson.mails[0].id;
+    const moved = await fetch(`http://127.0.0.1:${apiPort}/api/mail/${encodeURIComponent(mailId)}/move`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" },
+      body: JSON.stringify({ target: "trash" }),
+    });
+    const movedJson = await moved.json();
+    assert(moved.ok, `HTTP move to trash ${moved.status} ${JSON.stringify(movedJson)}`);
     const html = fs.readFileSync(path.join(import.meta.dirname, "..", "index.html"), "utf8");
     assert(html.includes("applyAccountChrome"), "UI updates rail from status");
     assert(html.includes("toastAfterMailboxSync"), "UI reports empty sync instead of fake success");

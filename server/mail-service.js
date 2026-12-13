@@ -182,6 +182,22 @@ function targetFolderForAction(target) {
   return target;
 }
 
+export async function purgeMail(id) {
+  const mail = getMailById(id);
+  if (!mail) throw new Error("邮件不存在");
+  return withClient(async (client) => {
+    const lock = await client.getMailboxLock(mail.mailbox);
+    try {
+      await client.messageDelete(mail.uid, { uid: true });
+    } finally {
+      lock.release();
+    }
+    const state = mailCache();
+    state.mails = state.mails.filter((m) => m.id !== id);
+    return { ok: true };
+  });
+}
+
 export async function moveMail(id, target) {
   const mail = getMailById(id);
   if (!mail) throw new Error("邮件不存在");

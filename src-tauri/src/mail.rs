@@ -527,6 +527,27 @@ where
     Ok(out)
 }
 
+pub fn purge_mail(state: &mut AppState, id: &str) -> Result<(), String> {
+    let account = state.account.clone().ok_or("尚未配置邮箱")?;
+    let mail = state
+        .mails
+        .iter()
+        .find(|m| m.id == id)
+        .cloned()
+        .ok_or("邮件不存在")?;
+    with_imap(&account, |session| {
+        session.select(&mail.mailbox).map_err(|e| e.to_string())?;
+        let uid_set = mail.uid.to_string();
+        session
+            .uid_store(&uid_set, "+FLAGS (\\Deleted)")
+            .map_err(|e| format!("标记删除失败: {e}"))?;
+        session.expunge().map_err(|e| format!("清除失败: {e}"))?;
+        Ok(())
+    })?;
+    state.mails.retain(|m| m.id != id);
+    Ok(())
+}
+
 pub fn move_mail(state: &mut AppState, id: &str, target: &str) -> Result<(), String> {
     let account = state.account.clone().ok_or("尚未配置邮箱")?;
     let mail = state.mails.iter().find(|m| m.id == id).cloned().ok_or("邮件不存在")?;

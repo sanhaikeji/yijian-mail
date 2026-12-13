@@ -398,45 +398,47 @@ kbd {
 .rail-foot { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-2); margin-top: var(--sp-2); border-top: 1px solid var(--line-soft); }
 .rail-update { padding: 0 2px; }
 .update-pill {
-  display: flex; align-items: center; gap: 8px;
-  width: 100%; padding: 7px 10px;
-  border: none; border-radius: var(--r-md);
-  background: linear-gradient(145deg, #3b82f6, #1d4ed8);
-  color: #f8fafc;
-  font-size: 12px; font-weight: 600;
+  display: flex; align-items: center; gap: 7px;
+  width: 100%; padding: 6px 9px;
+  border: 1px solid color-mix(in srgb, #3b82f6 42%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, #3b82f6 14%, var(--surface));
+  color: #1d4ed8;
+  font-size: 11.5px; font-weight: 650;
   text-align: left;
   cursor: pointer;
-  box-shadow: 0 6px 18px color-mix(in srgb, #2563eb 38%, transparent);
-  transition: transform var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
-  animation: update-breathe 2.8s ease-in-out infinite;
-}
-.update-pill:hover { transform: translateY(-1px); box-shadow: 0 8px 22px color-mix(in srgb, #2563eb 45%, transparent); }
-.update-pill:active { transform: scale(0.98); }
-.update-pill.is-idle {
-  background: color-mix(in srgb, #3b82f6 10%, var(--surface));
-  border: 1.5px solid #3b82f6;
-  color: #2563eb;
   box-shadow: none;
-  animation: none;
+  transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
 }
-.update-pill.is-idle .update-logo { background: #3b82f6; }
-.update-pill.is-idle .update-logo .ic { stroke: #fff; }
-html[data-theme="dark"] .update-pill.is-idle { color: #93c5fd; border-color: #60a5fa; }
+html[data-theme="dark"] .update-pill { color: #93c5fd; border-color: color-mix(in srgb, #60a5fa 50%, transparent); }
+.update-pill:hover { background: color-mix(in srgb, #3b82f6 20%, var(--surface)); }
+.update-pill:active { transform: scale(0.98); }
+.update-pill.is-new {
+  border: none;
+  color: #f8fafc;
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  box-shadow: 0 4px 14px color-mix(in srgb, #2563eb 32%, transparent);
+  animation: update-breathe 3s ease-in-out infinite;
+}
+.update-pill.is-staged { box-shadow: 0 0 0 2px color-mix(in srgb, #22c55e 45%, transparent); }
+.update-pill.is-new .update-logo { background: color-mix(in srgb, #fff 22%, transparent); }
+.update-pill.is-new .update-logo .ic { stroke: #fff; }
 .update-logo {
-  width: 28px; height: 28px; flex: none;
+  width: 24px; height: 24px; flex: none;
   display: grid; place-items: center;
-  border-radius: 9px;
-  background: color-mix(in srgb, #fff 22%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, #3b82f6 88%, #fff);
 }
-.update-logo .ic { width: 18px; height: 18px; stroke: #fff; stroke-width: 2; }
-.update-pill-text { min-width: 0; line-height: 1.25; }
-.update-pill-text strong { font-weight: 750; letter-spacing: 0.02em; }
+.update-logo .ic { width: 14px; height: 14px; stroke: #fff; stroke-width: 2.2; }
+.update-pill-text { min-width: 0; line-height: 1.2; display: flex; flex-direction: column; gap: 1px; }
+.update-pill-text strong { font-weight: 750; letter-spacing: 0.02em; font-size: 12px; }
+.update-pill-sub { font-size: 10px; font-weight: 500; opacity: 0.88; }
 @keyframes update-breathe {
   0%, 100% { filter: brightness(1); }
-  50% { filter: brightness(1.08); }
+  50% { filter: brightness(1.06); }
 }
 .app.rail-collapsed .update-pill-text { display: none; }
-.app.rail-collapsed .update-pill { justify-content: center; padding: 8px; width: 40px; margin: 0 auto; }
+.app.rail-collapsed .update-pill { justify-content: center; padding: 7px; width: 38px; margin: 0 auto; }
 .update-pop {
   position: fixed;
   left: max(12px, calc(var(--rail-w) + 8px));
@@ -1347,7 +1349,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       <div class="rail-update" id="railUpdateSlot" hidden>
         <button type="button" class="update-pill" id="updateBtn" aria-expanded="false" aria-controls="updatePop" aria-label="发现新版本">
           <span class="update-logo" aria-hidden="true"><svg class="ic"><use href="#i-app-update"></use></svg></span>
-          <span class="update-pill-text">新版本 <strong id="updateVerLabel">v0.0.0</strong></span>
+          <span class="update-pill-text">新版本 <strong id="updateVerLabel">v0.0.0</strong><span class="update-pill-sub" id="updatePillSub" hidden>重启后生效</span></span>
         </button>
       </div>
       <div class="rail-utils">
@@ -1748,28 +1750,34 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
   }
 
-  function setUpdatePillIdle() {
+  function hideUpdateRail() {
+    const slot = $('#railUpdateSlot');
+    if (slot) slot.hidden = true;
     const btn = $('#updateBtn');
+    if (btn) btn.classList.remove('is-new', 'is-staged');
+    const sub = $('#updatePillSub');
+    if (sub) sub.hidden = true;
+  }
+
+  function showUpdateRailBadge(version, { highlight } = {}) {
+    const btn = $('#updateBtn');
+    const slot = $('#railUpdateSlot');
     const verLabel = $('#updateVerLabel');
-    if (btn) btn.classList.add('is-idle');
-    if (verLabel) verLabel.textContent = '检查更新';
-    if (btn) btn.setAttribute('aria-label', '检查软件更新');
+    if (!slot || !btn || !verLabel) return;
+    slot.hidden = false;
+    btn.classList.toggle('is-new', !!highlight);
+    verLabel.textContent = 'v' + version;
+    btn.setAttribute('aria-label', '发现新版本 v' + version);
   }
 
   function showUpdateBadge(info, { openPop } = {}) {
     pendingUpdate = info;
     const dismissed = localStorage.getItem(UPDATE_DISMISS_KEY);
-    const btn = $('#updateBtn');
-    const slot = $('#railUpdateSlot');
-    const verLabel = $('#updateVerLabel');
-    if (slot) slot.hidden = false;
     if (dismissed === info.latest) {
-      setUpdatePillIdle();
+      hideUpdateRail();
       return;
     }
-    if (btn) btn.classList.remove('is-idle');
-    if (verLabel) verLabel.textContent = 'v' + info.latest;
-    if (btn) btn.setAttribute('aria-label', '发现新版本 v' + info.latest);
+    showUpdateRailBadge(info.latest, { highlight: true });
     fillUpdatePopover(info);
     refreshStagedUpdateUi();
     if (openPop) openUpdatePop();
@@ -1778,6 +1786,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
   function refreshStagedUpdateUi() {
     const restartBtn = $('#updateRestartBtn');
     const dlBtn = $('#updateDownloadBtn');
+    const btn = $('#updateBtn');
+    const sub = $('#updatePillSub');
     if (restartBtn) restartBtn.hidden = !updateStagedReady;
     if (dlBtn && updateStagedReady) {
       dlBtn.textContent = '浏览器下载';
@@ -1788,12 +1798,24 @@ html[data-theme="dark"] .icon-moon { display: none; }
       dlBtn.classList.add('btn-primary');
       dlBtn.classList.remove('btn-ghost');
     }
-    const verLabel = $('#updateVerLabel');
-    const btn = $('#updateBtn');
-    if (updateStagedReady && pendingUpdate && verLabel && btn && !btn.classList.contains('is-idle')) {
-      verLabel.textContent = '重启';
-      btn.setAttribute('aria-label', '新版本已就绪，关闭后启动将自动安装');
+    if (btn) btn.classList.toggle('is-staged', updateStagedReady);
+    if (sub) {
+      sub.hidden = !(updateStagedReady && prefs.autoUpdate !== false);
+      if (!sub.hidden) sub.textContent = '重启后生效';
     }
+    if (pendingUpdate && pendingUpdate.latest) {
+      showUpdateRailBadge(pendingUpdate.latest, { highlight: !updateStagedReady });
+    }
+  }
+
+  function showStagedOnlyBadge(version) {
+    pendingUpdate = pendingUpdate || {
+      updateAvailable: true,
+      latest: version,
+      current: '',
+    };
+    showUpdateRailBadge(version, { highlight: false });
+    refreshStagedUpdateUi();
   }
 
   async function pullStagedUpdateStatus() {
@@ -1802,7 +1824,15 @@ html[data-theme="dark"] .icon-moon { display: none; }
     try {
       const st = await inv('get_staged_update_status');
       updateStagedReady = !!(st && st.ready);
-      refreshStagedUpdateUi();
+      if (updateStagedReady && st.staged && st.staged.version) {
+        if (!pendingUpdate || !pendingUpdate.updateAvailable) {
+          showStagedOnlyBadge(st.staged.version);
+        } else {
+          refreshStagedUpdateUi();
+        }
+      } else {
+        refreshStagedUpdateUi();
+      }
     } catch (err) { /* ignore */ }
   }
 
@@ -1837,9 +1867,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (!info) return;
     pendingUpdate = info;
     if (!info.updateAvailable) {
-      setUpdatePillIdle();
-      updateStagedReady = false;
-      refreshStagedUpdateUi();
+      if (updateStagedReady) refreshStagedUpdateUi();
+      else hideUpdateRail();
       if (!silent) toast('当前已是最新版本');
       return;
     }
@@ -1949,7 +1978,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       localStorage.setItem(UPDATE_DISMISS_KEY, pendingUpdate.latest);
     }
     closeUpdatePop();
-    setUpdatePillIdle();
+    hideUpdateRail();
   }
 
   function bindUpdateUi() {
@@ -1986,6 +2015,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
         }
       });
     }
+  }
+
+  function mailApiPath(id, suffix) {
+    const base = '/mail/' + encodeURIComponent(id);
+    return suffix ? base + '/' + suffix : base;
   }
 
   async function apiJson(path, opts) {
@@ -2523,6 +2557,13 @@ html[data-theme="dark"] .icon-moon { display: none; }
       state._folderAnimKey = folderKey;
       if (!state.label) requestAnimationFrame(() => animateActiveFolderIcon());
     }
+    const mail = currentMail();
+    const delTip = mail && mail.folder === 'trash' ? '彻底删除' : '删除';
+    const delBtn = $('#deleteBtn');
+    if (delBtn) {
+      delBtn.dataset.tip = delTip;
+      delBtn.setAttribute('aria-label', delTip + '邮件');
+    }
   }
 
   function markSelected(id) {
@@ -2930,7 +2971,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
         label: '撤销',
         run: () => {
           if (mailLive.configured) {
-            apiJson('/mail/' + encodeURIComponent(id), {
+            apiJson(mailApiPath(id, 'move'), {
               method: 'POST',
               body: JSON.stringify({ target: previous })
             }).then(() => syncMailboxRemote()).then(() => {
@@ -2961,12 +3002,44 @@ html[data-theme="dark"] .icon-moon { display: none; }
       moveMailLocal(id, target, previous);
       return;
     }
-    apiJson('/mail/' + encodeURIComponent(id), {
+    apiJson(mailApiPath(id, 'move'), {
       method: 'POST',
       body: JSON.stringify({ target })
     })
       .then(() => moveMailLocal(id, target, previous))
       .catch(err => toast(err.message || '移动失败', { tone: 'alert' }));
+  }
+
+  function purgeMailLocal(id) {
+    const before = visibleMails().map(m => m.id);
+    const index = before.indexOf(id);
+    const idx = MAILS.findIndex(m => m.id === id);
+    if (idx !== -1) MAILS.splice(idx, 1);
+    const after = visibleMails().map(m => m.id);
+    if (state.selectedId === id) {
+      const next = after[Math.min(index, after.length - 1)] || after[index - 1];
+      if (next) selectMail(next, { markRead: false, animate: false });
+      else clearReading();
+    }
+    renderList();
+    refreshCounts();
+    toast('已彻底删除');
+  }
+
+  function deleteMail(id) {
+    const mail = MAILS.find(m => m.id === id);
+    if (!mail) return;
+    if (mail.folder === 'trash') {
+      if (!mailLive.configured) {
+        purgeMailLocal(id);
+        return;
+      }
+      apiJson(mailApiPath(id), { method: 'DELETE' })
+        .then(() => purgeMailLocal(id))
+        .catch(err => toast(err.message || '删除失败', { tone: 'alert' }));
+      return;
+    }
+    moveMail(id, 'trash');
   }
 
   function markUnread(id) {
@@ -3879,7 +3952,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       if (act === 'unread') markUnread(mail.id);
       else if (act === 'archive') moveMail(mail.id, 'archive');
       else if (act === 'spam') moveMail(mail.id, 'spam');
-      else if (act === 'delete') moveMail(mail.id, 'trash');
+      else if (act === 'delete') deleteMail(mail.id);
       else if (act === 'print') toast('已打开打印预览');
     });
 
@@ -3890,7 +3963,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       if (state.selectedId) moveMail(state.selectedId, 'archive');
     });
     $('#deleteBtn').addEventListener('click', () => {
-      if (state.selectedId) moveMail(state.selectedId, 'trash');
+      if (state.selectedId) deleteMail(state.selectedId);
     });
     $('#backBtn').addEventListener('click', () => {
       els.app.classList.remove('reading-open');
@@ -4068,9 +4141,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
     bindEvents();
     refreshAppVersionLabel();
     if (tauriInvokeFn()) {
-      const slot = $('#railUpdateSlot');
-      if (slot) slot.hidden = false;
-      setUpdatePillIdle();
       await pullStagedUpdateStatus();
       runUpdateCheck({ silent: true });
     }

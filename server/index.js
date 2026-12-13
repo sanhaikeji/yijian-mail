@@ -146,6 +146,15 @@ api.post("/mail/send", asViewer(async (req, res) => {
   }
 }));
 
+api.delete("/mail/:id", asViewer(async (req, res) => {
+  try {
+    await mail.purgeMail(req.params.id);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(502).json({ error: err.message || "删除失败" });
+  }
+}));
+
 api.post("/mail/:id/move", asViewer(async (req, res) => {
   try {
     const target = req.body?.target;
