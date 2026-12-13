@@ -172,6 +172,16 @@ pub fn active_account_id() -> Option<String> {
     active_entry(&store).map(|e| e.id.clone())
 }
 
+pub fn account_by_id(id: &str) -> Result<Account, String> {
+    let store = load_accounts_store_raw();
+    store
+        .accounts
+        .iter()
+        .find(|e| e.id == id)
+        .map(|e| e.account.clone())
+        .ok_or_else(|| "找不到该邮箱账户".into())
+}
+
 pub fn upsert_account(account: Account) -> Result<String, String> {
     let mut store = load_accounts_store_raw();
     let email_key = account.email.trim().to_lowercase();

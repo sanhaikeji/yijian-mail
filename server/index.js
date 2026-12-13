@@ -192,16 +192,47 @@ api.get("/mail/:id/attachment", asViewer(async (req, res) => {
 
 api.post("/mail/send", asViewer(async (req, res) => {
   try {
-    const { to, subject, body, attachments } = req.body || {};
+    const { to, subject, body, cc, bcc, attachments } = req.body || {};
     const hasAttach = Array.isArray(attachments) && attachments.length > 0;
     if (!to || !subject || (!(body && String(body).trim()) && !hasAttach)) {
       res.status(400).json({ error: "请填写收件人、主题，以及正文或至少一个附件" });
       return;
     }
-    await mail.sendMail({ to, subject, body: body || "", attachments });
+    await mail.sendMail({
+      to,
+      cc,
+      bcc,
+      subject,
+      body: body || "",
+      attachments,
+    });
     res.json({ ok: true, status: mail.status() });
   } catch (err) {
     res.status(502).json({ error: err.message || "发送失败" });
+  }
+}));
+
+api.post("/mail/send-bulk", asViewer(async (req, res) => {
+  try {
+    const { accountIds, to, cc, bcc, subject, body, attachments, mode } = req.body || {};
+    const hasAttach = Array.isArray(attachments) && attachments.length > 0;
+    if (!to || !subject || (!(body && String(body).trim()) && !hasAttach)) {
+      res.status(400).json({ error: "请填写收件人、主题，以及正文或至少一个附件" });
+      return;
+    }
+    const result = await mail.sendMailBulk({
+      accountIds,
+      to,
+      cc,
+      bcc,
+      subject,
+      body: body || "",
+      attachments,
+      mode: mode === "merged" ? "merged" : "each",
+    });
+    res.json({ ok: true, ...result, status: mail.status() });
+  } catch (err) {
+    res.status(502).json({ error: err.message || "群发失败" });
   }
 }));
 

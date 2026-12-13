@@ -4,6 +4,7 @@ use imap::types::Flag;
 use imap::Session;
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::client::{Tls, TlsParameters};
+use lettre::message::Mailbox;
 use lettre::{Message, SmtpTransport, Transport};
 use mailparse::{DispositionType, MailHeaderMap};
 use native_tls::TlsConnector;
@@ -878,14 +879,33 @@ pub struct OutgoingAttachment {
     pub data_base64: String,
 }
 
-pub fn send_mail(
-    state: &mut AppState,
-    to: &str,
+pub fn parse_email_list(raw: &str) -> Vec<String> {
+    raw
+        .split(|c: char| c == ',' || c == ';' || c == '\n' || c == '\r' || c == ' ' || c == '\t')
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.contains('@'))
+        .map(|s| s.to_string())
+        .collect()
+}
+
+fn parse_smtp_address(addr: &str) -> Result<Mailbox, String> {
+    addr.trim()
+        .parse()
+        .map_err(|e: lettre::address::AddressError| format!("地址格式无效「{addr}」: {e}"))
+}
+
+fn build_outgoing_message(
+    account: &Account,
+    to: &[String],
+    cc: &[String],
+    bcc: &[String],
     subject: &str,
     body: &str,
     attachments: &[OutgoingAttachment],
-) -> Result<(), String> {
-    let account = state.account.clone().ok_or("尚未配置邮箱")?;
+) -> Result<Message, String> {
+    if to.is_empty() {
+        return Err("至少需要一个收件人".into());
+    }
     let from = if account.display_name.is_empty() {
         account.email.clone()
     } else {
@@ -894,10 +914,18 @@ pub fn send_mail(
     use base64::Engine;
     use lettre::message::header::ContentType;
     use lettre::message::{Attachment, Body, MultiPart, SinglePart};
-    let message_builder = Message::builder()
-        .from(from.parse().map_err(|e: lettre::address::AddressError| e.to_string())?)
-        .to(to.parse().map_err(|e: lettre::address::AddressError| e.to_string())?)
+    let mut message_builder = Message::builder()
+        .from(parse_smtp_address(&from)?)
         .subject(subject);
+    for t in to {
+        message_builder = message_builder.to(parse_smtp_address(t)?);
+    }
+    for c in cc {
+        message_builder = message_builder.cc(parse_smtp_address(c)?);
+    }
+    for b in bcc {
+        message_builder = message_builder.bcc(parse_smtp_address(b)?);
+    }
     let email = if attachments.is_empty() {
         message_builder
             .singlepart(SinglePart::plain(body.to_string()))
@@ -920,15 +948,17 @@ pub fn send_mail(
                 .unwrap_or("application/octet-stream");
             let ctype = ContentType::parse(mime).unwrap_or(ContentType::TEXT_PLAIN);
             multipart = multipart.singlepart(
-                Attachment::new(att.filename.clone())
-                    .body(Body::new(bytes), ctype),
+                Attachment::new(att.filename.clone()).body(Body::new(bytes), ctype),
             );
         }
         message_builder
             .multipart(multipart)
             .map_err(|e| e.to_string())?
     };
+    Ok(email)
+}
 
+fn smtp_send(account: &Account, email: &Message) -> Result<(), String> {
     let creds = Credentials::new(account.email.clone(), account.password.clone());
     let host = account.smtp.host.clone();
     let port = account.smtp.port;
@@ -953,9 +983,107 @@ pub fn send_mail(
             .port(port)
             .build()
     };
-    mailer.send(&email).map_err(|e| format!("发送失败: {e}"))?;
+    mailer
+        .send(email)
+        .map_err(|e| format!("发送失败 ({}) : {e}", account.email))?;
+    Ok(())
+}
+
+pub fn send_mail_with_account(
+    account: &Account,
+    to: &[String],
+    cc: &[String],
+    bcc: &[String],
+    subject: &str,
+    body: &str,
+    attachments: &[OutgoingAttachment],
+) -> Result<(), String> {
+    let email = build_outgoing_message(account, to, cc, bcc, subject, body, attachments)?;
+    smtp_send(account, &email)
+}
+
+pub fn send_mail(
+    state: &mut AppState,
+    to_raw: &str,
+    cc_raw: &str,
+    bcc_raw: &str,
+    subject: &str,
+    body: &str,
+    attachments: &[OutgoingAttachment],
+) -> Result<(), String> {
+    let account = state.account.clone().ok_or("尚未配置邮箱")?;
+    let to = parse_email_list(to_raw);
+    let cc = parse_email_list(cc_raw);
+    let bcc = parse_email_list(bcc_raw);
+    send_mail_with_account(&account, &to, &cc, &bcc, subject, body, attachments)?;
     sync_all(state)?;
     Ok(())
+}
+
+pub fn send_mail_bulk(
+    state: &mut AppState,
+    account_ids: &[String],
+    to_list: &[String],
+    cc: &[String],
+    bcc: &[String],
+    mode: &str,
+    subject: &str,
+    body: &str,
+    attachments: &[OutgoingAttachment],
+) -> Result<Value, String> {
+    use crate::config::account_by_id;
+    if to_list.is_empty() {
+        return Err("至少填写一个收件人".into());
+    }
+    let accounts: Vec<Account> = if account_ids.is_empty() {
+        vec![state.account.clone().ok_or("尚未配置邮箱")?]
+    } else {
+        account_ids
+            .iter()
+            .map(|id| account_by_id(id))
+            .collect::<Result<Vec<_>, _>>()?
+    };
+    let mut sent = 0u32;
+    let mut errors: Vec<String> = Vec::new();
+    for account in &accounts {
+        if mode == "each" {
+            for to_one in to_list {
+                match send_mail_with_account(
+                    &account,
+                    std::slice::from_ref(to_one),
+                    cc,
+                    bcc,
+                    subject,
+                    body,
+                    attachments,
+                ) {
+                    Ok(()) => sent += 1,
+                    Err(e) => errors.push(format!("{} → {}: {e}", account.email, to_one)),
+                }
+            }
+        } else {
+            match send_mail_with_account(&account, to_list, cc, bcc, subject, body, attachments) {
+                Ok(()) => sent += 1,
+                Err(e) => errors.push(format!("{}: {e}", account.email)),
+            }
+        }
+    }
+    if sent == 0 {
+        return Err(if errors.is_empty() {
+            "未能发送任何邮件".into()
+        } else {
+            errors.join("；")
+        });
+    }
+  let sync = sync_all(state).unwrap_or(json!({}));
+    Ok(json!({
+        "ok": true,
+        "sent": sent,
+        "failed": errors.len(),
+        "errors": errors,
+        "status": status(state),
+        "sync": sync,
+    }))
 }
 
 pub fn test_connection(account: &Account) -> Result<(), String> {

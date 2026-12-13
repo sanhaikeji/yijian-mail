@@ -1,7 +1,8 @@
 import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
 import { simpleParser } from "mailparser";
-import { getActiveAccountId, listAccounts, loadAccount } from "./config.js";
+import { getAccountById, getActiveAccountId, listAccounts, loadAccount } from "./config.js";
+import { parseEmailList } from "./email-address.js";
 import { mapMessageToUi } from "./mapper.js";
 import { getViewerId } from "./viewer-context.js";
 import { matchMailbox, imapFetchRanges } from "./folder-match.js";
@@ -317,19 +318,8 @@ export async function setUnread(id, unread) {
   });
 }
 
-export async function sendMail({ to, subject, body, attachments }) {
-  const account = accountOrThrow();
-  const smtpPort = Number(account.smtp.port);
-  const smtpSecure = account.smtp.secure !== false;
-  const transporter = nodemailer.createTransport({
-    host: account.smtp.host,
-    port: smtpPort,
-    secure: smtpSecure,
-    auth: { user: account.email, pass: account.password },
-    ignoreTLS: !smtpSecure && smtpPort !== 587,
-    requireTLS: !smtpSecure && smtpPort === 587,
-  });
-  const nodemailerAttachments = (attachments || [])
+function mapNodemailerAttachments(attachments) {
+  return (attachments || [])
     .map((att) => {
       const filename = String(att.filename || "").trim();
       const data = String(att.data || "").trim();
@@ -346,14 +336,109 @@ export async function sendMail({ to, subject, body, attachments }) {
       };
     })
     .filter(Boolean);
+}
+
+function smtpTransportFor(account) {
+  const smtpPort = Number(account.smtp.port);
+  const smtpSecure = account.smtp.secure !== false;
+  return nodemailer.createTransport({
+    host: account.smtp.host,
+    port: smtpPort,
+    secure: smtpSecure,
+    auth: { user: account.email, pass: account.password },
+    ignoreTLS: !smtpSecure && smtpPort !== 587,
+    requireTLS: !smtpSecure && smtpPort === 587,
+  });
+}
+
+async function sendWithAccount(account, { to, cc, bcc, subject, body, attachments }) {
+  const transporter = smtpTransportFor(account);
+  const nodemailerAttachments = mapNodemailerAttachments(attachments);
+  const toList = parseEmailList(to);
+  if (!toList.length) throw new Error("至少需要一个收件人");
+  const ccList = parseEmailList(cc);
+  const bccList = parseEmailList(bcc);
   await transporter.sendMail({
     from: account.displayName ? `"${account.displayName}" <${account.email}>` : account.email,
-    to,
+    to: toList,
+    cc: ccList.length ? ccList : undefined,
+    bcc: bccList.length ? bccList : undefined,
     subject,
     text: body || "",
     attachments: nodemailerAttachments,
   });
+}
+
+export async function sendMail({ to, subject, body, cc, bcc, attachments }) {
+  const account = accountOrThrow();
+  await sendWithAccount(account, { to, cc, bcc, subject, body, attachments });
   await syncAll();
+}
+
+export async function sendMailBulk({
+  accountIds,
+  to,
+  cc,
+  bcc,
+  subject,
+  body,
+  attachments,
+  mode = "each",
+}) {
+  const toList = parseEmailList(to);
+  if (!toList.length) throw new Error("至少填写一个收件人");
+  const ccList = parseEmailList(cc);
+  const bccList = parseEmailList(bcc);
+  let accounts;
+  if (accountIds?.length) {
+    accounts = accountIds.map((id) => {
+      const ac = getAccountById(id);
+      if (!ac) throw new Error("找不到账户 " + id);
+      return ac;
+    });
+  } else {
+    accounts = [accountOrThrow()];
+  }
+  let sent = 0;
+  const errors = [];
+  for (const account of accounts) {
+    try {
+      if (mode === "each") {
+        for (const one of toList) {
+          try {
+            await sendWithAccount(account, {
+              to: [one],
+              cc: ccList,
+              bcc: bccList,
+              subject,
+              body,
+              attachments,
+            });
+            sent += 1;
+          } catch (err) {
+            errors.push(`${account.email} → ${one}: ${err.message || err}`);
+          }
+        }
+      } else {
+        await sendWithAccount(account, {
+          to: toList,
+          cc: ccList,
+          bcc: bccList,
+          subject,
+          body,
+          attachments,
+        });
+        sent += 1;
+      }
+    } catch (err) {
+      errors.push(`${account.email}: ${err.message || err}`);
+    }
+  }
+  if (!sent) {
+    throw new Error(errors.length ? errors.join("；") : "未能发送任何邮件");
+  }
+  await syncAll();
+  return { sent, failed: errors.length, errors };
 }
 
 export function status() {

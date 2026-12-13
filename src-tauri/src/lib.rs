@@ -5,9 +5,10 @@ mod otp_ai;
 mod update;
 
 use mail::{
-    clear_account_state, filter_mails_for_list, get_mail_by_id, move_mail, patch_mail, purge_mail,
-    remove_account_state, save_account_from_json, save_mail_attachment_to_downloads, send_mail,
-    switch_account_state, status, sync_all, AppState, OutgoingAttachment, SharedState,
+    clear_account_state, filter_mails_for_list, get_mail_by_id, move_mail, parse_email_list,
+    patch_mail, purge_mail, remove_account_state, save_account_from_json,
+    save_mail_attachment_to_downloads, send_mail, send_mail_bulk, switch_account_state, status,
+    sync_all, AppState, OutgoingAttachment, SharedState,
 };
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -262,6 +263,47 @@ fn parse_mail_list_query(path: &str) -> (String, Option<String>, String, String)
     (folder, label, filter, query_str)
 }
 
+fn recipients_from_json(body: &Value, key: &str) -> String {
+    if let Some(s) = body.get(key).and_then(|v| v.as_str()) {
+        return s.trim().to_string();
+    }
+    if let Some(arr) = body.get(key).and_then(|v| v.as_array()) {
+        return arr
+            .iter()
+            .filter_map(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ");
+    }
+    String::new()
+}
+
+fn attachments_from_json(body: &Value) -> Vec<OutgoingAttachment> {
+    body.get("attachments")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|item| {
+                    let filename = item["filename"].as_str()?.trim().to_string();
+                    let data = item["data"].as_str()?.to_string();
+                    if filename.is_empty() || data.is_empty() {
+                        return None;
+                    }
+                    Some(OutgoingAttachment {
+                        filename,
+                        content_type: item["contentType"]
+                            .as_str()
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty()),
+                        data_base64: data,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 async fn with_state_blocking<F>(state: SharedState, f: F) -> Result<Value, String>
 where
     F: FnOnce(&mut AppState) -> Result<Value, String> + Send + 'static,
@@ -358,37 +400,64 @@ async fn api_request(
 
     if method == "POST" && path == "/mail/send" {
         let b = body.ok_or("缺少请求体")?;
-        let to = b["to"].as_str().unwrap_or("").trim().to_string();
+        let to = recipients_from_json(&b, "to");
+        let cc = recipients_from_json(&b, "cc");
+        let bcc = recipients_from_json(&b, "bcc");
         let subject = b["subject"].as_str().unwrap_or("").trim().to_string();
         let text = b["body"].as_str().unwrap_or("").trim().to_string();
-        let attachments: Vec<OutgoingAttachment> = b["attachments"]
-            .as_array()
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|item| {
-                        let filename = item["filename"].as_str()?.trim().to_string();
-                        let data = item["data"].as_str()?.to_string();
-                        if filename.is_empty() || data.is_empty() {
-                            return None;
-                        }
-                        Some(OutgoingAttachment {
-                            filename,
-                            content_type: item["contentType"]
-                                .as_str()
-                                .map(|s| s.trim().to_string())
-                                .filter(|s| !s.is_empty()),
-                            data_base64: data,
-                        })
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        if to.is_empty() || subject.is_empty() || (text.is_empty() && attachments.is_empty()) {
+        let attachments = attachments_from_json(&b);
+        if parse_email_list(&to).is_empty() || subject.is_empty() || (text.is_empty() && attachments.is_empty())
+        {
             return Err("请填写收件人、主题，以及正文或至少一个附件".into());
         }
         return with_state_blocking(shared.clone(), move |guard| {
-            send_mail(guard, &to, &subject, &text, &attachments)?;
+            send_mail(guard, &to, &cc, &bcc, &subject, &text, &attachments)?;
             Ok(json!({ "ok": true, "status": status(guard) }))
+        })
+        .await;
+    }
+
+    if method == "POST" && path == "/mail/send-bulk" {
+        let b = body.ok_or("缺少请求体")?;
+        let to_raw = recipients_from_json(&b, "to");
+        let cc_raw = recipients_from_json(&b, "cc");
+        let bcc_raw = recipients_from_json(&b, "bcc");
+        let to_list = parse_email_list(&to_raw);
+        let cc = parse_email_list(&cc_raw);
+        let bcc = parse_email_list(&bcc_raw);
+        let subject = b["subject"].as_str().unwrap_or("").trim().to_string();
+        let text = b["body"].as_str().unwrap_or("").trim().to_string();
+        let mode = b["mode"]
+            .as_str()
+            .unwrap_or("each")
+            .to_string();
+        let attachments = attachments_from_json(&b);
+        let account_ids: Vec<String> = b["accountIds"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if to_list.is_empty() || subject.is_empty() || (text.is_empty() && attachments.is_empty()) {
+            return Err("请填写收件人、主题，以及正文或至少一个附件".into());
+        }
+        return with_state_blocking(shared.clone(), move |guard| {
+            send_mail_bulk(
+                guard,
+                &account_ids,
+                &to_list,
+                &cc,
+                &bcc,
+                &mode,
+                &subject,
+                &text,
+                &attachments,
+            )
         })
         .await;
     }

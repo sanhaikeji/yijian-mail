@@ -11,6 +11,7 @@ import {
   activeAccountId,
   switchActiveAccount,
   removeAccount as removeStoredAccount,
+  accountById,
 } from "./accounts-store.js";
 
 function configDir() {
@@ -102,6 +103,10 @@ export function removeAccount(id) {
 
 export function getActiveAccountId() {
   return activeAccountId(getViewerId());
+}
+
+export function getAccountById(id) {
+  return accountById(getViewerId(), id);
 }
 
 export const PRESETS = {

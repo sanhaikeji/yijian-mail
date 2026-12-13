@@ -137,6 +137,13 @@ function accountFromEntry(entry) {
   return { ...rest, password };
 }
 
+export function accountById(viewerId, id) {
+  const store = readStore(viewerId);
+  const entry = store.accounts.find((a) => a.id === id);
+  if (!entry) return null;
+  return accountFromEntry(entry);
+}
+
 export function loadActiveAccount(viewerId) {
   const store = readStore(viewerId);
   return accountFromEntry(activeEntry(store));

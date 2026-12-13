@@ -1010,6 +1010,23 @@ kbd {
 .compose-field label { width: 42px; flex: none; font-size: 11.5px; color: var(--fg-3); }
 .compose-field input { flex: 1; min-width: 0; height: 100%; font-size: 12.5px; outline: none; }
 .compose-field input::placeholder { color: var(--fg-3); }
+.compose-field.compose-field-multiline { height: auto; align-items: flex-start; padding: 8px var(--sp-4); }
+.compose-field.compose-field-multiline label { padding-top: 4px; }
+.compose-field textarea {
+  flex: 1; min-width: 0; min-height: 36px; max-height: 96px; resize: vertical;
+  font: inherit; font-size: 12.5px; line-height: 1.4; outline: none; border: 0; background: transparent;
+}
+.compose-field textarea::placeholder { color: var(--fg-3); }
+.compose-cc-toggle { margin-left: auto; padding: 2px 6px; font-size: 11px; }
+.compose-bulk {
+  flex: none; padding: 10px var(--sp-4); border-top: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line-soft); background: var(--surface-2); font-size: 12px;
+}
+.compose-bulk-title { font-weight: 650; margin-bottom: 6px; }
+.compose-bulk-accounts { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.compose-bulk-accounts label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.compose-bulk-mode { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; color: var(--fg-2); }
+.compose-bulk-mode label { display: flex; gap: 6px; align-items: flex-start; cursor: pointer; }
 .compose-body { flex: 1; min-height: 0; display: flex; }
 .compose-body textarea { flex: 1; width: 100%; height: 100%; padding: 12px var(--sp-4); font-size: 13px; line-height: 1.75; resize: none; outline: none; }
 .compose-body textarea::placeholder { color: var(--fg-3); }
@@ -1634,14 +1651,41 @@ html[data-theme="dark"] .icon-moon { display: none; }
     </div>
   </header>
   <div class="compose-fields">
-    <div class="compose-field"><label for="cmpTo">收件人</label><input id="cmpTo" type="email" placeholder="name@example.com" autocomplete="off"></div>
-    <div class="compose-field"><label for="cmpSub">主题</label><input id="cmpSub" type="text" placeholder="写一个清楚的主题" autocomplete="off"></div>
+    <div class="compose-field compose-field-multiline">
+      <label for="cmpTo">收件人</label>
+      <textarea id="cmpTo" rows="2" placeholder="邮箱地址，多个用逗号或换行分隔" autocomplete="off"></textarea>
+    </div>
+    <div id="composeCcBccFields" hidden>
+      <div class="compose-field compose-field-multiline">
+        <label for="cmpCc">抄送</label>
+        <textarea id="cmpCc" rows="1" placeholder="Cc，多个用逗号或换行分隔" autocomplete="off"></textarea>
+      </div>
+      <div class="compose-field compose-field-multiline">
+        <label for="cmpBcc">密送</label>
+        <textarea id="cmpBcc" rows="1" placeholder="Bcc，对方彼此不可见" autocomplete="off"></textarea>
+      </div>
+    </div>
+    <div class="compose-field">
+      <label for="cmpSub">主题</label>
+      <input id="cmpSub" type="text" placeholder="写一个清楚的主题" autocomplete="off">
+      <button type="button" class="btn-text compose-cc-toggle" id="composeToggleCc">抄送/密送</button>
+    </div>
+  </div>
+  <div class="compose-bulk" id="composeBulkPanel" hidden>
+    <div class="compose-bulk-title">多账号群发</div>
+    <p class="set-hint" style="margin:0 0 6px">勾选发件邮箱，一键向下方收件人列表发送（请遵守服务商频率限制）。</p>
+    <div class="compose-bulk-accounts" id="composeBulkAccounts"></div>
+    <div class="compose-bulk-mode" role="radiogroup" aria-label="群发模式">
+      <label><input type="radio" name="bulkMode" value="each" checked> 分别发送：每个发件邮箱 × 每个收件人各发一封</label>
+      <label><input type="radio" name="bulkMode" value="merged"> 合并发送：每个发件邮箱发一封，收件人在同一封邮件里</label>
+    </div>
   </div>
   <div class="compose-body"><textarea id="cmpBody" aria-label="邮件正文" placeholder="写点什么…"></textarea></div>
   <div class="compose-attachments" id="composeAttachList" hidden aria-live="polite"></div>
   <input type="file" id="composeFileInput" multiple hidden>
   <footer class="compose-foot">
     <button class="btn btn-primary" id="composeSend" type="button">发送</button>
+    <button class="btn btn-ghost" id="composeBulkToggle" type="button" aria-pressed="false">多账号群发</button>
     <button class="icon-btn xs" id="composeAttach" aria-label="添加附件"><svg class="ic" aria-hidden="true"><use href="#i-paperclip"></use></svg></button>
     <button class="icon-btn xs" id="composeLink" aria-label="插入链接"><svg class="ic" aria-hidden="true"><use href="#i-link"></use></svg></button>
     <span class="compose-hint">Ctrl / ⌘ + Enter 发送</span>
@@ -2653,16 +2697,25 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
   }
 
+  function parseEmailListInput(raw) {
+    return String(raw || '')
+      .split(/[,;\s\n\r]+/)
+      .map(s => s.trim())
+      .filter(s => s.indexOf('@') !== -1);
+  }
+
   function saveComposeDraftLocal() {
     const to = els.cmpTo.value.trim();
+    const cc = (els.cmpCc && els.cmpCc.value.trim()) || '';
+    const bcc = (els.cmpBcc && els.cmpBcc.value.trim()) || '';
     const subject = els.cmpSub.value.trim();
     const body = els.cmpBody.value;
-    if (!to && !subject && !body.trim()) {
+    if (!to && !cc && !bcc && !subject && !body.trim()) {
       localStorage.removeItem(composeDraftKey());
       return false;
     }
     localStorage.setItem(composeDraftKey(), JSON.stringify({
-      to, subject, body, savedAt: new Date().toISOString()
+      to, cc, bcc, subject, body, savedAt: new Date().toISOString()
     }));
     return true;
   }
@@ -2915,6 +2968,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
     mailMenu: $('#mailMenu'),
     composer: $('#composer'),
     cmpTo: $('#cmpTo'),
+    cmpCc: $('#cmpCc'),
+    cmpBcc: $('#cmpBcc'),
     cmpSub: $('#cmpSub'),
     cmpBody: $('#cmpBody'),
     composeTitle: $('#composeTitle'),
@@ -2941,7 +2996,9 @@ html[data-theme="dark"] .icon-moon { display: none; }
     paletteItems: [],
     accent: 'ink',
     composeAttachments: [],
-    accounts: []
+    accounts: [],
+    composeBulk: false,
+    composeCcOpen: false
   };
 
   let loadSeq = 0;
@@ -4327,6 +4384,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
       const draft = readComposeDraft();
       if (draft && (draft.to || draft.subject || (draft.body && String(draft.body).trim()))) {
         data.to = data.to || draft.to || '';
+        data.cc = data.cc || draft.cc || '';
+        data.bcc = data.bcc || draft.bcc || '';
         data.subject = data.subject || draft.subject || '';
         data.body = data.body != null ? data.body : (draft.body || '');
         if (!data.title) data.title = '继续写信';
@@ -4335,8 +4394,13 @@ html[data-theme="dark"] .icon-moon { display: none; }
     clearComposeAttachments();
     lastFocus = document.activeElement;
     els.cmpTo.value = data.to || '';
+    if (els.cmpCc) els.cmpCc.value = data.cc || '';
+    if (els.cmpBcc) els.cmpBcc.value = data.bcc || '';
+    if (data.cc || data.bcc) setComposeCcOpen(true);
     els.cmpSub.value = data.subject || '';
     els.cmpBody.value = data.body || '';
+    renderComposeBulkAccounts();
+    syncComposeBulkUi();
     els.composeTitle.textContent = data.title || '新邮件';
     els.composer.classList.remove('is-min');
     els.composer.hidden = false;
@@ -4379,12 +4443,64 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (input) input.value = '';
   }
 
+  function setComposeCcOpen(open) {
+    state.composeCcOpen = !!open;
+    const box = $('#composeCcBccFields');
+    const btn = $('#composeToggleCc');
+    if (box) box.hidden = !state.composeCcOpen;
+    if (btn) btn.setAttribute('aria-expanded', String(state.composeCcOpen));
+  }
+
+  function renderComposeBulkAccounts() {
+    const mount = $('#composeBulkAccounts');
+    if (!mount) return;
+    const items = state.accounts && state.accounts.length
+      ? state.accounts
+      : (ME.email ? [{ id: 'active', email: ME.email, displayName: ME.name, active: true }] : []);
+    if (!items.length) {
+      mount.innerHTML = '<p class="set-hint">请先在设置中登录邮箱</p>';
+      return;
+    }
+    mount.innerHTML = items.map(ac => {
+      const label = (ac.displayName && String(ac.displayName).trim()) || ac.email;
+      const checked = ac.active ? ' checked' : '';
+      return '<label><input type="checkbox" name="bulkAccount" value="' + esc(ac.id) + '"' +
+        checked + '> <span>' + esc(label) + ' &lt;' + esc(ac.email) + '&gt;</span></label>';
+    }).join('');
+  }
+
+  function syncComposeBulkUi() {
+    const panel = $('#composeBulkPanel');
+    const btn = $('#composeBulkToggle');
+    const sendBtn = $('#composeSend');
+    if (panel) panel.hidden = !state.composeBulk;
+    if (btn) btn.setAttribute('aria-pressed', String(state.composeBulk));
+    if (sendBtn) sendBtn.textContent = state.composeBulk ? '群发发送' : '发送';
+  }
+
+  function selectedBulkAccountIds() {
+    return $$('#composeBulkAccounts input[name=bulkAccount]:checked')
+      .map(el => el.value)
+      .filter(Boolean);
+  }
+
+  function attachmentPayload() {
+    return (state.composeAttachments || []).map(a => ({
+      filename: a.name,
+      contentType: a.type || 'application/octet-stream',
+      data: a.data
+    }));
+  }
+
   function sendCompose() {
-    const to = els.cmpTo.value.trim();
+    const toRaw = els.cmpTo.value.trim();
+    const ccRaw = (els.cmpCc && els.cmpCc.value.trim()) || '';
+    const bccRaw = (els.cmpBcc && els.cmpBcc.value.trim()) || '';
     const subject = els.cmpSub.value.trim();
     const body = els.cmpBody.value.trim();
     const atts = state.composeAttachments || [];
-    if (!to) { toast('请先填写收件人', { tone: 'alert' }); els.cmpTo.focus(); return; }
+    const toList = parseEmailListInput(toRaw);
+    if (!toList.length) { toast('请先填写至少一个收件人邮箱', { tone: 'alert' }); els.cmpTo.focus(); return; }
     if (!subject) { toast('给邮件写个主题', { tone: 'alert' }); els.cmpSub.focus(); return; }
     if (!body && !atts.length) { toast('请填写正文或添加附件', { tone: 'alert' }); els.cmpBody.focus(); return; }
     if (!mailLive.configured) {
@@ -4392,23 +4508,28 @@ html[data-theme="dark"] .icon-moon { display: none; }
       openAccountOverlay(false);
       return;
     }
-    apiJson('/mail/send', {
-      method: 'POST',
-      body: JSON.stringify({
-        to,
-        subject,
-        body,
-        attachments: atts.map(a => ({
-          filename: a.name,
-          contentType: a.type || 'application/octet-stream',
-          data: a.data
-        }))
-      })
-    })
-      .then(() => syncMailboxRemote())
-      .then(() => {
+    const attachments = attachmentPayload();
+    const bulk = state.composeBulk;
+    const bulkIds = bulk ? selectedBulkAccountIds() : [];
+    if (bulk && !bulkIds.length) {
+      toast('请至少勾选一个发件邮箱', { tone: 'alert' });
+      return;
+    }
+    const modeEl = document.querySelector('input[name=bulkMode]:checked');
+    const mode = (modeEl && modeEl.value) || 'each';
+    const path = bulk ? '/mail/send-bulk' : '/mail/send';
+    const payload = bulk
+      ? { accountIds: bulkIds, to: toList, cc: ccRaw, bcc: bccRaw, subject, body, attachments, mode }
+      : { to: toRaw, cc: ccRaw, bcc: bccRaw, subject, body, attachments };
+    const sendBtn = $('#composeSend');
+    if (sendBtn) sendBtn.disabled = true;
+    apiJson(path, { method: 'POST', body: JSON.stringify(payload) })
+      .then(res => syncMailboxRemote().then(() => res))
+      .then((res) => {
         closeCompose();
         els.cmpTo.value = '';
+        if (els.cmpCc) els.cmpCc.value = '';
+        if (els.cmpBcc) els.cmpBcc.value = '';
         els.cmpSub.value = '';
         els.cmpBody.value = '';
         clearComposeAttachments();
@@ -4420,16 +4541,23 @@ html[data-theme="dark"] .icon-moon { display: none; }
           syncChrome();
         }
         renderListNow();
-        const sentCount = visibleMails().length;
-        if (sentCount) toast('邮件已发送给 ' + to);
-        else {
-          toast(
-            '邮件已通过 SMTP 发出。若「已发送」仍为空，多半是服务器文件夹名未匹配，请点同步或稍后重试。',
-            { tone: sentCount === 0 ? 'alert' : undefined }
-          );
+        if (bulk && res && typeof res.sent === 'number') {
+          let msg = '已发出 ' + res.sent + ' 封';
+          if (res.failed) msg += '，' + res.failed + ' 封失败';
+          toast(msg, { tone: res.failed ? 'warn' : undefined });
+        } else {
+          const sentCount = visibleMails().length;
+          if (sentCount) toast('邮件已发送（' + toList.join(', ') + '）');
+          else {
+            toast(
+              '邮件已通过 SMTP 发出。若「已发送」仍为空，多半是服务器文件夹名未匹配，请点同步或稍后重试。',
+              { tone: 'alert' }
+            );
+          }
         }
       })
-      .catch(err => toast(err.message || '发送失败', { tone: 'alert' }));
+      .catch(err => toast(friendlyMailError(err.message || err) || '发送失败', { tone: 'alert' }))
+      .finally(() => { if (sendBtn) sendBtn.disabled = false; });
   }
 
   const ACCT_HINTS = {
@@ -4459,6 +4587,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
     group.hidden = false;
     const canRemove = items.length > 0;
+    renderComposeBulkAccounts();
     listEl.innerHTML = items.map(ac => {
       const label = (ac.displayName && String(ac.displayName).trim()) || ac.email;
       const removeBtn = canRemove
@@ -5235,6 +5364,12 @@ html[data-theme="dark"] .icon-moon { display: none; }
     $('#composeClose').addEventListener('click', closeCompose);
     $('#composeMin').addEventListener('click', () => els.composer.classList.toggle('is-min'));
     $('#composeSend').addEventListener('click', sendCompose);
+    $('#composeToggleCc').addEventListener('click', () => setComposeCcOpen(!state.composeCcOpen));
+    $('#composeBulkToggle').addEventListener('click', () => {
+      state.composeBulk = !state.composeBulk;
+      if (state.composeBulk) renderComposeBulkAccounts();
+      syncComposeBulkUi();
+    });
     $('#composeDraft').addEventListener('click', () => {
       if (saveComposeDraftLocal()) {
         closeCompose();
@@ -5249,6 +5384,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
       composeDraftTimer = setTimeout(() => { saveComposeDraftLocal(); }, 800);
     };
     els.cmpTo.addEventListener('input', scheduleComposeDraftSave);
+    if (els.cmpCc) els.cmpCc.addEventListener('input', scheduleComposeDraftSave);
+    if (els.cmpBcc) els.cmpBcc.addEventListener('input', scheduleComposeDraftSave);
     els.cmpSub.addEventListener('input', scheduleComposeDraftSave);
     els.cmpBody.addEventListener('input', scheduleComposeDraftSave);
     const composeFileInput = $('#composeFileInput');
