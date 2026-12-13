@@ -25,22 +25,42 @@ fn apps_file() -> std::path::PathBuf {
         .unwrap_or_else(|| std::path::PathBuf::from("oauth-apps.json"))
 }
 
+/// 桌面/公共客户端 ID（非密钥）。未配置本地文件时全员使用内置值。
+const BUILTIN_GOOGLE_CLIENT_ID: &str =
+    "670232324069-m61r4ecnvv12p59fjvjjb2pa3akfuf1p.apps.googleusercontent.com";
+const BUILTIN_MICROSOFT_CLIENT_ID: &str = "";
+
+fn first_nonempty(parts: &[&str]) -> String {
+    parts
+        .iter()
+        .map(|s| s.trim())
+        .find(|s| !s.is_empty())
+        .unwrap_or("")
+        .to_string()
+}
+
 fn load_apps() -> OauthApps {
-    let mut apps = OauthApps {
-        google_client_id: std::env::var("YIJIAN_GOOGLE_CLIENT_ID").unwrap_or_default(),
-        microsoft_client_id: std::env::var("YIJIAN_MICROSOFT_CLIENT_ID").unwrap_or_default(),
+    let mut from_file = OauthApps {
+        google_client_id: String::new(),
+        microsoft_client_id: String::new(),
     };
     if let Ok(raw) = std::fs::read_to_string(apps_file()) {
         if let Ok(file) = serde_json::from_str::<OauthApps>(&raw) {
-            if apps.google_client_id.is_empty() {
-                apps.google_client_id = file.google_client_id;
-            }
-            if apps.microsoft_client_id.is_empty() {
-                apps.microsoft_client_id = file.microsoft_client_id;
-            }
+            from_file = file;
         }
     }
-    apps
+    OauthApps {
+        google_client_id: first_nonempty(&[
+            &std::env::var("YIJIAN_GOOGLE_CLIENT_ID").unwrap_or_default(),
+            &from_file.google_client_id,
+            BUILTIN_GOOGLE_CLIENT_ID,
+        ]),
+        microsoft_client_id: first_nonempty(&[
+            &std::env::var("YIJIAN_MICROSOFT_CLIENT_ID").unwrap_or_default(),
+            &from_file.microsoft_client_id,
+            BUILTIN_MICROSOFT_CLIENT_ID,
+        ]),
+    }
 }
 
 fn random_verifier() -> Result<String, String> {
