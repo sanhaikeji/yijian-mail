@@ -857,7 +857,14 @@ kbd {
 .otp-chip.is-primary { border-color: color-mix(in srgb, var(--seed-violet) 35%, var(--line)); }
 .otp-chip small { font-size: 9px; font-weight: 600; letter-spacing: 0; color: var(--fg-3); }
 
-/* nested sent reply */
+/* nested reply — depth comes from --depth on each turn */
+.mail-view[data-convo="1"] .mail-meta { display: none; }
+.mail-view[data-convo="1"] .thread .msg + .msg { border-top: 0; padding-top: 2px; }
+.mail-view[data-convo="1"] .msg-reply {
+  margin-left: calc(min(var(--depth, 1), 6) * 18px);
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
 .msg-reply {
   margin-left: 34px;
   padding-left: 14px;
@@ -1424,6 +1431,10 @@ kbd {
   .app { grid-template-columns: 64px minmax(0, 1fr); }
   .reading { inset: 0; }
   .msg-reply { margin-left: 12px; padding-left: 10px; }
+  .mail-view[data-convo="1"] .msg-reply {
+    margin-left: calc(min(var(--depth, 1), 4) * 10px);
+    padding-left: 8px;
+  }
   .origin-toggle { margin-left: 0; }
   .list-head { padding: var(--sp-2); }
   .composer { right: 0; left: 0; width: 100%; height: calc(100dvh - 16px); border-radius: 0; }
@@ -4447,19 +4458,45 @@ html[data-theme="dark"] .icon-moon { display: none; }
       '</button>';
   }
 
-  function originHTML(q) {
-    const body = (q.text || []).map(p => '<p>' + esc(p) + '</p>').join('');
-    const line = q.quote ? '<p>' + esc(q.quote) + '</p>' : '';
-    return '<div class="origin-quote"><div><div class="origin-inner">' +
-      '<div class="origin-meta">' +
-        (q.subject ? '<span>主题：<b>' + esc(q.subject) + '</b></span>' : '') +
-        '<span>在 ' + esc(q.time || '') + '，<b>' + esc(q.name || '') + '</b> &lt;' + esc(q.email || '') + '&gt; 写道：</span>' +
-      '</div>' +
-      '<div class="origin-body">' + body + line + '</div>' +
-    '</div></div></div>';
+  function stripReplyPrefix(subject) {
+    let t = String(subject || '').trim();
+    let prev;
+    const re = /^(?:re|fw|fwd|回复|转发)\s*[:：]\s*/i;
+    do {
+      prev = t;
+      t = t.replace(re, '').trim();
+    } while (t && t !== prev);
+    return t;
   }
 
-  function msgHTML(msg, index, mail, withAttachments) {
+  function conversationTurns(mail) {
+    const key = stripReplyPrefix(mail.subject).toLowerCase();
+    const account = mail.accountId || '';
+    let group = [mail];
+    if (key && key !== '(无主题)') {
+      group = MAILS.filter(m => {
+        if (!m || m.folder === 'trash' || m.folder === 'spam') return false;
+        if ((m.accountId || '') !== account) return false;
+        return stripReplyPrefix(m.subject).toLowerCase() === key;
+      });
+      if (!group.some(m => m.id === mail.id)) group.push(mail);
+    }
+    group.sort((a, b) => (a.sortTs || 0) - (b.sortTs || 0) || (a.rank || 0) - (b.rank || 0));
+    const turns = [];
+    group.forEach(m => {
+      const msgs = m.messages && m.messages.length ? m.messages : [];
+      msgs.forEach((msg, i) => {
+        turns.push({
+          msg,
+          mail: m,
+          withAttachments: i === 0 && !!(m.attachments && m.attachments.length),
+        });
+      });
+    });
+    return turns;
+  }
+
+  function msgHTML(msg, index, mail, withAttachments, depth) {
     let body;
     if (msg.html) {
       const key = 'mh' + (++mailHtmlKeySeq);
@@ -4476,50 +4513,29 @@ html[data-theme="dark"] .icon-moon { display: none; }
     const atts = withAttachments && mail.attachments && mail.attachments.length
       ? '<div class="attachments msg-attachments">' + mail.attachments.map(a => attHTML(a, mail.id)).join('') + '</div>'
       : '';
-    const isReply = !!msg.quoted;
-    const originBtn = isReply
-      ? '<button class="origin-toggle" type="button" data-act="toggle-origin" aria-expanded="false">' +
-          icon('chevron-right', 'ic-xs') + '<span class="ot-label">查看原文</span></button>'
-      : '';
-    return '<article class="msg' + (isReply ? ' msg-reply' : '') + '" style="--i:' + index + '">' +
+    const d = depth || 0;
+    return '<article class="msg' + (d ? ' msg-reply' : '') + '" data-depth="' + d + '" style="--i:' + index + ';--depth:' + d + '">' +
       '<span class="avatar tone-' + (msg.tone || mailTone(mail)) + '">' + esc(msg.avatar || '?') + '</span>' +
       '<div class="msg-main">' +
         '<div class="msg-head">' +
           '<span class="msg-name">' + esc(msg.name) + '</span>' +
-          '<span class="msg-mail">' + esc(msg.email) + '</span>' +
-          '<span class="msg-to">收件人：' + esc(msg.to || '我') + '</span>' +
           '<time class="msg-time">' + esc(msg.time) + '</time>' +
-          originBtn +
         '</div>' +
         '<div class="msg-body">' + body + quote + '</div>' +
         atts +
-        (isReply ? originHTML(msg.quoted) : '') +
       '</div>' +
     '</article>';
   }
 
   function buildThread(mail) {
-    const messages = mail.messages;
+    const turns = conversationTurns(mail);
     let html = '';
     if (mail.draft) {
       html += '<div class="draft-note"><span class="icon-wrap">' + icon('draft') + '</span>' +
         '<div><strong>草稿未发送</strong><p>继续编辑后可以发送，或留在这里稍后处理。</p></div>' +
         '<button class="btn btn-ghost btn-sm" type="button" data-act="edit-draft">继续编辑</button></div>';
     }
-    const tail = messages[messages.length - 1];
-    const tailIsReply = !!(tail && tail.quoted);
-    const visibleStart = tailIsReply && messages.length > 1 ? messages.length - 2 : messages.length - 1;
-    const older = messages.slice(0, visibleStart);
-    if (older.length) {
-      html += '<div class="msg-history" data-count="' + older.length + '">' +
-        '<button class="history-toggle" type="button" aria-expanded="false">' +
-          icon('chevron-right', 'ht-chev ic-sm') +
-          '<span class="ht-text">展开 ' + older.length + ' 封历史邮件</span>' +
-        '</button>' +
-        '<div class="history-body"><div>' + older.map((m, i) => msgHTML(m, i, mail, false)).join('') + '</div></div>' +
-      '</div>';
-    }
-    html += messages.slice(visibleStart).map((m, i) => msgHTML(m, older.length + i, mail, !m.quoted)).join('');
+    html += turns.map((t, i) => msgHTML(t.msg, i, t.mail, t.withAttachments, i)).join('');
     return html;
   }
 
@@ -4527,7 +4543,9 @@ html[data-theme="dark"] .icon-moon { display: none; }
     const options = opts || {};
     els.readingEmpty.hidden = true;
     els.mailView.hidden = false;
-    els.subject.textContent = mail.subject;
+    const turns = conversationTurns(mail);
+    els.mailView.dataset.convo = turns.length > 1 ? '1' : '0';
+    els.subject.textContent = stripReplyPrefix(mail.subject) || mail.subject;
     els.metaAvatar.className = 'avatar sm tone-' + mailTone(mail);
     els.metaAvatar.textContent = mail.avatar;
     els.metaName.textContent = mail.name;
@@ -4955,20 +4973,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
     const replyTo = mail.email || (mail.messages[0] && mail.messages[0].email) || '';
     const subject = /^re:/i.test(mail.subject) ? mail.subject : 'Re: ' + mail.subject;
-    const sendLocal = () => {
-      const to = mail.name;
-      const origin = mail.messages[mail.messages.length - 1];
-      const replyMsg = meMsg('刚刚', [text], { to });
-      if (origin) {
-        replyMsg.quoted = {
-          subject: mail.subject,
-          name: origin.name,
-          email: origin.email,
-          time: origin.time,
-          text: (origin.text || []).slice(),
-          quote: origin.quote || ''
-        };
-      }
+    const paintReply = () => {
+      const replyMsg = meMsg('刚刚', [text], { to: mail.name });
       mail.messages.push(replyMsg);
       mail.snippet = text;
       mail.time = '刚刚';
@@ -4981,23 +4987,37 @@ html[data-theme="dark"] .icon-moon { display: none; }
       requestAnimationFrame(() => {
         els.thread.scrollTop = els.thread.scrollHeight;
       });
-      toast('已回复 ' + (to || '对方'));
     };
     if (!mailLive.configured || !replyTo) {
-      sendLocal();
+      paintReply();
+      toast('已回复 ' + (mail.name || '对方'));
       return;
     }
+    paintReply();
     apiJson('/mail/send', {
       method: 'POST',
       body: JSON.stringify({ to: replyTo, subject, body: text })
     })
       .then(() => syncMailboxRemote())
       .then(() => {
-        els.reply.dataset.open = 'false';
-        els.replyArea.value = '';
+        const fresh = MAILS.find(m => m.id === mail.id) || mail;
+        const seen = conversationTurns(fresh).some(t =>
+          Array.isArray(t.msg.text) && t.msg.text.indexOf(text) !== -1
+        );
+        if (!seen) fresh.messages.push(meMsg('刚刚', [text], { to: fresh.name }));
+        if (state.selectedId === mail.id) {
+          renderReading(fresh, { animate: false });
+          requestAnimationFrame(() => {
+            els.thread.scrollTop = els.thread.scrollHeight;
+          });
+        }
         toast('已回复 ' + replyTo);
       })
-      .catch(err => toast(err.message || '发送失败', { tone: 'alert' }));
+      .catch(err => {
+        mail.messages.pop();
+        renderReading(mail, { animate: false });
+        toast(err.message || '发送失败', { tone: 'alert' });
+      });
   }
 
   function openCompose(prefill) {
