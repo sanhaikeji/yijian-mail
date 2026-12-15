@@ -1,0 +1,33 @@
+{
+  "appId": "design.yijian.mail",
+  "productName": "驿简 Mail",
+  "extraMetadata": {
+    "author": "sanhaikeji",
+    "homepage": "https://github.com/sanhaikeji/yijian-mail"
+  },
+  "publish": null,
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "server/**/*",
+    "electron/**/*",
+    "package.json"
+  ],
+  "icon": "src-tauri/icons/128x128@2x.png",
+  "linux": {
+    "target": ["deb"],
+    "category": "Network;Email",
+    "maintainer": "sanhaikeji",
+    "executableName": "yijian-mail",
+    "desktop": {
+      "Name": "驿简 Mail",
+      "Comment": "IMAP/SMTP 邮件客户端（Ubuntu 20.04 / Electron）",
+      "Categories": "Network;Email;"
+    },
+    "artifactName": "yijian-mail_${version}_amd64_focal.${ext}",
+    "synopsis": "驿简 Mail（Ubuntu 20.04 桌面版）",
+    "description": "三栏式 IMAP/SMTP 邮箱客户端。本包为 Ubuntu 20.04（focal）Electron 版，内置 Chromium，不依赖 WebKitGTK 4.1。"
+  }
+}

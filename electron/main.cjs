@@ -4,6 +4,8 @@ const { spawn } = require("child_process");
 
 const isDev = !app.isPackaged;
 const WEB_URL = process.env.YIJIAN_MAIL_DEV_URL || "http://127.0.0.1:4317";
+const API_PORT = "4317";
+const APP_URL = `http://127.0.0.1:${API_PORT}`;
 let serverProc = null;
 
 function startProductionServer() {
@@ -13,14 +15,48 @@ function startProductionServer() {
     env: {
       ...process.env,
       NODE_ENV: "production",
-      PORT: "4317",
+      PORT: API_PORT,
+      HOST: "127.0.0.1",
       ELECTRON_RUN_AS_NODE: "1",
     },
     stdio: "inherit",
   });
+  serverProc.on("exit", () => {
+    serverProc = null;
+  });
 }
 
-function createWindow() {
+function waitForApiReady(maxMs = 20000) {
+  const http = require("http");
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const tick = () => {
+      const req = http.get(
+        `${APP_URL}/api/health`,
+        { timeout: 1500 },
+        (res) => {
+          res.resume();
+          if (res.statusCode === 200) resolve();
+          else if (Date.now() - started > maxMs) {
+            reject(new Error("邮件服务启动超时"));
+          } else setTimeout(tick, 200);
+        },
+      );
+      req.on("error", () => {
+        if (Date.now() - started > maxMs) reject(new Error("邮件服务启动超时"));
+        else setTimeout(tick, 250);
+      });
+      req.on("timeout", () => {
+        req.destroy();
+        if (Date.now() - started > maxMs) reject(new Error("邮件服务启动超时"));
+        else setTimeout(tick, 250);
+      });
+    };
+    tick();
+  });
+}
+
+async function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
     height: 840,
@@ -38,10 +74,15 @@ function createWindow() {
   win.setMenuBarVisibility(false);
 
   if (isDev) {
-    win.loadURL(WEB_URL);
+    await win.loadURL(WEB_URL);
   } else {
     startProductionServer();
-    win.loadURL("http://127.0.0.1:4317");
+    try {
+      await waitForApiReady();
+    } catch (err) {
+      console.error(err.message || err);
+    }
+    await win.loadURL(APP_URL);
   }
 
   win.webContents.setWindowOpenHandler(({ url }) => {

@@ -58,9 +58,27 @@ DEB_LEGACY_SUFFIX=_ubuntu22 npm run build:deb
 
 也可在仓库 Actions 里手动运行 **Linux Release (Ubuntu 22.04 legacy)** 工作流。
 
-## 旧系统（没有 libwebkit2gtk-4.1-0）
+## Ubuntu 20.04（focal）桌面 deb
 
-Tauri v2 **不能**链接到 WebKit 4.0。若 `apt-cache policy libwebkit2gtk-4.1-0` 显示无候选版本，请任选其一：
+20.04 官方源**没有** WebKitGTK 4.1，**不能**安装 Tauri 版 `yijian-mail_*_amd64.deb`。
+
+请使用 **Electron focal 专包**（文件名含 **`_focal`**）：
+
+```bash
+sudo apt-get install -y libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0
+sudo apt install ./yijian-mail_1.2.29_amd64_focal.deb
+```
+
+该包在 GitHub Actions **`ubuntu-20.04`** 上构建，自带 Chromium，从应用菜单打开「驿简 Mail」即可。
+
+说明：
+
+- 与 Tauri 版共用 `~/.config/yijian-mail` 账户配置；**Gmail 请用应用专用密码**（focal 包不走 Rust OAuth 一键登录）。
+- 在仓库 **Actions → Linux Release (Ubuntu 20.04 focal / Electron)** 可重新打出指定版本的 `_focal.deb`。
+
+## 旧系统（没有 libwebkit2gtk-4.1-0、也不用 deb）
+
+Tauri v2 **不能**链接到 WebKit 4.0。若 `apt-cache policy libwebkit2gtk-4.1-0` 显示无候选版本，且暂不安装 focal deb，请任选其一：
 
 1. **浏览器 + Node 后端**（功能完整，不依赖 WebKit 系统库）  
    ```bash

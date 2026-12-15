@@ -27,6 +27,8 @@ GitHub 若还是空仓库，请在本机执行一次推送，见 [docs/github-sy
 
 桌面 deb 依赖 **WebKitGTK 4.1**（`libwebkit2gtk-4.1-0`）。若 `dpkg` 报该包无法安装，见 [docs/debian-install.md](docs/debian-install.md)。
 
+**Ubuntu 20.04** 请使用 Electron 专包（文件名 `*_amd64_focal.deb`，无需 WebKit 4.1）：在 **Actions → Linux Release (Ubuntu 20.04 focal / Electron)** 打出，或于 focal 机器执行 `npm run build:electron:focal`。
+
 ```bash
 git clone --depth 1 https://github.com/sanhaikeji/yijian-mail.git
 cd yijian-mail

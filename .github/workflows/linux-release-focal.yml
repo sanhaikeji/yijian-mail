@@ -1,0 +1,95 @@
+# Ubuntu 20.04（focal）桌面版：Electron + 内置 Chromium，不依赖 WebKitGTK 4.1。
+name: Linux Release (Ubuntu 20.04 focal / Electron)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Semver（对应 git tag vX.Y.Z，如 1.2.29）"
+        required: true
+        default: "1.2.29"
+      upload_release:
+        description: "上传到 GitHub Release（同版本 tag）"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-focal-electron-deb:
+    runs-on: ubuntu-20.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: refs/tags/v${{ inputs.version }}
+
+      - name: Overlay Electron focal packaging from main
+        run: |
+          git fetch origin main --depth=1
+          for f in \
+            electron-builder.focal.json \
+            scripts/stage-electron-deb.js \
+            scripts/install-linux-electron-build-deps.sh \
+            electron/main.cjs
+          do
+            git show "origin/main:$f" > "$f"
+          done
+          chmod +x scripts/install-linux-electron-build-deps.sh
+
+      - name: Verify package version
+        run: |
+          ver="${{ inputs.version }}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$pkg" != "$ver" ]; then
+            echo "package.json ($pkg) != requested ($ver)"
+            exit 1
+          fi
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install Electron build deps
+        run: bash scripts/install-linux-electron-build-deps.sh
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build focal deb (Electron)
+        run: npm run build:electron:focal
+
+      - name: Report GLIBC requirement
+        run: |
+          deb="releases/yijian-mail_${{ inputs.version }}_amd64_focal.deb"
+          dpkg-deb -x "$deb" /tmp/ym-focal
+          bin="$(find /tmp/ym-focal -path '*/yijian-mail' -type f | head -1)"
+          echo "Binary: $bin"
+          strings "$bin" 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -6 || true
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: yijian-mail_${{ inputs.version }}_amd64_focal
+          path: releases/yijian-mail_${{ inputs.version }}_amd64_focal.deb
+          if-no-files-found: error
+
+      - name: Publish to GitHub Release
+        if: inputs.upload_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ inputs.version }}
+          files: releases/yijian-mail_${{ inputs.version }}_amd64_focal.deb
+          make_latest: false
+          generate_release_notes: false
+          append_body: true
+          body: |
+            ### Ubuntu 20.04（focal）桌面版
+            - \`yijian-mail_${{ inputs.version }}_amd64_focal.deb\` — **Electron** 打包，内置 Chromium，**不需要** \`libwebkit2gtk-4.1-0\`。适用于 **Ubuntu 20.04** 及同代 glibc 环境。
+            - Gmail 请使用**应用专用密码**（本包非 Tauri 版，暂不支持浏览器 OAuth 一键登录）。
+            - 菜单启动 **驿简 Mail** 或命令 \`yijian-mail\`。
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
