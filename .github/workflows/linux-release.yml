@@ -10,6 +10,61 @@ permissions:
   contents: write
 
 jobs:
+  build-linux-deb-ubuntu22:
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Release version from tag
+        id: meta
+        run: echo "ver=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Linux build deps
+        run: bash scripts/install-linux-build-deps.sh
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: release-linux-legacy-22.04
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build deb (jammy)
+        run: |
+          # shellcheck source=/dev/null
+          source scripts/apply-fast-rust-linker.sh
+          npm run build:deb
+
+      - name: Rename for Ubuntu 22.04
+        run: |
+          ver="${{ steps.meta.outputs.ver }}"
+          mv "releases/yijian-mail_${ver}_amd64.deb" "releases/yijian-mail_${ver}_amd64_ubuntu22.deb"
+
+      - name: Attach ubuntu22 deb to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: releases/yijian-mail_${{ steps.meta.outputs.ver }}_amd64_ubuntu22.deb
+          make_latest: false
+          generate_release_notes: false
+          append_body: true
+          body: |
+            ### Linux（Ubuntu 22.04）
+            - \`yijian-mail_${{ steps.meta.outputs.ver }}_amd64_ubuntu22.deb\` — 在 **22.04** 构建；**22.04 用户请用此包**，不要用同页的 \`amd64.deb\`（GLIBC 2.39，会打不开）。
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   build-linux-deb:
     runs-on: ubuntu-latest
     steps:

@@ -111,6 +111,22 @@ sudo dpkg -i yijian-mail_<新版本>_amd64.deb && sudo apt-get install -f
 
 会**就地覆盖**旧包，配置在 `~/.config` 等用户目录，无需 `apt remove`。请只下载**与 Release 标题同版本号**的 deb（例如 v1.2.27 页只下 `yijian-mail_1.2.27_amd64.deb`）。
 
+## 安装后点菜单没反应 / 无法打开（Ubuntu 22.04 最常见）
+
+1. **在终端运行**（能看到具体报错）：
+   ```bash
+   yijian-mail
+   ```
+2. 若出现 **`version 'GLIBC_2.39' not found`**（或类似 GLIBC 版本错误）  
+   说明你装的是为 **Ubuntu 24.04+** 打的 `yijian-mail_*_amd64.deb`。在 **22.04** 上请改装：
+   ```bash
+   sudo apt remove yijian-mail
+   sudo apt install ./yijian-mail_<版本>_amd64_ubuntu22.deb
+   ```
+   到 [GitHub Releases](https://github.com/sanhaikeji/yijian-mail/releases) 下载带 **`_ubuntu22`** 后缀的包（与版本号一致）。
+3. 若报 **WebKit / libwebkit2gtk-4.1-0**，先执行上文 `scripts/install-linux-deps.sh` 或手动 `apt install libwebkit2gtk-4.1-0`，再重装 deb。
+4. 若你本意使用 **20.04 的 Electron 包**（`*_focal.deb`）却在 22.04 上异常，可改用 **`_ubuntu22`** 的 Tauri 版（功能更全，含 Gmail 浏览器登录）。
+
 ## 其他提示
 
 - `dpkg` 提示「选中 yijian-mail 而非 '…/yijian-mail_….deb'」是正常的：你已装过同名包，会走升级逻辑。

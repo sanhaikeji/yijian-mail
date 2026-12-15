@@ -12,21 +12,47 @@ on:
         description: "Attach deb to the existing GitHub Release for this tag"
         type: boolean
         default: true
+  push:
+    branches: [main]
+    paths:
+      - ".github/build-request/legacy.json"
 
 permissions:
   contents: write
 
 jobs:
+  parse-request:
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.meta.outputs.versions }}
+      upload: ${{ steps.meta.outputs.upload }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "versions=[\"${{ inputs.version }}\"]" >> "$GITHUB_OUTPUT"
+            echo "upload=${{ inputs.upload_release }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "versions=$(jq -c '.versions // [.version] | map(select(. != null))' .github/build-request/legacy.json)" >> "$GITHUB_OUTPUT"
+            echo "upload=$(jq -r '.uploadRelease // true' .github/build-request/legacy.json)" >> "$GITHUB_OUTPUT"
+          fi
+
   build-linux-deb-legacy:
     runs-on: ubuntu-22.04
+    needs: parse-request
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.parse-request.outputs.versions) }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/v${{ inputs.version }}
+          ref: refs/tags/v${{ matrix.version }}
 
       - name: Verify version matches tag
         run: |
-          ver="${{ inputs.version }}"
+          ver="${{ matrix.version }}"
           pkg="$(node -p "require('./package.json').version")"
           if [ "$pkg" != "$ver" ]; then
             echo "package.json version ($pkg) != tag ($ver)"
@@ -61,7 +87,7 @@ jobs:
 
       - name: Rename for legacy distribution
         run: |
-          ver="${{ inputs.version }}"
+          ver="${{ matrix.version }}"
           src="releases/yijian-mail_${ver}_amd64.deb"
           dest="releases/yijian-mail_${ver}_amd64_ubuntu22.deb"
           if [ ! -f "$src" ]; then
@@ -72,7 +98,7 @@ jobs:
 
       - name: Report GLIBC requirement
         run: |
-          deb="releases/yijian-mail_${{ inputs.version }}_amd64_ubuntu22.deb"
+          deb="releases/yijian-mail_${{ matrix.version }}_amd64_ubuntu22.deb"
           dpkg-deb -x "$deb" /tmp/ym-legacy
           bin=/tmp/ym-legacy/usr/bin/yijian-mail
           echo "Max GLIBC symbols:"
@@ -81,22 +107,22 @@ jobs:
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: yijian-mail_${{ inputs.version }}_amd64_ubuntu22
-          path: releases/yijian-mail_${{ inputs.version }}_amd64_ubuntu22.deb
+          name: yijian-mail_${{ matrix.version }}_amd64_ubuntu22
+          path: releases/yijian-mail_${{ matrix.version }}_amd64_ubuntu22.deb
           if-no-files-found: error
 
       - name: Publish to GitHub Release
-        if: inputs.upload_release == true
+        if: needs.parse-request.outputs.upload == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ inputs.version }}
-          files: releases/yijian-mail_${{ inputs.version }}_amd64_ubuntu22.deb
+          tag_name: v${{ matrix.version }}
+          files: releases/yijian-mail_${{ matrix.version }}_amd64_ubuntu22.deb
           make_latest: false
           generate_release_notes: false
           append_body: true
           body: |
             ### Linux（Ubuntu 22.04 / 较低 glibc）
-            - \`yijian-mail_${{ inputs.version }}_amd64_ubuntu22.deb\` — 在 **ubuntu-22.04** 上构建，适用于 **Ubuntu 22.04+**、**Debian 12+** 等；无法在仅提供 GLIBC 2.39 的 `amd64.deb` 的旧系统上安装时使用此包。
-            - 仍需 \`libwebkit2gtk-4.1-0\`（见 [docs/debian-install.md](docs/debian-install.md)）。**Ubuntu 20.04** 官方源无 WebKit 4.1，请用源码模式 \`npm run dev\`。
+            - \`yijian-mail_${{ matrix.version }}_amd64_ubuntu22.deb\` — 在 **ubuntu-22.04** 上构建，适用于 **Ubuntu 22.04+**、**Debian 12+** 等；**不要**在 22.04 上安装 Release 里仅标注 `amd64.deb` 的包（多为 GLIBC 2.39，点图标会打不开）。
+            - 仍需 \`libwebkit2gtk-4.1-0\`（见 [docs/debian-install.md](docs/debian-install.md)）。**Ubuntu 20.04** 请用 `*_amd64_focal.deb`（Electron）。
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
