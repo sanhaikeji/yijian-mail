@@ -4,6 +4,15 @@
 
 ## [未发版]
 
+## [1.3.0-rc.5] — 2026-12-15
+
+### 修复
+- Linux：富文本邮件正文空白（内联渲染 + iframe/blob 回退）。
+- Tauri 下邮件 sanitiser 脚本路径。
+
+### 构建
+- `scripts/local-build-ubuntu22-deb.sh` 本机打 ubuntu22 deb。
+
 ## [1.3.0-rc.4] — 2026-12-15
 
 ### 修复

@@ -821,6 +821,18 @@ kbd {
   overflow: hidden;
 }
 [data-theme="dark"] .mail-html-frame { background: var(--surface); }
+.mail-html-inline {
+  max-width: none; width: 100%; font-size: 13.5px; line-height: 1.84; color: var(--fg);
+  border-radius: var(--r-2);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent);
+  padding: 6px 8px 12px;
+  overflow-x: auto;
+}
+.mail-html-inline .yijian-mail-root { display: inline-block; max-width: 100%; }
+.mail-html-inline .yijian-mail-root table { max-width: 100%; border-collapse: collapse; }
+.mail-html-inline .yijian-mail-root img, .mail-html-inline .yijian-mail-root video { max-width: 100%; height: auto; }
+.mail-html-inline .yijian-mail-root a { color: var(--seed-active-accent, #4f46e5); }
 .otp-capsule {
   display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px 6px;
   width: fit-content; max-width: 100%; margin-top: 10px;
@@ -2077,10 +2089,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <div class="theme-wipe" id="themeWipe" hidden></div>
 
-<script src="/icon-stroke-engine.js"></script>
-<script src="/mail-otp.js"></script>
-<script src="/mail-css-sanitize.js"></script>
-<script src="/mail-html-sanitize.js"></script>
+<script src="./icon-stroke-engine.js"></script>
+<script src="./mail-otp.js"></script>
+<script src="./mail-css-sanitize.js"></script>
+<script src="./mail-html-sanitize.js"></script>
 <script>
 (() => {
   'use strict';
@@ -3581,7 +3593,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     const canvasWrap = '<div class="yijian-mail-canvas"><div class="yijian-mail-root">' + innerHtml + '</div></div>';
     return '<!DOCTYPE html><html' + themeAttr + '><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<meta name="color-scheme" content="light dark">' +
-      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; base-uri \'none\'; form-action \'none\'; img-src data: https: http: blob:; style-src \'unsafe-inline\'; font-src data: https:;">' +
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; base-uri \'none\'; form-action \'none\'; img-src data: https: http: blob:; style-src \'unsafe-inline\'; font-src data: https:; media-src data: https: http:;">' +
       '<style>' +
       'html{-webkit-text-size-adjust:100%;}body{margin:0;padding:6px 8px 12px;font:15px/1.72 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:' + t.fg + ';background:' + t.surface + ';word-wrap:break-word;overflow-wrap:anywhere;}' +
       '.yijian-mail-scroll{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;}' +
@@ -3596,13 +3608,86 @@ html[data-theme="dark"] .icon-moon { display: none; }
       '</style></head><body><div class="yijian-mail-scroll">' + canvasWrap + '</div></body></html>';
   }
 
+  function shouldRenderMailHtmlInline() {
+    if (window.__YIJIAN_MAIL_HTML_INLINE) return true;
+    if (window.__YIJIAN_MAIL_HTML_IFRAME) return false;
+    const ua = navigator.userAgent || '';
+    return /Linux/i.test(ua) && !!tauriInvokeFn();
+  }
+
+  function prefersBlobMailFrames() {
+    if (shouldRenderMailHtmlInline()) return false;
+    if (window.__YIJIAN_MAIL_HTML_BLOB) return true;
+    const ua = navigator.userAgent || '';
+    return /Linux/i.test(ua) || /WebKit/i.test(ua);
+  }
+
+  function mailHtmlFrameLooksEmpty(iframe) {
+    try {
+      const doc = iframe.contentDocument;
+      const body = doc && doc.body;
+      if (!body) return true;
+      const root = body.querySelector('.yijian-mail-root');
+      const text = (root ? root.innerHTML : body.innerHTML) || '';
+      return !String(text).replace(/<[^>]+>/g, '').trim() && !text.includes('<img');
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function renderMailHtmlInline(host, innerHtml) {
+    if (!host) return;
+    host.querySelectorAll('.mail-html-frame').forEach((el) => el.remove());
+    let inline = host.querySelector('.mail-html-inline');
+    if (!inline) {
+      inline = document.createElement('div');
+      inline.className = 'mail-html-inline';
+      host.appendChild(inline);
+    }
+    inline.innerHTML = '<div class="yijian-mail-root">' + innerHtml + '</div>';
+    host.dataset.htmlMode = 'inline';
+  }
+
   function setMailFrameDocument(iframe, innerHtml) {
+    const host = iframe.closest('.mail-html-host');
     if (iframe._blobUrl) {
       URL.revokeObjectURL(iframe._blobUrl);
       iframe._blobUrl = null;
     }
+    iframe.removeAttribute('srcdoc');
     iframe.removeAttribute('src');
-    iframe.srcdoc = buildMailHtmlDocument(innerHtml);
+    host && host.querySelectorAll('.mail-html-inline').forEach((el) => el.remove());
+    host && delete host.dataset.htmlMode;
+
+    const docHtml = buildMailHtmlDocument(innerHtml);
+    const applySrcdoc = () => {
+      iframe.srcdoc = docHtml;
+    };
+    const onFail = () => {
+      if (host) renderMailHtmlInline(host, innerHtml);
+    };
+
+    if (prefersBlobMailFrames() && typeof Blob !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      try {
+        const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        iframe._blobUrl = url;
+        iframe.onload = () => {
+          iframe.onload = null;
+          if (mailHtmlFrameLooksEmpty(iframe)) onFail();
+          else resizeMailHtmlFrame(iframe);
+        };
+        iframe.src = url;
+        return;
+      } catch (_) { /* fall through */ }
+    }
+
+    applySrcdoc();
+    iframe.onload = () => {
+      iframe.onload = null;
+      if (mailHtmlFrameLooksEmpty(iframe)) onFail();
+      else resizeMailHtmlFrame(iframe);
+    };
   }
 
   function resizeMailHtmlFrame(iframe) {
@@ -3617,12 +3702,18 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
   function refreshOpenMailHtmlFrames() {
     if (!els.thread) return;
-    els.thread.querySelectorAll('.mail-html-frame').forEach((iframe) => {
-      const host = iframe.closest('.mail-html-host');
-      const key = host && host.dataset.htmlKey;
+    els.thread.querySelectorAll('.mail-html-host[data-html-key][data-mounted]').forEach((host) => {
+      const key = host.dataset.htmlKey;
       const entry = key && mailHtmlCache.get(key);
       if (!entry) return;
-      setMailFrameDocument(iframe, prepareMailHtmlForFrame(entry.raw, entry.allowImages));
+      const html = prepareMailHtmlForFrame(entry.raw, entry.allowImages);
+      if (host.dataset.htmlMode === 'inline' || shouldRenderMailHtmlInline()) {
+        renderMailHtmlInline(host, html);
+        return;
+      }
+      const iframe = host.querySelector('.mail-html-frame');
+      if (!iframe) return;
+      setMailFrameDocument(iframe, html);
       observeMailHtmlFrame(iframe);
     });
   }
@@ -3665,14 +3756,19 @@ html[data-theme="dark"] .icon-moon { display: none; }
       btn.dataset.htmlKey = key;
       btn.textContent = '显示远程图片';
       if (!entry.hasRemote || entry.allowImages) toolbar.hidden = true;
+      const inner = prepareMailHtmlForFrame(entry.raw, entry.allowImages);
+      toolbar.appendChild(btn);
+      host.appendChild(toolbar);
+      if (shouldRenderMailHtmlInline()) {
+        renderMailHtmlInline(host, inner);
+        return;
+      }
       const iframe = document.createElement('iframe');
       iframe.className = 'mail-html-frame';
       iframe.setAttribute('sandbox', 'allow-same-origin');
       iframe.setAttribute('title', '邮件 HTML 正文');
-      toolbar.appendChild(btn);
-      host.appendChild(toolbar);
       host.appendChild(iframe);
-      setMailFrameDocument(iframe, prepareMailHtmlForFrame(entry.raw, entry.allowImages));
+      setMailFrameDocument(iframe, inner);
       observeMailHtmlFrame(iframe);
     });
   }
@@ -5981,6 +6077,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
         if (!entry) return;
         entry.allowImages = true;
         const host = imgBtn.closest('.mail-html-host');
+        if (host && host.dataset.htmlMode === 'inline') {
+          const entry2 = mailHtmlCache.get(key);
+          if (entry2) renderMailHtmlInline(host, prepareMailHtmlForFrame(entry2.raw, true));
+        }
         const iframe = host && host.querySelector('.mail-html-frame');
         if (iframe) {
           setMailFrameDocument(iframe, prepareMailHtmlForFrame(entry.raw, true));
