@@ -13,7 +13,8 @@ const targetBase =
     : path.join(root, "src-tauri/target");
 const bundleDir = path.join(targetBase, "release/bundle/deb");
 const outDir = path.join(root, "releases");
-const outName = `yijian-mail_${version}_amd64.deb`;
+const legacySuffix = String(process.env.DEB_LEGACY_SUFFIX || "").trim();
+const outName = `yijian-mail_${version}_amd64${legacySuffix}.deb`;
 
 if (!fs.existsSync(bundleDir)) {
   console.error("未找到打包目录，请先完成 tauri build");

@@ -1,0 +1,93 @@
+# 在较旧 glibc 环境打 deb，供 Ubuntu 22.04 / Debian 12 等使用（避免 ubuntu-latest 的 GLIBC 2.39+）。
+name: Linux Release (Ubuntu 22.04 legacy)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Semver to build (must match an existing git tag vX.Y.Z)"
+        required: true
+        default: "1.2.29"
+      upload_release:
+        description: "Attach deb to the existing GitHub Release for this tag"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux-deb-legacy:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/v${{ inputs.version }}
+
+      - name: Verify version matches tag
+        run: |
+          ver="${{ inputs.version }}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$pkg" != "$ver" ]; then
+            echo "package.json version ($pkg) != tag ($ver)"
+            exit 1
+          fi
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Linux build deps
+        run: bash scripts/install-linux-build-deps.sh
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: release-linux-legacy-22.04
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build deb (jammy / GLIBC ~2.35)
+        env:
+          DEB_LEGACY_SUFFIX: _ubuntu22
+        run: |
+          # shellcheck source=/dev/null
+          source scripts/apply-fast-rust-linker.sh
+          npm run build:deb
+
+      - name: Report GLIBC requirement
+        run: |
+          deb="releases/yijian-mail_${{ inputs.version }}_amd64_ubuntu22.deb"
+          dpkg-deb -x "$deb" /tmp/ym-legacy
+          bin=/tmp/ym-legacy/usr/bin/yijian-mail
+          echo "Max GLIBC symbols:"
+          strings "$bin" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -5
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: yijian-mail_${{ inputs.version }}_amd64_ubuntu22
+          path: releases/yijian-mail_${{ inputs.version }}_amd64_ubuntu22.deb
+          if-no-files-found: error
+
+      - name: Publish to GitHub Release
+        if: inputs.upload_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ inputs.version }}
+          files: releases/yijian-mail_${{ inputs.version }}_amd64_ubuntu22.deb
+          make_latest: false
+          generate_release_notes: false
+          append_body: true
+          body: |
+            ### Linux（Ubuntu 22.04 / 较低 glibc）
+            - \`yijian-mail_${{ inputs.version }}_amd64_ubuntu22.deb\` — 在 **ubuntu-22.04** 上构建，适用于 **Ubuntu 22.04+**、**Debian 12+** 等；无法在仅提供 GLIBC 2.39 的 `amd64.deb` 的旧系统上安装时使用此包。
+            - 仍需 \`libwebkit2gtk-4.1-0\`（见 [docs/debian-install.md](docs/debian-install.md)）。**Ubuntu 20.04** 官方源无 WebKit 4.1，请用源码模式 \`npm run dev\`。
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

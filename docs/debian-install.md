@@ -39,6 +39,25 @@ sudo apt-get install -y libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0 \
 sudo dpkg -i ~/下载/yijian-mail_1.1.1_amd64.deb
 ```
 
+## `GLIBC_2.39 not found` / 较旧 Ubuntu（22.04）
+
+在 **Ubuntu 24.04** 或更新 CI 上打的 `yijian-mail_*_amd64.deb` 可能依赖 **GLIBC 2.39+**，在 **Ubuntu 22.04** 上会无法启动。
+
+请到同一版本的 [GitHub Release](https://github.com/sanhaikeji/yijian-mail/releases) 下载带 **`_ubuntu22`** 后缀的 deb，例如：
+
+- `yijian-mail_1.2.29_amd64_ubuntu22.deb`
+
+该包在 `ubuntu-22.04` 上构建，一般可在 **22.04 / Debian 12** 上使用（仍需 WebKitGTK **4.1**）。
+
+本地复现（需 Docker 或 ubuntu-22.04 机器）：
+
+```bash
+git checkout v1.2.29
+DEB_LEGACY_SUFFIX=_ubuntu22 npm run build:deb
+```
+
+也可在仓库 Actions 里手动运行 **Linux Release (Ubuntu 22.04 legacy)** 工作流。
+
 ## 旧系统（没有 libwebkit2gtk-4.1-0）
 
 Tauri v2 **不能**链接到 WebKit 4.0。若 `apt-cache policy libwebkit2gtk-4.1-0` 显示无候选版本，请任选其一：
