@@ -1,0 +1,5 @@
+{
+  "version": "1.2.29",
+  "uploadRelease": true,
+  "note": "Cloud agent push-trigger for Ubuntu 20.04 Electron focal deb"
+}
