@@ -54,12 +54,21 @@ jobs:
         run: npm ci
 
       - name: Build deb (jammy / GLIBC ~2.35)
-        env:
-          DEB_LEGACY_SUFFIX: _ubuntu22
         run: |
           # shellcheck source=/dev/null
           source scripts/apply-fast-rust-linker.sh
           npm run build:deb
+
+      - name: Rename for legacy distribution
+        run: |
+          ver="${{ inputs.version }}"
+          src="releases/yijian-mail_${ver}_amd64.deb"
+          dest="releases/yijian-mail_${ver}_amd64_ubuntu22.deb"
+          if [ ! -f "$src" ]; then
+            echo "Missing $src"
+            exit 1
+          fi
+          mv "$src" "$dest"
 
       - name: Report GLIBC requirement
         run: |
