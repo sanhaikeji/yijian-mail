@@ -4,6 +4,9 @@
 
 ## [未发版]
 
+### 构建
+- `sync-app-version.mjs` 同步 `Cargo.toml` 与 `tauri.conf.json`，避免桌面包版本落后于 `package.json`。
+
 ## [1.3.0-rc.5] — 2026-12-15
 
 ### 修复
