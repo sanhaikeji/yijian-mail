@@ -2744,13 +2744,112 @@ html[data-theme="dark"] .icon-moon { display: none; }
     }
   }
 
-  function invokeTauriWithTimeout(inv, cmd, args, ms = 35000) {
+  function invokeTauriWithTimeout(inv, cmd, args, ms = 45000) {
     return Promise.race([
       args == null ? inv(cmd) : inv(cmd, args),
       new Promise((_, reject) => {
         setTimeout(() => reject(new Error('连接 GitHub 超时，请检查网络或稍后点「刷新」重试')), ms);
       }),
     ]);
+  }
+
+  function parseSemverFull(raw) {
+    const s = String(raw || '').trim().replace(/^[vV]/, '');
+    const dash = s.indexOf('-');
+    const base = dash >= 0 ? s.slice(0, dash) : s;
+    const pre = dash >= 0 ? s.slice(dash + 1).toLowerCase() : '';
+    const parts = base.split('.');
+    const major = Number(parts[0]) || 0;
+    const minor = Number(parts[1]) || 0;
+    const patch = Number(String(parts[2] || '0').replace(/\D.*/, '')) || 0;
+    return { major, minor, patch, pre };
+  }
+
+  function versionGreater(latest, current) {
+    const a = parseSemverFull(latest);
+    const b = parseSemverFull(current);
+    if (a.major !== b.major) return a.major > b.major;
+    if (a.minor !== b.minor) return a.minor > b.minor;
+    if (a.patch !== b.patch) return a.patch > b.patch;
+    if (!a.pre && !b.pre) return false;
+    if (!a.pre) return true;
+    if (!b.pre) return false;
+    return a.pre > b.pre;
+  }
+
+  function releaseChannelMeta(tag) {
+    const lower = String(tag || '').replace(/^[vV]/, '').toLowerCase();
+    if (lower.includes('beta')) return { channel: 'beta', channelLabel: 'Beta' };
+    if (lower.includes('rc')) return { channel: 'rc', channelLabel: 'RC' };
+    if (lower.includes('alpha')) return { channel: 'alpha', channelLabel: 'Alpha' };
+    return { channel: 'stable', channelLabel: '正式版' };
+  }
+
+  function pickGithubDebAsset(assets, debVariant) {
+    const list = Array.isArray(assets) ? assets : [];
+    const pick = (pred) => {
+      const hit = list.find((a) => pred(String(a.name || '')));
+      return hit && hit.browser_download_url
+        ? { downloadUrl: hit.browser_download_url, downloadSize: hit.size || null }
+        : null;
+    };
+    const variant = debVariant || '_amd64';
+    if (variant !== '_amd64') {
+      const suffix = `${variant}.deb`.toLowerCase();
+      const v = pick((n) => n.toLowerCase().endsWith(suffix));
+      if (v) return v;
+    }
+    const plain = pick((n) => {
+      const lower = n.toLowerCase();
+      return lower.endsWith('_amd64.deb') && !lower.includes('_ubuntu22') && !lower.includes('_focal');
+    });
+    if (plain) return plain;
+    return pick((n) => n.toLowerCase().endsWith('.deb'));
+  }
+
+  async function fetchReleaseCatalogViaGithubApi() {
+    const current = (await readAppVersion()) || '';
+    const currentNorm = current.replace(/^[vV]/, '');
+    const inv = tauriInvokeFn();
+    let debVariant = '_amd64';
+    if (inv) {
+      try {
+        debVariant = await inv('linux_deb_variant');
+      } catch (err) { /* ignore */ }
+    }
+    const res = await fetch(
+      'https://api.github.com/repos/sanhaikeji/yijian-mail/releases?per_page=30',
+      { headers: { Accept: 'application/vnd.github+json' } },
+    );
+    if (!res.ok) {
+      throw new Error(res.status === 403
+        ? 'GitHub API 访问受限，请稍后重试或到 Release 页手动下载'
+        : `检查更新失败 (HTTP ${res.status})`);
+    }
+    const releasesRaw = await res.json();
+    const releases = [];
+  for (const rel of releasesRaw) {
+      if (rel.draft) continue;
+      const tag = rel.tag_name || '';
+      const version = tag.replace(/^[vV]/, '');
+      const picked = pickGithubDebAsset(rel.assets, debVariant);
+      const newer = versionGreater(version, currentNorm);
+      const { channel, channelLabel } = releaseChannelMeta(tag);
+      releases.push({
+        version,
+        channel,
+        channelLabel,
+        releaseUrl: rel.html_url || null,
+        downloadUrl: picked ? picked.downloadUrl : null,
+        downloadSize: picked ? picked.downloadSize : null,
+        notesPreview: rel.body ? String(rel.body).slice(0, 800) : null,
+        publishedAt: rel.published_at || null,
+        hasAsset: !!(picked && picked.downloadUrl),
+        newerThanCurrent: newer,
+        isCurrent: version === currentNorm,
+      });
+    }
+    return { current: currentNorm, releases, _viaWebFallback: true };
   }
 
   async function loadUpdateCatalog({ selectDefault } = { selectDefault: true }) {
@@ -2761,7 +2860,13 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (status) status.textContent = '正在从 GitHub 拉取版本列表…';
     if (list) list.classList.add('is-loading');
     try {
-      const data = await invokeTauriWithTimeout(inv, 'list_app_releases', null);
+      let data;
+      try {
+        data = await invokeTauriWithTimeout(inv, 'list_app_releases', null);
+      } catch (tauriErr) {
+        if (status) status.textContent = '桌面通道不可用，改用浏览器直连 GitHub…';
+        data = await fetchReleaseCatalogViaGithubApi();
+      }
       updateCatalogData = data;
       renderUpdateCatalogList(data);
       if (status) {
@@ -2797,7 +2902,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     try {
       await loadUpdateCatalog({ selectDefault: true });
     } catch (err) {
-      toast(err.message || '加载版本列表失败', { tone: 'alert' });
+      toast(err.message || '检查更新失败，请打开 GitHub Release 手动下载', { tone: 'alert' });
     }
   }
 
@@ -2827,10 +2932,35 @@ html[data-theme="dark"] .icon-moon { display: none; }
     setUpdateUiBusy(true);
     await yieldToPaint();
     try {
-      const info = await invokeTauriWithTimeout(inv, 'check_app_update', {
-        update_channel: 'all',
-        target_version: prefs.updateTargetVersion || null,
-      });
+      let info;
+      try {
+        info = await invokeTauriWithTimeout(inv, 'check_app_update', {
+          update_channel: 'all',
+          target_version: prefs.updateTargetVersion || null,
+        });
+      } catch (tauriErr) {
+        const catalog = await fetchReleaseCatalogViaGithubApi();
+        const pick = (catalog.releases || []).find((r) => r.newerThanCurrent && r.hasAsset)
+          || (catalog.releases || []).find((r) => r.newerThanCurrent);
+        if (!pick) {
+          info = {
+            current: catalog.current,
+            latest: catalog.current,
+            updateAvailable: false,
+            releaseUrl: 'https://github.com/sanhaikeji/yijian-mail/releases',
+          };
+        } else {
+          info = {
+            current: catalog.current,
+            latest: pick.version,
+            updateAvailable: true,
+            releaseUrl: pick.releaseUrl,
+            downloadUrl: pick.downloadUrl,
+            downloadSize: pick.downloadSize,
+            releaseNotes: pick.notesPreview,
+          };
+        }
+      }
       applyUpdateInfo(info, { silent });
     } catch (err) {
       if (!silent) toast(err.message || '检查更新失败', { tone: 'alert' });

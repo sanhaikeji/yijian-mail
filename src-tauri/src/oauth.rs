@@ -351,7 +351,6 @@ pub fn oauth_prepare(provider: &str) -> Result<Value, String> {
         token_url: ep.token_url.to_string(),
         provider_key: ep.provider_key,
         redirect,
-        authorize_url: authorize_url.clone(),
     };
     let mut guard = PENDING_OAUTH
         .lock()

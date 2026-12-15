@@ -186,6 +186,36 @@ fn asset_byte_size(asset: &Value) -> Option<u64> {
     asset.get("size").and_then(|v| v.as_u64()).filter(|n| *n > 0)
 }
 
+fn os_release_text() -> String {
+    fs::read_to_string("/etc/os-release").unwrap_or_default()
+}
+
+/// Deb 文件名中段：`_amd64_ubuntu22` / `_amd64_focal` / `_amd64`（供应用内更新与前端回退共用）。
+pub fn linux_deb_variant_suffix() -> &'static str {
+    static SUFFIX: OnceLock<&'static str> = OnceLock::new();
+    SUFFIX.get_or_init(|| {
+        let content = os_release_text();
+        let version_id = content
+            .lines()
+            .find(|l| l.starts_with("VERSION_ID="))
+            .map(|l| {
+                l.trim_start_matches("VERSION_ID=")
+                    .trim()
+                    .trim_matches('"')
+                    .to_string()
+            })
+            .unwrap_or_default();
+        let suffix: &'static str = match version_id.as_str() {
+            "22.04" => "_amd64_ubuntu22",
+            "20.04" => "_amd64_focal",
+            _ if content.contains("jammy") || content.contains("bookworm") => "_amd64_ubuntu22",
+            _ if content.contains("focal") => "_amd64_focal",
+            _ => "_amd64",
+        };
+        Box::leak(suffix.to_string().into_boxed_str())
+    })
+}
+
 fn pick_download_asset(assets: &[Value]) -> Option<(String, Option<u64>)> {
     let pick = |pred: &dyn Fn(&str) -> bool| -> Option<(String, Option<u64>)> {
         for asset in assets {
@@ -213,7 +243,18 @@ fn pick_download_asset(assets: &[Value]) -> Option<(String, Option<u64>)> {
 
     #[cfg(not(target_os = "windows"))]
     {
-        if let Some(hit) = pick(&|name| name.to_ascii_lowercase().ends_with("_amd64.deb")) {
+        let variant = linux_deb_variant_suffix();
+        let variant_deb = format!("{variant}.deb");
+        let variant_lower = variant_deb.to_ascii_lowercase();
+        if variant != "_amd64" {
+            if let Some(hit) = pick(&|name| name.to_ascii_lowercase().ends_with(&variant_lower)) {
+                return Some(hit);
+            }
+        }
+        if let Some(hit) = pick(&|name| {
+            let lower = name.to_ascii_lowercase();
+            lower.ends_with("_amd64.deb") && !lower.contains("_ubuntu22") && !lower.contains("_focal")
+        }) {
             return Some(hit);
         }
         return pick(&|name| name.to_ascii_lowercase().ends_with(".deb"));
@@ -234,7 +275,7 @@ fn github_http() -> &'static ureq::Agent {
     })
 }
 
-fn github_get_json(path: &str, agent: &str) -> Result<Value, String> {
+fn github_get_json_once(path: &str, agent: &str) -> Result<Value, String> {
     let url = if path.starts_with("https://") {
         path.to_string()
     } else {
@@ -245,11 +286,36 @@ fn github_get_json(path: &str, agent: &str) -> Result<Value, String> {
         .set("Accept", "application/vnd.github+json")
         .set("User-Agent", agent)
         .call()
-        .map_err(|e| format!("无法连接更新服务器（若网络较慢请稍后重试）: {e}"))?;
+        .map_err(|e| {
+            format!(
+                "无法连接 GitHub 更新服务（请检查网络/代理，或稍后在 Release 页手动下载）: {e}"
+            )
+        })?;
+    if response.status() == 403 {
+        return Err(
+            "GitHub API 访问受限（可能触发频次限制），请几分钟后再试或到 Release 页手动下载".into(),
+        );
+    }
     if response.status() != 200 {
         return Err(format!("更新检查失败 (HTTP {})", response.status()));
     }
     response.into_json().map_err(|e| e.to_string())
+}
+
+fn github_get_json(path: &str, agent: &str) -> Result<Value, String> {
+    let mut last_err = None;
+    for attempt in 0..3 {
+        match github_get_json_once(path, agent) {
+            Ok(v) => return Ok(v),
+            Err(e) => {
+                last_err = Some(e);
+                if attempt < 2 {
+                    std::thread::sleep(Duration::from_millis(800 * (attempt as u64 + 1)));
+                }
+            }
+        }
+    }
+    Err(last_err.unwrap_or_else(|| "更新检查失败".into()))
 }
 
 pub fn release_channel_meta(tag: &str) -> (&'static str, &'static str) {
@@ -662,5 +728,40 @@ pub fn apply_staged_update(staged: &StagedUpdate) -> Result<(), String> {
     {
         let _ = staged;
         Err("当前平台暂不支持自动安装".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn version_gt_handles_rc() {
+        assert!(version_gt("1.3.0-rc.3", "1.2.29"));
+        assert!(!version_gt("1.2.29", "1.3.0-rc.3"));
+    }
+
+    #[test]
+    fn pick_linux_plain_amd64_not_focal_suffix() {
+        let assets = vec![
+            json!({
+                "name": "yijian-mail_1_amd64_focal.deb",
+                "browser_download_url": "https://example.com/focal.deb",
+                "size": 1
+            }),
+            json!({
+                "name": "yijian-mail_1_amd64.deb",
+                "browser_download_url": "https://example.com/plain.deb",
+                "size": 2
+            }),
+        ];
+        #[cfg(not(target_os = "windows"))]
+        {
+            if linux_deb_variant_suffix() == "_amd64" {
+                let (url, _) = pick_download_asset(&assets).expect("deb asset");
+                assert!(url.contains("plain.deb"));
+            }
+        }
     }
 }

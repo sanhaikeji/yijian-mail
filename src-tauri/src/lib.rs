@@ -40,6 +40,11 @@ fn app_version() -> String {
 }
 
 #[tauri::command]
+fn linux_deb_variant() -> String {
+    update::linux_deb_variant_suffix().to_string()
+}
+
+#[tauri::command]
 async fn check_app_update(
     update_channel: Option<String>,
     target_version: Option<String>,
@@ -646,6 +651,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             api_request,
             app_version,
+            linux_deb_variant,
             check_app_update,
             list_app_releases,
             get_staged_update_status,
