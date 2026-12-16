@@ -1,6 +1,6 @@
 {
   "name": "yijian-mail",
-  "version": "1.3.0-rc.7",
+  "version": "1.3.0-rc.8",
   "description": "驿简 Mail — Linux 邮件客户端（IMAP 收取 / SMTP 发送）",
   "private": true,
   "type": "module",
@@ -16,8 +16,8 @@
     "electron:pack": "npm run build && electron-builder --linux",
     "build:electron:focal": "npm run build && electron-builder --linux deb --config electron-builder.focal.json && node scripts/stage-electron-deb.js",
     "tauri": "tauri",
-    "build:deb": "bash -c 'source scripts/apply-fast-rust-linker.sh && npm run tauri build -- --bundles deb && node scripts/stage-deb.js'",
-    "build:win": "npm run tauri build -- --bundles nsis",
+    "build:deb": "bash -c 'source scripts/apply-fast-rust-linker.sh && export YIJIAN_CARGO_PROFILE=release-small && npm run tauri build -- --profile release-small --bundles deb && node scripts/stage-deb.js'",
+    "build:win": "npm run tauri build -- --profile release-small --bundles nsis",
     "tauri:dev": "tauri dev"
   },
   "build": {

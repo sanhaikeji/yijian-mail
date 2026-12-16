@@ -131,7 +131,7 @@ cd yijian-mail
 sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
 ```
 
-本地重新打包后，安装包在 `src-tauri/target/release/bundle/deb/`。
+本地重新打包后，安装包在 `releases/`（构建产物在 `src-tauri/target/release-small/bundle/deb/`）。
 
 开发：
 

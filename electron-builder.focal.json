@@ -9,15 +9,20 @@
   "directories": {
     "output": "release"
   },
+  "compression": "maximum",
+  "asar": true,
   "files": [
     "dist/**/*",
     "server/**/*",
     "electron/**/*",
-    "package.json"
+    "package.json",
+    "!**/*.{md,markdown,map}",
+    "!**/node_modules/**/{test,tests,__tests__,benchmark,benchmarks,example,examples,docs,.github}/**"
   ],
   "icon": "src-tauri/icons/128x128@2x.png",
   "linux": {
     "target": ["deb"],
+    "electronLanguages": ["en-US", "zh-CN", "zh-TW"],
     "category": "Network;Email",
     "maintainer": "sanhaikeji",
     "executableName": "yijian-mail",

@@ -11,7 +11,8 @@ const targetBase =
   process.env.CARGO_TARGET_DIR != null && String(process.env.CARGO_TARGET_DIR).trim()
     ? path.resolve(String(process.env.CARGO_TARGET_DIR).trim())
     : path.join(root, "src-tauri/target");
-const bundleDir = path.join(targetBase, "release/bundle/deb");
+const profile = process.env.YIJIAN_CARGO_PROFILE || "release-small";
+const bundleDir = path.join(targetBase, profile, "bundle/deb");
 const outDir = path.join(root, "releases");
 const legacySuffix = String(process.env.DEB_LEGACY_SUFFIX || "").trim();
 const outName = `yijian-mail_${version}_amd64${legacySuffix}.deb`;

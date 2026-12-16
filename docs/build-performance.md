@@ -2,12 +2,12 @@
 
 ## Release 配置（默认）
 
-`src-tauri/Cargo.toml` 中 `profile.release` 使用 **thin LTO** 与 **`codegen-units = 16`**，在体积略增的前提下显著缩短 `tauri build` 时间（相对 `lto = true` + `codegen-units = 1`）。
+`npm run build:deb` / `build:win` 使用 **`release-small`**：`opt-level = "z"`、thin LTO、`codegen-units = 1`、`panic = "abort"`、strip。安装包比默认 `release` 小，编译更慢。
 
-需要极限压缩安装包体积时：
+只想快速编译、不打安装包时仍用默认 `profile.release`（thin LTO、`codegen-units = 16`）：
 
 ```bash
-cd src-tauri && cargo build --release --profile release-small
+cd src-tauri && cargo build --release
 ```
 
 ## 本地打 deb
