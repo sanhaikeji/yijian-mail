@@ -16,8 +16,8 @@
     "electron:pack": "npm run build && electron-builder --linux",
     "build:electron:focal": "npm run build && electron-builder --linux deb --config electron-builder.focal.json && node scripts/stage-electron-deb.js",
     "tauri": "tauri",
-    "build:deb": "bash -c 'source scripts/apply-fast-rust-linker.sh && export YIJIAN_CARGO_PROFILE=release-small && npm run tauri build -- --profile release-small --bundles deb && node scripts/stage-deb.js'",
-    "build:win": "npm run tauri build -- --profile release-small --bundles nsis",
+    "build:deb": "bash -c 'source scripts/apply-fast-rust-linker.sh && npm run tauri build -- --bundles deb && node scripts/stage-deb.js'",
+    "build:win": "npm run tauri build -- --bundles nsis",
     "tauri:dev": "tauri dev"
   },
   "build": {

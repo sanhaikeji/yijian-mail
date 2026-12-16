@@ -2,9 +2,7 @@
 
 ## Release 配置（默认）
 
-`npm run build:deb` / `build:win` 使用 **`release-small`**：`opt-level = "z"`、thin LTO、`codegen-units = 1`、`panic = "abort"`、strip。安装包比默认 `release` 小，编译更慢。
-
-只想快速编译、不打安装包时仍用默认 `profile.release`（thin LTO、`codegen-units = 16`）：
+`npm run build:deb` / `build:win` 走 Cargo 的 **`profile.release`**：`opt-level = "z"`、thin LTO、`codegen-units = 1`、`panic = "abort"`、strip。当前 Tauri CLI 没有 `--profile`，所以体积设置直接写在 `release` 上。
 
 ```bash
 cd src-tauri && cargo build --release

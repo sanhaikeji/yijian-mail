@@ -30,14 +30,7 @@ open = "5"
 urlencoding = "2"
 
 [profile.release]
-strip = true
-# 本地 cargo build --release：thin LTO + 多 codegen 单元，优先编译速度
-lto = "thin"
-codegen-units = 16
-
-# 安装包使用这个 profile（npm run build:deb / build:win）
-[profile.release-small]
-inherits = "release"
+# tauri build 用这个 profile。体积优先：当前 CLI 不接受 --profile。
 opt-level = "z"
 lto = "thin"
 codegen-units = 1
