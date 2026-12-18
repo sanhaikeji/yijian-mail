@@ -1269,16 +1269,34 @@ kbd {
 .palette-foot span { display: inline-flex; align-items: center; gap: 4px; }
 .palette-brand { margin-left: auto; font-family: var(--font-display); font-size: 11px; letter-spacing: 0.18em; font-weight: 600; color: var(--fg-3); }
 
-.popover {
-  position: fixed; left: calc(var(--rail-w) + 8px); bottom: 16px; z-index: 70;
-  width: 312px; padding: var(--sp-3);
-  max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain;
-  background: var(--surface); border: 1px solid var(--line);
-  border-radius: var(--r-lg); box-shadow: var(--shadow-md);
-  opacity: 0; transform: translateY(8px) scale(0.98); pointer-events: none;
-  transition: opacity var(--dur-2) var(--ease), transform var(--dur-3) var(--spring), left var(--dur-3) var(--ease);
+.settings-stage {
+  display: none;
+  grid-column: 2 / -1;
+  grid-row: 1;
+  z-index: 5;
+  min-width: 0;
+  background: var(--surface);
+  grid-template-columns: 196px minmax(0, 1fr);
 }
-.popover.is-open { opacity: 1; transform: none; pointer-events: auto; }
+.app.settings-open .settings-stage { display: grid; }
+.app.settings-open .list-col,
+.app.settings-open .reading { visibility: hidden; }
+.settings-nav { position: relative; border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; }
+.settings-nav h2 { margin: 0 8px 12px; font-size: 18px; }
+.settings-nav .gl { margin: 12px 10px 4px; font-size: 11px; letter-spacing: 0.08em; color: var(--fg-3); }
+.settings-nav-btn { position: relative; z-index: 1; border: 0; background: transparent; text-align: left; border-radius: 10px; padding: 9px 12px; color: var(--fg-2); }
+.settings-nav-btn[aria-current="true"] { color: var(--fg); font-weight: 680; }
+.settings-nav-ind { position: absolute; top: 0; left: 0; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, var(--surface-2)); z-index: 0; pointer-events: none; transition: transform 420ms var(--spring), height 420ms var(--spring), width 420ms var(--spring); }
+.settings-back { margin-top: auto; }
+.settings-main { overflow: auto; padding: 28px 36px 48px; }
+.settings-panel { display: none; max-width: 720px; }
+.settings-panel.is-on { display: block; }
+.settings-panel h3 { margin: 0 0 14px; font-size: 20px; }
+.seg-pills { position: relative; }
+.island-pill { position: absolute; top: 3px; height: calc(100% - 6px); border-radius: 999px; background: var(--accent); z-index: 0; pointer-events: none; }
+.seg-pills button { position: relative; z-index: 1; }
+.seg-pills button[aria-pressed="true"] { color: var(--on-primary, #fdfcf8); background: transparent; box-shadow: none; }
+.flake { position: fixed; z-index: 80; overflow: hidden; pointer-events: none; background: var(--surface); border-radius: 2px; }
 .pop-head { display: flex; align-items: center; margin-bottom: var(--sp-2); }
 .pop-head strong { font-size: 12px; font-weight: 650; }
 .pop-head .icon-btn { margin-left: auto; }
@@ -1297,7 +1315,7 @@ kbd {
 .seg-pills { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .seg-pills button { height: 26px; border-radius: var(--r-xs); font-size: 11.5px; color: var(--fg-3); transition: background var(--dur-1), color var(--dur-1), box-shadow var(--dur-1); }
 .seg-pills button:hover { color: var(--fg-2); }
-.seg-pills button[aria-pressed="true"] { background: var(--surface); color: var(--fg); font-weight: 600; box-shadow: var(--shadow-sm); }
+.seg-pills button[aria-pressed="true"] { background: transparent; color: var(--seed-on-primary); font-weight: 600; box-shadow: none; }
 .swatches { display: flex; gap: 8px; }
 .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); transition: transform var(--dur-1) var(--spring), box-shadow var(--dur-1); }
 .swatch:hover { transform: scale(1.1); }
@@ -1426,7 +1444,9 @@ kbd {
   .origin-toggle { margin-left: 0; }
   .list-head { padding: var(--sp-2); }
   .composer { right: 0; left: 0; width: 100%; height: calc(100dvh - 16px); border-radius: 0; }
-  .popover { left: 8px; right: 8px; width: auto; }
+  .settings-stage { grid-template-columns: 1fr; }
+  .settings-nav { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); }
+  .settings-nav h2, .settings-nav .gl, .settings-nav-ind, .settings-back { display: none; }
   .shortcut-grid { grid-template-columns: 1fr; }
   .mail-subject { font-size: 17px; }
   .mail-actions .icon-btn[data-tip]::after { display: none; }
@@ -1797,6 +1817,100 @@ html[data-theme="dark"] .icon-moon { display: none; }
       </div>
     </article>
   </main>
+<section class="settings-stage" id="settingsPop" hidden aria-label="设置">
+  <nav class="settings-nav" id="settingsNav">
+    <h2>设置</h2>
+    <div class="gl">偏好</div>
+    <button class="settings-nav-btn" type="button" data-set-panel="look" aria-current="true">外观</button>
+    <button class="settings-nav-btn" type="button" data-set-panel="otp">验证码</button>
+    <div class="gl">账户</div>
+    <button class="settings-nav-btn" type="button" data-set-panel="accounts">邮箱</button>
+    <button class="settings-nav-btn" type="button" data-set-panel="update">版本与更新</button>
+    <span class="settings-nav-ind" id="settingsNavInd" hidden></span>
+    <button class="btn btn-ghost settings-back" id="settingsClose" type="button">返回邮件</button>
+  </nav>
+  <div class="settings-main">
+    <div class="settings-panel is-on" data-set-panel="look">
+      <h3>外观</h3>
+      <div class="set-group">
+        <div class="set-title">主题</div>
+        <div class="seg-pills" id="themePicker">
+          <span class="island-pill" aria-hidden="true"></span>
+          <button type="button" data-theme-set="light" aria-pressed="true">浅色</button>
+          <button type="button" data-theme-set="dark" aria-pressed="false">深色</button>
+        </div>
+      </div>
+      <div class="set-group">
+        <div class="set-title">强调色</div>
+        <div class="swatches" id="accentPicker">
+          <button type="button" class="swatch sw-ink" data-accent="ink" aria-label="墨黑" aria-pressed="true"></button>
+          <button type="button" class="swatch sw-lavender" data-accent="lavender" aria-label="淡紫" aria-pressed="false"></button>
+          <button type="button" class="swatch sw-clay" data-accent="clay" aria-label="陶土" aria-pressed="false"></button>
+        </div>
+      </div>
+      <label class="set-range"><span>界面密度 <output id="outDensity">100%</output></span>
+        <input id="setDensity" type="range" min="0.82" max="1.18" step="0.02" value="1"></label>
+      <label class="set-range"><span>圆角 <output id="outRadius">12px</output></span>
+        <input id="setRadius" type="range" min="4" max="16" step="1" value="12"></label>
+      <label class="set-range"><span>动效强度 <output id="outMotion">100%</output></span>
+        <input id="setMotion" type="range" min="0" max="1.4" step="0.1" value="1"></label>
+      <label class="set-range"><span>列表宽度 <output id="outListWidth">404px</output></span>
+        <input id="setListWidth" type="range" min="320" max="480" step="4" value="404"></label>
+      <button class="btn btn-ghost reset-btn" id="resetPrefs" type="button">恢复默认外观</button>
+    </div>
+    <div class="settings-panel" data-set-panel="otp">
+      <h3>验证码</h3>
+      <div class="set-group">
+        <div class="seg-pills" id="otpModePicker">
+          <span class="island-pill" aria-hidden="true"></span>
+          <button type="button" data-otp-mode="local" aria-pressed="true">本地规则</button>
+          <button type="button" data-otp-mode="ai" aria-pressed="false">AI</button>
+        </div>
+        <p class="set-hint" id="otpModeHint">在本机用规则识别验证码，邮件正文不会发往外部。</p>
+        <div id="otpAiFields" hidden>
+          <label class="set-field"><span>API Base URL（OpenAI 兼容）</span>
+            <input class="set-text" id="setOtpAiBase" type="url" inputmode="url" autocomplete="off" placeholder="https://api.openai.com/v1"></label>
+          <label class="set-field"><span>API Key</span>
+            <input class="set-text" id="setOtpAiKey" type="password" autocomplete="off" placeholder="sk-…"></label>
+          <label class="set-field"><span>模型</span>
+            <input class="set-text" id="setOtpAiModel" type="text" autocomplete="off" placeholder="gpt-4o-mini"></label>
+          <p class="set-hint">启用 AI 时，仅将主题与正文摘要（约 6000 字内）发向你填写的接口；Key 仅存本机偏好，不上传服务器。</p>
+        </div>
+      </div>
+    </div>
+    <div class="settings-panel" data-set-panel="accounts">
+      <h3>邮箱</h3>
+      <div class="set-group" id="accountSwitchGroup" hidden>
+        <div class="set-title">已登录邮箱</div>
+        <ul class="account-switch-list" id="accountSwitchList"></ul>
+        <button class="btn btn-ghost" id="addAccountBtn" type="button" style="margin-top:6px">添加邮箱</button>
+      </div>
+      <button class="btn btn-ghost reset-btn" id="openAccountBtn" type="button">连接邮箱</button>
+    </div>
+    <div class="settings-panel" data-set-panel="update">
+      <h3>版本与更新</h3>
+      <div class="set-version-row">
+        <span>客户端 <strong id="appVerLabel">—</strong></span>
+        <button class="btn btn-ghost" id="checkUpdateBtn" type="button" style="padding:4px 10px;font-size:12px">检查更新</button>
+      </div>
+      <label class="set-check" id="autoUpdateRow" hidden>
+        <input type="checkbox" id="setAutoUpdate" checked>
+        <span>无感更新：后台下载，下次启动自动安装</span>
+      </label>
+      <p class="set-hint" id="autoUpdateHint" hidden>需完全退出应用后再打开才会安装。Linux 会弹出 PolicyKit 输密码（非安装向导）。Windows 无安装界面，但可能仍有 UAC。</p>
+      <p class="set-hint" id="updateStatusHint" hidden aria-live="polite"></p>
+    </div>
+  </div>
+</section>
+<div id="removeDialog" class="dialog" hidden role="alertdialog" aria-labelledby="removeTitle" style="position:fixed;z-index:80;width:min(360px,calc(100vw - 32px));padding:18px;border-radius:16px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-md)">
+  <h3 id="removeTitle" style="margin:0 0 6px;font-size:16px">移除这个邮箱？</h3>
+  <p id="removeCopy" style="margin:0 0 14px;color:var(--fg-2)"></p>
+  <div style="display:flex;justify-content:flex-end;gap:8px">
+    <button class="btn btn-ghost" id="removeNo" type="button">取消</button>
+    <button class="btn btn-ghost" id="removeYes" type="button">确认移除</button>
+  </div>
+</div>
+
 </div>
 
 <div class="mobile-scrim" id="mobileScrim" aria-hidden="true"></div>
@@ -1914,87 +2028,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
       <span class="palette-brand">驿简 MAIL</span>
     </div>
   </div>
-</div>
-
-<div class="popover" id="settingsPop" role="dialog" aria-label="外观与界面设置" hidden>
-  <div class="pop-head">
-    <strong>外观与界面</strong>
-    <button class="icon-btn" id="settingsClose" aria-label="关闭设置"><svg class="ic" aria-hidden="true"><use href="#i-close"></use></svg></button>
-  </div>
-  <div class="set-group">
-    <div class="set-title">主题</div>
-    <div class="seg-pills" id="themePicker">
-      <button type="button" data-theme-set="light" aria-pressed="true">浅色</button>
-      <button type="button" data-theme-set="dark" aria-pressed="false">深色</button>
-    </div>
-  </div>
-  <div class="set-group">
-    <div class="set-title">强调色</div>
-    <div class="swatches" id="accentPicker">
-      <button type="button" class="swatch sw-ink" data-accent="ink" aria-label="墨黑" aria-pressed="true"></button>
-      <button type="button" class="swatch sw-lavender" data-accent="lavender" aria-label="淡紫" aria-pressed="false"></button>
-      <button type="button" class="swatch sw-clay" data-accent="clay" aria-label="陶土" aria-pressed="false"></button>
-    </div>
-  </div>
-  <label class="set-range">
-    <span>界面密度 <output id="outDensity">100%</output></span>
-    <input id="setDensity" type="range" min="0.82" max="1.18" step="0.02" value="1">
-  </label>
-  <label class="set-range">
-    <span>圆角 <output id="outRadius">12px</output></span>
-    <input id="setRadius" type="range" min="4" max="16" step="1" value="12">
-  </label>
-  <label class="set-range">
-    <span>动效强度 <output id="outMotion">100%</output></span>
-    <input id="setMotion" type="range" min="0" max="1.4" step="0.1" value="1">
-  </label>
-  <label class="set-range">
-    <span>列表宽度 <output id="outListWidth">404px</output></span>
-    <input id="setListWidth" type="range" min="320" max="480" step="4" value="404">
-  </label>
-  <div class="set-group">
-    <div class="set-title">验证码提取</div>
-    <div class="seg-pills" id="otpModePicker">
-      <button type="button" data-otp-mode="local" aria-pressed="true">本地规则</button>
-      <button type="button" data-otp-mode="ai" aria-pressed="false">AI</button>
-    </div>
-    <p class="set-hint" id="otpModeHint">在本机用规则识别验证码，邮件正文不会发往外部。</p>
-    <div id="otpAiFields" hidden>
-      <label class="set-field"><span>API Base URL（OpenAI 兼容）</span>
-        <input class="set-text" id="setOtpAiBase" type="url" inputmode="url" autocomplete="off" placeholder="https://api.openai.com/v1"></label>
-      <label class="set-field"><span>API Key</span>
-        <input class="set-text" id="setOtpAiKey" type="password" autocomplete="off" placeholder="sk-…"></label>
-      <label class="set-field"><span>模型</span>
-        <input class="set-text" id="setOtpAiModel" type="text" autocomplete="off" placeholder="gpt-4o-mini"></label>
-      <p class="set-hint">启用 AI 时，仅将主题与正文摘要（约 6000 字内）发向你填写的接口；Key 仅存本机偏好，不上传服务器。</p>
-    </div>
-  </div>
-  <div class="set-group">
-    <div class="set-title">状态预览</div>
-    <div class="state-grid" id="statePreview">
-      <button type="button" data-preview="normal" aria-pressed="true">正常</button>
-      <button type="button" data-preview="loading" aria-pressed="false">加载中</button>
-      <button type="button" data-preview="empty" aria-pressed="false">空列表</button>
-      <button type="button" data-preview="error" aria-pressed="false">同步错误</button>
-    </div>
-  </div>
-  <div class="set-group" id="accountSwitchGroup" hidden>
-    <div class="set-title">已登录邮箱</div>
-    <ul class="account-switch-list" id="accountSwitchList"></ul>
-    <button class="btn btn-ghost" id="addAccountBtn" type="button" style="margin-top:6px">添加邮箱</button>
-  </div>
-  <button class="btn btn-ghost reset-btn" id="openAccountBtn" type="button">邮箱账户</button>
-  <div class="set-version-row">
-    <span>客户端 <strong id="appVerLabel">—</strong></span>
-    <button class="btn btn-ghost" id="checkUpdateBtn" type="button" style="padding:4px 10px;font-size:12px">检查更新</button>
-  </div>
-  <label class="set-check" id="autoUpdateRow" hidden>
-    <input type="checkbox" id="setAutoUpdate" checked>
-    <span>无感更新：后台下载，下次启动自动安装</span>
-  </label>
-  <p class="set-hint" id="autoUpdateHint" hidden>需完全退出应用后再打开才会安装。Linux 会弹出 PolicyKit 输密码（非安装向导）。Windows 无安装界面，但可能仍有 UAC。</p>
-  <p class="set-hint" id="updateStatusHint" hidden aria-live="polite"></p>
-  <button class="btn btn-ghost reset-btn" id="resetPrefs" type="button">恢复默认外观</button>
 </div>
 
 <div class="overlay" id="updateCatalogOverlay" role="dialog" aria-labelledby="updateCatalogTitle" hidden>
@@ -3298,7 +3331,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   async function removeMailboxAccount(id, emailHint) {
     if (!id) return;
     const label = emailHint || id;
-    if (!confirm('确定移除此邮箱「' + label + '」？本机保存的密码与缓存将被清除。')) return;
+    if (!(await confirmRemoveAccount(label))) return;
     setMailboxSyncing(true);
     try {
       const data = await apiJson('/accounts/' + encodeURIComponent(id), { method: 'DELETE' });
@@ -5870,16 +5903,150 @@ html[data-theme="dark"] .icon-moon { display: none; }
   }
 
   /* ---------- settings ---------- */
+  function placeSettingsNav() {
+    const on = document.querySelector('.settings-nav-btn[aria-current="true"]');
+    const ind = document.getElementById('settingsNavInd');
+    const nav = document.getElementById('settingsNav');
+    if (!on || !ind || !nav) return;
+    const navBox = nav.getBoundingClientRect();
+    const box = on.getBoundingClientRect();
+    ind.hidden = false;
+    ind.style.left = (box.left - navBox.left) + 'px';
+    ind.style.width = box.width + 'px';
+    ind.style.height = box.height + 'px';
+    ind.style.transform = 'translateY(' + (box.top - navBox.top) + 'px)';
+  }
+  function showSettingsPanel(id) {
+    document.querySelectorAll('.settings-nav-btn').forEach(b => {
+      b.setAttribute('aria-current', String(b.dataset.setPanel === id));
+    });
+    document.querySelectorAll('.settings-panel').forEach(p => {
+      p.classList.toggle('is-on', p.dataset.setPanel === id);
+    });
+    placeSettingsNav();
+  }
+  function restIsland(seg) {
+    const on = seg && seg.querySelector('button[aria-pressed="true"]');
+    const pill = seg && seg.querySelector('.island-pill');
+    if (!on || !pill) return;
+    pill.style.transition = 'none';
+    pill.style.left = on.offsetLeft + 'px';
+    pill.style.width = on.offsetWidth + 'px';
+    pill.style.transform = 'none';
+  }
+  function islandMove(seg, from, to) {
+    const pill = seg.querySelector('.island-pill');
+    if (!pill || !from || !to || from === to) { restIsland(seg); return; }
+    const spanL = Math.min(from.offsetLeft, to.offsetLeft);
+    const spanW = Math.max(from.offsetLeft + from.offsetWidth, to.offsetLeft + to.offsetWidth) - spanL;
+    const spring = 'cubic-bezier(.3, 1.32, .5, 1)';
+    pill.style.transition = 'none';
+    pill.style.left = from.offsetLeft + 'px';
+    pill.style.width = from.offsetWidth + 'px';
+    requestAnimationFrame(() => {
+      pill.style.transition = 'left .42s ' + spring + ', width .42s ' + spring;
+      pill.style.left = spanL + 'px';
+      pill.style.width = spanW + 'px';
+      setTimeout(() => {
+        pill.style.left = to.offsetLeft + 'px';
+        pill.style.width = to.offsetWidth + 'px';
+      }, reduceMotion() ? 0 : 200);
+    });
+  }
+  function confirmRemoveAccount(label) {
+    const dialog = document.getElementById('removeDialog');
+    const copy = document.getElementById('removeCopy');
+    copy.textContent = '将移除「' + label + '」，本机保存的密码与缓存会被清除。确认后这张框按纸色飘到屏幕边缘。';
+    dialog.hidden = false;
+    const row = document.querySelector('[data-remove-account][data-account-email="' + CSS.escape(label) + '"]');
+    const anchor = row ? row.getBoundingClientRect() : { left: 80, bottom: 120 };
+    dialog.style.left = Math.max(16, anchor.left) + 'px';
+    dialog.style.top = Math.max(16, anchor.bottom + 8) + 'px';
+    return new Promise(resolve => {
+      const yes = document.getElementById('removeYes');
+      const no = document.getElementById('removeNo');
+      function finish(ok) {
+        yes.removeEventListener('click', onYes);
+        no.removeEventListener('click', onNo);
+        if (!ok) { dialog.hidden = true; resolve(false); return; }
+        scatterDialog(dialog, () => resolve(true));
+      }
+      function onYes() { finish(true); }
+      function onNo() { finish(false); }
+      yes.addEventListener('click', onYes);
+      no.addEventListener('click', onNo);
+    });
+  }
+  function scatterDialog(dialog, done) {
+    const rect = dialog.getBoundingClientRect();
+    const cols = 12;
+    const rowsN = 8;
+    const cw = rect.width / cols;
+    const ch = rect.height / rowsN;
+    const cx = rect.width / 2;
+    const cy = rect.height / 2;
+    dialog.style.visibility = 'hidden';
+    const flakes = [];
+    for (let y = 0; y < rowsN; y++) {
+      for (let x = 0; x < cols; x++) {
+        const flake = document.createElement('div');
+        flake.className = 'flake';
+        flake.style.left = (rect.left + x * cw) + 'px';
+        flake.style.top = (rect.top + y * ch) + 'px';
+        flake.style.width = (cw + 1) + 'px';
+        flake.style.height = (ch + 1) + 'px';
+        const clone = dialog.cloneNode(true);
+        clone.hidden = false;
+        clone.style.visibility = 'visible';
+        clone.style.position = 'absolute';
+        clone.style.left = (-x * cw) + 'px';
+        clone.style.top = (-y * ch) + 'px';
+        clone.style.margin = '0';
+        clone.style.width = rect.width + 'px';
+        clone.style.boxShadow = 'none';
+        flake.appendChild(clone);
+        document.body.appendChild(flake);
+        flakes.push(flake);
+        const dx = (x + 0.5) * cw - cx;
+        const dy = (y + 0.5) * ch - cy;
+        const ang = Math.atan2(dy, dx) || 0;
+        const vx = Math.cos(ang);
+        const vy = Math.sin(ang);
+        const px = rect.left + (x + 0.5) * cw;
+        const py = rect.top + (y + 0.5) * ch;
+        let travel = Infinity;
+        if (vx > 0.02) travel = Math.min(travel, (innerWidth - px) / vx);
+        else if (vx < -0.02) travel = Math.min(travel, -px / vx);
+        if (vy > 0.02) travel = Math.min(travel, (innerHeight - py) / vy);
+        else if (vy < -0.02) travel = Math.min(travel, -py / vy);
+        if (!Number.isFinite(travel)) travel = Math.max(innerWidth, innerHeight);
+        travel += 28;
+        flake.style.transition = 'transform 280ms cubic-bezier(.2,.8,.2,1), opacity 280ms linear';
+        requestAnimationFrame(() => {
+          flake.style.transform = 'translate(' + (vx * travel) + 'px,' + (vy * travel) + 'px)';
+          flake.style.opacity = '0';
+        });
+      }
+    }
+    setTimeout(() => {
+      flakes.forEach(f => f.remove());
+      dialog.hidden = true;
+      dialog.style.visibility = '';
+      if (done) done();
+    }, 320);
+  }
   function openSettings() {
     els.settingsPop.hidden = false;
+    els.app.classList.add('settings-open');
     syncSettingsUI();
-    requestAnimationFrame(() => els.settingsPop.classList.add('is-open'));
-    requestAnimationFrame(() => strokeOnce($('#settingsClose svg'), 'close'));
+    restIsland(document.getElementById('themePicker'));
+    restIsland(document.getElementById('otpModePicker'));
+    requestAnimationFrame(placeSettingsNav);
   }
   function closeSettings() {
     if (els.settingsPop.hidden) return;
-    els.settingsPop.classList.remove('is-open');
-    setTimeout(() => { els.settingsPop.hidden = true; }, reduceMotion() ? 0 : 200);
+    els.app.classList.remove('settings-open');
+    els.settingsPop.hidden = true;
   }
   function toggleSettings() {
     if (els.settingsPop.hidden) openSettings();
@@ -6385,6 +6552,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
 
     $('#settingsBtn').addEventListener('click', e => { e.stopPropagation(); toggleSettings(); });
     $('#settingsClose').addEventListener('click', closeSettings);
+    $('#settingsNav').addEventListener('click', e => {
+      const btn = e.target.closest('.settings-nav-btn');
+      if (btn) showSettingsPanel(btn.dataset.setPanel);
+    });
     $('#userBtn').addEventListener('click', e => { e.stopPropagation(); toggleSettings(); });
     $('#resetPrefs').addEventListener('click', resetPrefs);
     $('#openAccountBtn').addEventListener('click', () => { closeSettings(); openAccountOverlay(false); });
@@ -6406,7 +6577,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
     $('#attachPreviewClose').addEventListener('click', closeAttachPreview);
     $('#themePicker').addEventListener('click', e => {
       const btn = e.target.closest('[data-theme-set]');
-      if (btn) setTheme(btn.dataset.themeSet, e);
+      if (!btn) return;
+      const seg = btn.closest('.seg-pills');
+      islandMove(seg, seg.querySelector('button[aria-pressed="true"]'), btn);
+      setTheme(btn.dataset.themeSet, e);
     });
     $('#accentPicker').addEventListener('click', e => {
       const swatch = e.target.closest('[data-accent]');
@@ -6428,11 +6602,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
       prefs.otpAiKey = e.target.value;
       savePrefs();
     });
-    $('#statePreview').addEventListener('click', e => {
-      const btn = e.target.closest('[data-preview]');
-      if (btn) setPreview(btn.dataset.preview);
-    });
-
     $('#setDensity').addEventListener('input', e => {
       prefs.density = parseFloat(e.target.value);
       document.documentElement.style.setProperty('--seed-density', String(prefs.density));
@@ -6463,10 +6632,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
     });
 
     document.addEventListener('click', e => {
-      if (!els.settingsPop.hidden && !els.settingsPop.contains(e.target) &&
-        !e.target.closest('#settingsBtn') && !e.target.closest('#userBtn')) {
-        closeSettings();
-      }
       if (!els.mailMenu.hidden && !els.mailMenu.contains(e.target) && !e.target.closest('#moreBtn')) {
         closeMenu();
       }
