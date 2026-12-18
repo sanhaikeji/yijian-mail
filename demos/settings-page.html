@@ -3,1028 +3,517 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>驿简 Mail · 设置页演示</title>
+<title>驿简 Mail · 设置页</title>
 <style>
 :root {
   color-scheme: light;
-  --bg: #faf9f5;
-  --surface: #fffefb;
-  --surface-2: #f2f0e7;
-  --fg: #191919;
-  --fg-2: #625e56;
-  --fg-3: #96918a;
-  --line: #e5e1d6;
-  --line-strong: #d4cfc3;
-  --accent: #191919;
-  --on-accent: #fdfcf8;
-  --danger: #ad4a3e;
-  --radius: 12px;
-  --rail: 220px;
-  --nav: 208px;
+  --bg: #faf9f5; --surface: #fffefb; --surface-2: #f2f0e7;
+  --fg: #191919; --fg-2: #625e56; --fg-3: #96918a;
+  --line: #e5e1d6; --line-strong: #d4cfc3;
+  --accent: #191919; --on-accent: #fdfcf8; --danger: #ad4a3e;
+  --radius: 12px; --rail: 208px; --nav: 196px;
   --ease: cubic-bezier(.16, 1, .3, 1);
-  --spring: cubic-bezier(.34, 1.4, .45, 1);
-  --ink: cubic-bezier(.65, 0, .35, 1);
+  --spring: cubic-bezier(.34, 1.35, .45, 1);
   --font: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
 }
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #191919;
-  --surface: #202020;
-  --surface-2: #141414;
-  --fg: #ededed;
-  --fg-2: #a6a29a;
-  --fg-3: #7c786f;
-  --line: #2f2e2a;
-  --line-strong: #3a3934;
-  --accent: #f2f0ea;
-  --on-accent: #191919;
-  --danger: #e08a7e;
+  --bg: #191919; --surface: #202020; --surface-2: #141414;
+  --fg: #ededed; --fg-2: #a6a29a; --fg-3: #7c786f;
+  --line: #2f2e2a; --line-strong: #3a3934;
+  --accent: #f2f0ea; --on-accent: #191919; --danger: #e08a7e;
 }
 html[data-accent="lavender"] { --accent: #6f6a8a; --on-accent: #f7f6fb; }
 html[data-accent="clay"] { --accent: #a4653f; --on-accent: #fff8f3; }
 html[data-theme="dark"][data-accent="lavender"] { --accent: #b3aecf; --on-accent: #191919; }
 html[data-theme="dark"][data-accent="clay"] { --accent: #d9a184; --on-accent: #191919; }
-
 * { box-sizing: border-box; }
-html { background: var(--bg); }
-body {
-  margin: 0;
-  height: 100vh;
-  font-family: var(--font);
-  font-size: 13.5px;
-  color: var(--fg);
-  background: var(--bg);
-}
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13.5px/1.45 var(--font); }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
-
-.app {
-  display: grid;
-  grid-template-columns: var(--rail) 1fr;
-  height: 100vh;
-}
-.rail {
-  border-right: 1px solid var(--line);
-  padding: 16px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  background: var(--bg);
-}
-.brand {
-  font-weight: 750;
-  letter-spacing: 0.04em;
-  padding: 4px 8px 14px;
-}
-.rail button {
-  text-align: left;
-  border: 0;
-  background: transparent;
-  border-radius: 8px;
-  padding: 8px 10px;
-  color: var(--fg-2);
-}
-.rail button[aria-current="true"] {
-  background: var(--surface-2);
-  color: var(--fg);
-  font-weight: 650;
-}
-.demo-note {
-  margin-top: auto;
-  padding: 8px;
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: var(--fg-3);
-}
-
-.settings {
-  display: grid;
-  grid-template-columns: var(--nav) 1fr;
-  min-width: 0;
-  background: var(--surface);
-  position: relative;
-}
-.settings-nav {
-  position: relative;
-  border-right: 1px solid var(--line);
-  padding: 18px 12px 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.settings-nav h1 {
-  margin: 0 8px 14px;
-  font-size: 18px;
-  letter-spacing: -0.03em;
-}
-.group-label {
-  margin: 14px 10px 6px;
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: var(--fg-3);
-}
-.nav-btn {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  border-radius: 10px;
-  padding: 9px 12px;
-  color: var(--fg-2);
-  text-align: left;
-  transition: color 220ms var(--ease);
-}
+.app { display: grid; grid-template-columns: var(--rail) 1fr; height: 100%; }
+.rail { border-right: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; }
+.brand { font-weight: 750; padding: 4px 8px 12px; }
+.rail button { text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 8px 10px; color: var(--fg-2); }
+.rail button[aria-current="true"] { background: var(--surface-2); color: var(--fg); font-weight: 650; }
+.note { margin-top: auto; padding: 8px; font-size: 11.5px; color: var(--fg-3); }
+.settings { display: grid; grid-template-columns: var(--nav) 1fr; min-width: 0; background: var(--surface); }
+.nav { position: relative; border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; }
+.nav h1 { margin: 0 8px 12px; font-size: 18px; }
+.gl { margin: 12px 10px 4px; font-size: 11px; letter-spacing: .08em; color: var(--fg-3); }
+.nav-btn { position: relative; z-index: 1; border: 0; background: transparent; text-align: left; border-radius: 10px; padding: 9px 12px; color: var(--fg-2); }
 .nav-btn[aria-current="true"] { color: var(--fg); font-weight: 680; }
-.nav-indicator {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
-  pointer-events: none;
-  transition: transform 420ms var(--spring), height 420ms var(--spring);
-  z-index: 0;
-}
-
-.settings-body {
-  position: relative;
-  overflow: auto;
-  padding: 28px 40px 88px;
-}
-.panel {
-  display: none;
-  max-width: 720px;
-}
+.nav-ind { position: absolute; left: 12px; right: 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, var(--surface-2)); z-index: 0; transition: transform 420ms var(--spring), height 420ms var(--spring); }
+.body { overflow: auto; padding: 28px 36px 96px; }
+.panel { display: none; max-width: 720px; }
 .panel.is-on { display: block; }
-.panel.is-enter .row,
-.panel.is-enter > h2,
-.panel.is-enter > .lead,
-.panel.is-enter > .ghost {
-  animation: rise 460ms var(--ease) both;
-}
-.panel.is-enter .row:nth-child(1) { animation-delay: 40ms; }
-.panel.is-enter .row:nth-child(2) { animation-delay: 80ms; }
-.panel.is-enter .row:nth-child(3) { animation-delay: 120ms; }
-.panel.is-enter .row:nth-child(4) { animation-delay: 160ms; }
-.panel.is-enter .row:nth-child(5) { animation-delay: 200ms; }
-@keyframes rise {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: none; }
-}
-.panel h2 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.03em; }
-.lead { margin: 0 0 22px; color: var(--fg-2); line-height: 1.5; }
-.card {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--bg);
-  padding: 2px 16px;
-  margin-bottom: 16px;
-}
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  min-height: 64px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-}
+.panel h2 { margin: 0 0 4px; font-size: 22px; }
+.lead { margin: 0 0 18px; color: var(--fg-2); }
+.card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); padding: 2px 16px; margin-bottom: 14px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 12px 0; border-bottom: 1px solid var(--line); background: var(--bg); }
 .row:last-child { border-bottom: 0; }
-.row h3 { margin: 0; font-size: 13.5px; font-weight: 680; }
-.row p { margin: 3px 0 0; color: var(--fg-3); font-size: 12px; line-height: 1.4; max-width: 36em; }
-
-.seg {
-  position: relative;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  isolation: isolate;
-}
-.seg button {
-  position: relative;
-  z-index: 1;
-  border: 0;
-  background: transparent;
-  border-radius: 999px;
-  padding: 6px 14px;
-  color: var(--fg-2);
-  transition: color 280ms var(--ease);
-}
+.row h3 { margin: 0; font-size: 13.5px; }
+.row p { margin: 3px 0 0; color: var(--fg-3); font-size: 12px; }
+.seg { position: relative; display: grid; grid-auto-flow: column; padding: 3px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); }
+.seg button { position: relative; z-index: 1; border: 0; background: transparent; border-radius: 999px; padding: 6px 14px; color: var(--fg-2); }
 .seg button[aria-pressed="true"] { color: var(--on-accent); }
-/* 两团先连成水桥，中段掐断，再把留下的一滴吸到目标上。黏性滤镜来自 Lucian #460（MIT）。 */
-.liquid {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-}
+.liquid { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .liquid.is-goo { filter: url(#seg-goo); }
-.liquid .blob,
-.liquid .neck {
-  position: absolute;
-  border-radius: 999px;
-  background: var(--accent);
-}
+.liquid i { position: absolute; border-radius: 999px; background: var(--accent); }
 .liquid .blob { top: 3px; height: calc(100% - 6px); }
-.liquid .neck {
-  top: 50%;
-  height: 9px;
-  margin-top: -4.5px;
-  transform-origin: 50% 50%;
-}
-
+.liquid .neck { top: 50%; height: 8px; margin-top: -4px; transform-origin: 50% 50%; }
 .swatches { display: flex; gap: 10px; }
-.swatch {
-  width: 22px; height: 22px; border-radius: 50%;
-  border: 0; padding: 0;
-  transition: transform 280ms var(--spring);
-}
-.swatch[aria-pressed="true"] {
-  transform: scale(1.08);
-  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg);
-}
-.swatch:active { transform: scale(0.92); }
-.sw-ink { background: #191919; }
-.sw-lavender { background: #6f6a8a; }
-.sw-clay { background: #a4653f; }
+.swatch { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; position: relative; }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg); }
+.sw-ink { background: #191919; } .sw-lavender { background: #6f6a8a; } .sw-clay { background: #a4653f; }
 html[data-theme="dark"] .sw-ink { background: #f2f0ea; }
-
-.switch {
-  --w: 44px;
-  width: var(--w);
-  height: 26px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-  padding: 0;
-  position: relative;
-  flex: none;
-  transition: background 240ms var(--ease), transform 160ms var(--spring);
-}
-.switch i {
-  position: absolute;
-  top: 3px; left: 3px;
-  width: 20px; height: 20px;
-  border-radius: 50%;
-  background: var(--surface);
-  box-shadow: 0 1px 2px color-mix(in srgb, #000 18%, transparent);
-  transition: transform 380ms var(--spring);
-}
+.ring { position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--accent); opacity: 0; pointer-events: none; }
+.swatch.is-ring .ring { animation: ring 480ms var(--ease); }
+@keyframes ring { 30% { opacity: .8; } 100% { opacity: 0; transform: scale(1.65); } }
+.chip { width: 76px; height: 28px; border: 1px solid var(--line-strong); background: var(--surface); flex: none; }
+.range-wrap { display: flex; align-items: center; gap: 8px; }
+input[type="range"] { width: 148px; accent-color: var(--accent); }
+.val { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; color: var(--fg-2); }
+.switch { width: 44px; height: 26px; border: 0; border-radius: 999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-strong); position: relative; flex: none; }
+.switch i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); transition: transform 380ms var(--spring); }
 .switch[aria-pressed="true"] { background: var(--accent); }
 .switch[aria-pressed="true"] i { transform: translateX(18px); }
-.switch:active { transform: scaleX(1.06); }
-.switch:active i { transform: scaleX(0.86); }
-.switch[aria-pressed="true"]:active i { transform: translateX(18px) scaleX(0.86); }
-
-input[type="range"] { width: 168px; accent-color: var(--accent); }
-.range-val {
-  min-width: 3.2em;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  color: var(--fg-2);
-}
-.range-wrap { display: flex; align-items: center; gap: 10px; }
-input[type="text"], input[type="url"], input[type="password"] {
-  width: min(280px, 42vw);
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  border-radius: 8px;
-  padding: 8px 10px;
-  transition: border-color 180ms var(--ease), box-shadow 180ms var(--ease);
-}
-input:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
-}
+.switch:active i { transform: scaleX(1.35); }
+.switch[aria-pressed="true"]:active i { transform: translateX(14px) scaleX(1.35); }
 .account { display: flex; align-items: center; gap: 10px; }
-.avatar {
-  width: 34px; height: 34px; border-radius: 50%;
-  display: grid; place-items: center;
-  background: var(--surface-2); font-weight: 700;
-}
-.ghost, .danger {
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  border-radius: 999px;
-  padding: 7px 14px;
-  transition: transform 180ms var(--spring), background 180ms var(--ease);
-}
-.ghost:hover, .danger:hover { background: var(--surface-2); }
-.ghost:active, .danger:active { transform: scale(0.97); }
+.avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); font-weight: 700; flex: none; }
+.ghost, .danger { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 999px; padding: 7px 14px; }
 .danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
-
-.savebar {
-  position: sticky;
-  bottom: 16px;
-  margin: 18px auto 0;
-  max-width: 720px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px 10px 16px;
-  border-radius: 14px;
-  background: var(--fg);
-  color: var(--bg);
-  box-shadow: 0 16px 40px -24px #000;
-  transform: translateY(16px);
-  opacity: 0;
-  pointer-events: none;
-  transition: transform 420ms var(--spring), opacity 240ms var(--ease);
-}
-.savebar.is-on {
-  transform: none;
-  opacity: 1;
-  pointer-events: auto;
-}
-.savebar button {
-  border: 0;
-  border-radius: 999px;
-  padding: 7px 12px;
-  background: var(--bg);
-  color: var(--fg);
-}
-
-.swatch { position: relative; overflow: visible; }
-.swatch .drop {
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-  border: 2px solid currentColor;
-  opacity: 0;
-  transform: scale(.4);
-  pointer-events: none;
-}
-.swatch.is-splash .drop { animation: splash 520ms var(--ease); }
-@keyframes splash {
-  40% { opacity: .7; }
-  100% { opacity: 0; transform: scale(1.7); }
-}
-
-.preview-chip {
-  width: 72px;
-  height: 28px;
-  border-radius: 8px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  transform-origin: 100% 50%;
-}
-
-.confirm-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-}
-.confirm-layer.is-on { pointer-events: auto; }
-.veil {
-  position: absolute;
-  inset: 0;
-  background: rgba(28, 27, 24, .46);
-  clip-path: circle(0px at var(--vx, 50%) var(--vy, 50%));
-  transition: clip-path 640ms cubic-bezier(.65, 0, .35, 1);
-}
-.confirm-layer.is-spread .veil { clip-path: circle(160vmax at var(--vx, 50%) var(--vy, 50%)); }
-.confirm-card, .mail-card {
-  position: relative;
-  z-index: 1;
-  width: min(380px, calc(100vw - 32px));
-  border-radius: 16px;
-  background: var(--surface);
-  color: var(--fg);
-  border: 1px solid var(--line);
-  box-shadow: 0 30px 70px -36px #000;
-  padding: 18px 18px 14px;
-}
-.confirm-card { transform: scale(.92); opacity: 0; transition: transform 420ms var(--spring), opacity 200ms var(--ease); }
-.confirm-layer.is-on .confirm-card { transform: none; opacity: 1; }
-.confirm-layer.is-gone .confirm-card { opacity: 0; transform: scale(.96); pointer-events: none; }
-.confirm-card h3 { margin: 0 0 6px; font-size: 16px; }
-.confirm-card p { margin: 0 0 14px; color: var(--fg-2); line-height: 1.45; }
-.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.mail-card { display: none; padding: 0; overflow: hidden; }
-.confirm-layer.is-mail .mail-card { display: block; }
-.mail-top { padding: 14px 16px 8px; }
-.mail-top b { display: block; font-size: 14px; }
-.mail-top span { color: var(--fg-3); font-size: 12px; }
-.mail-body { margin: 0; padding: 0 16px 16px; color: var(--fg-2); font-size: 13px; line-height: 1.5; }
-.shard {
-  position: fixed;
-  z-index: 22;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  pointer-events: none;
-  transition: transform 700ms var(--ease), opacity 700ms var(--ease);
-}
-
-.theme-btn {
-  width: 36px; height: 36px;
-  border-radius: 10px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  display: grid;
-  place-items: center;
-  position: fixed;
-  top: 14px;
-  right: 16px;
-  z-index: 5;
-}
-.theme-btn svg {
-  width: 18px; height: 18px;
-  grid-area: 1 / 1;
-  transition: transform 520ms var(--spring), opacity 240ms var(--ease);
-}
-.theme-btn .moon { opacity: 0; transform: rotate(-80deg) scale(.7); }
-html[data-theme="dark"] .theme-btn .sun { opacity: 0; transform: rotate(80deg) scale(.7); }
-html[data-theme="dark"] .theme-btn .moon { opacity: 1; transform: none; }
-
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-::view-transition-old(root) { z-index: 1; }
-::view-transition-new(root) {
-  z-index: 2;
-  animation: theme-reveal 680ms var(--ink) both;
-}
-@keyframes theme-reveal {
-  from { clip-path: circle(0px at var(--tx, 100%) var(--ty, 0%)); }
-  to { clip-path: circle(160vmax at var(--tx, 100%) var(--ty, 0%)); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation: none !important;
-    transition: none !important;
-  }
-  ::view-transition-new(root) { animation: none; }
-}
+.ghost:active, .danger:active { transform: scale(.96); }
+input[type="text"], input[type="url"], input[type="password"] { width: min(260px, 40vw); border: 1px solid var(--line-strong); background: var(--surface); border-radius: 8px; padding: 8px 10px; }
+.savebar { position: sticky; bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 720px; margin-top: 16px; padding: 10px 12px 10px 16px; border-radius: 14px; background: var(--fg); color: var(--bg); transform: translateY(-120%); opacity: 0; pointer-events: none; transition: transform 420ms var(--spring), opacity 200ms var(--ease); }
+.savebar.is-on { transform: none; opacity: 1; pointer-events: auto; }
+.savebar.is-shake { animation: shake 360ms linear; }
+@keyframes shake { 25%, 75% { transform: translateX(-5px); } 50% { transform: translateX(5px); } }
+.savebar button { border: 0; border-radius: 999px; padding: 7px 12px; background: var(--bg); color: var(--fg); }
+.theme-btn { position: fixed; top: 14px; right: 16px; z-index: 5; width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); }
+.veil { position: fixed; inset: 0; z-index: 30; background: rgba(42, 40, 36, .5); pointer-events: none; }
+.dialog { position: fixed; z-index: 31; width: min(360px, calc(100vw - 32px)); padding: 18px; border-radius: 16px; background: var(--surface); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 24px 60px -28px #000; }
+.dialog h3 { margin: 0 0 6px; font-size: 16px; }
+.dialog p { margin: 0 0 14px; color: var(--fg-2); }
+.dialog .acts { display: flex; justify-content: flex-end; gap: 8px; }
+.dialog.is-leave { opacity: 0; transform: scale(.98); transition: opacity 220ms var(--ease), transform 220ms var(--ease); }
+.shard { position: fixed; z-index: 32; overflow: hidden; pointer-events: none; background: var(--bg); }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: reveal 680ms cubic-bezier(.65,0,.35,1) both; }
+@keyframes reveal { from { clip-path: circle(0 at var(--tx) var(--ty)); } to { clip-path: circle(160vmax at var(--tx) var(--ty)); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (max-width: 820px) {
-  .app { grid-template-columns: 1fr; }
+  .app, .settings { grid-template-columns: 1fr; }
   .rail { display: none; }
-  .settings { grid-template-columns: 1fr; }
-  .settings-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .settings-nav h1, .group-label, .nav-indicator { display: none; }
-  .nav-btn[aria-current="true"] { background: var(--surface-2); }
-  .settings-body { padding: 20px 16px 96px; }
+  .nav { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); }
+  .nav h1, .gl, .nav-ind { display: none; }
 }
 </style>
 </head>
 <body>
-<button class="theme-btn" id="themeBtn" type="button" aria-label="切换深色">
-  <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-    <circle cx="12" cy="12" r="4"></circle>
-    <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"></path>
-  </svg>
-  <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-    <path d="M20 14.5A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5z"></path>
-  </svg>
-</button>
-
-<svg width="0" height="0" aria-hidden="true" style="position:absolute">
-  <filter id="seg-goo" x="-40%" y="-80%" width="180%" height="260%" color-interpolation-filters="sRGB">
-    <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur"/>
-    <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10" result="goo"/>
-    <feComposite in="SourceGraphic" in2="goo" operator="atop"/>
-  </filter>
-</svg>
+<button class="theme-btn" id="themeBtn" type="button" aria-label="切换深色">夜</button>
+<svg width="0" height="0" aria-hidden="true"><filter id="seg-goo" x="-40%" y="-80%" width="180%" height="260%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="6" result="b"/><feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9" result="g"/><feComposite in="SourceGraphic" in2="g" operator="atop"/></filter></svg>
 <div class="app">
   <aside class="rail">
     <div class="brand">驿简</div>
     <button type="button">收件箱</button>
-    <button type="button">已发送</button>
-    <button type="button">草稿箱</button>
     <button type="button" aria-current="true">设置</button>
-    <p class="demo-note">单独演示。左侧功能栏不动；设置占列表和阅读区。点菜单、分段、开关和主题，看动效。</p>
+    <p class="note">对照 Lucian 001–480 之后重写。删除打在这一行上，确认框保持整块。</p>
   </aside>
-
   <section class="settings">
-    <nav class="settings-nav" id="settingsNav" aria-label="设置分类">
+    <nav class="nav" id="nav">
       <h1>设置</h1>
-      <div class="group-label">偏好</div>
+      <div class="gl">偏好</div>
       <button class="nav-btn" type="button" data-panel="look" aria-current="true">外观</button>
       <button class="nav-btn" type="button" data-panel="otp">验证码</button>
-      <div class="group-label">账户</div>
+      <div class="gl">账户</div>
       <button class="nav-btn" type="button" data-panel="accounts">邮箱</button>
       <button class="nav-btn" type="button" data-panel="update">版本与更新</button>
-      <span class="nav-indicator" id="navIndicator" hidden></span>
+      <span class="nav-ind" id="navInd" hidden></span>
     </nav>
-
-    <div class="settings-body" id="settingsBody">
-      <section class="panel is-on is-enter" data-panel-body="look">
+    <div class="body">
+      <section class="panel is-on" data-panel="look">
         <h2>外观</h2>
-        <p class="lead">改完立刻作用在这一页上。底部会落下一条保存条，正式版里对应写进本机偏好。</p>
+        <p class="lead">主题从按钮处圆形铺开（#219）。分段在中间断开后再吸过去（#460 的断开，不是一条不断的胶囊）。</p>
         <div class="card">
           <div class="row">
-            <div><h3>主题</h3><p>从按钮处圆形扩开，而不是整页突然变色。</p></div>
+            <div><h3>主题</h3><p>浅色或深色。</p></div>
             <div class="seg" data-seg="theme">
-              <span class="liquid" aria-hidden="true"><i class="blob a"></i><i class="neck"></i><i class="blob b"></i></span>
+              <span class="liquid"><i class="blob a"></i><i class="neck"></i><i class="blob b"></i></span>
               <button type="button" data-theme="light" aria-pressed="true">浅色</button>
-              <button type="button" data-theme="dark" aria-pressed="false">深色</button>
+              <button type="button" data-theme="dark">深色</button>
             </div>
           </div>
           <div class="row">
-            <div><h3>强调色</h3><p>选中会弹一下，按钮和滑块跟着变。</p></div>
+            <div><h3>强调色</h3><p>选中溅出一圈细环（#020）。</p></div>
             <div class="swatches" id="swatches">
-              <button class="swatch sw-ink" type="button" data-accent="ink" aria-label="墨黑" aria-pressed="true"><i class="drop"></i></button>
-              <button class="swatch sw-lavender" type="button" data-accent="lavender" aria-label="淡紫"><i class="drop"></i></button>
-              <button class="swatch sw-clay" type="button" data-accent="clay" aria-label="陶土"><i class="drop"></i></button>
+              <button class="swatch sw-ink" type="button" data-accent="ink" aria-pressed="true" aria-label="墨黑"><i class="ring"></i></button>
+              <button class="swatch sw-lavender" type="button" data-accent="lavender" aria-label="淡紫"><i class="ring"></i></button>
+              <button class="swatch sw-clay" type="button" data-accent="clay" aria-label="陶土"><i class="ring"></i></button>
             </div>
           </div>
           <div class="row">
-            <div><h3>界面密度</h3><p>拖动时右边的样条会被压扁或拉开。</p></div>
-            <i class="preview-chip" id="densityChip" aria-hidden="true"></i>
-            <div class="range-wrap">
-              <input type="range" min="82" max="118" value="100" data-out="densityOut" aria-label="界面密度">
-              <span class="range-val" id="densityOut">100%</span>
-            </div>
+            <div><h3>界面密度</h3><p>样条跟着压扁（#289）。</p></div>
+            <i class="chip" id="dChip"></i>
+            <div class="range-wrap"><input type="range" min="82" max="118" value="100" data-out="dOut" aria-label="密度"><span class="val" id="dOut">100%</span></div>
           </div>
           <div class="row">
-            <div><h3>圆角</h3><p>样条的角跟着数值变圆。</p></div>
-            <i class="preview-chip" id="radiusChip" aria-hidden="true"></i>
-            <div class="range-wrap">
-              <input type="range" min="4" max="16" value="12" data-out="radiusOut" data-suffix="px" aria-label="圆角">
-              <span class="range-val" id="radiusOut">12px</span>
-            </div>
-          </div>
-          <div class="row">
-            <div><h3>动效</h3><p>拖到 0 等于关掉过渡。</p></div>
-            <div class="range-wrap">
-              <input type="range" id="motionRange" min="0" max="140" value="100" data-out="motionOut" aria-label="动效强度">
-              <span class="range-val" id="motionOut">100%</span>
-            </div>
+            <div><h3>圆角</h3><p>四角一起变（#120）。</p></div>
+            <i class="chip" id="rChip"></i>
+            <div class="range-wrap"><input type="range" min="4" max="16" value="12" data-out="rOut" data-suffix="px" aria-label="圆角"><span class="val" id="rOut">12px</span></div>
           </div>
         </div>
       </section>
-
-      <section class="panel" data-panel-body="otp">
+      <section class="panel" data-panel="otp">
         <h2>验证码</h2>
-        <p class="lead">默认只在本机用规则识别。打开 AI 后，下面三行再展开。</p>
+        <p class="lead">打开 AI 后，下面的字段才展开（#023）。</p>
         <div class="card">
           <div class="row">
-            <div><h3>提取方式</h3><p>AI 只发送主题和正文摘要。</p></div>
+            <div><h3>提取方式</h3><p>默认只在本机识别。</p></div>
             <div class="seg" data-seg="otp">
-              <span class="liquid" aria-hidden="true"><i class="blob a"></i><i class="neck"></i><i class="blob b"></i></span>
+              <span class="liquid"><i class="blob a"></i><i class="neck"></i><i class="blob b"></i></span>
               <button type="button" data-otp="local" aria-pressed="true">本地规则</button>
-              <button type="button" data-otp="ai" aria-pressed="false">AI</button>
+              <button type="button" data-otp="ai">AI</button>
             </div>
           </div>
           <div id="otpAi" hidden>
-            <div class="row">
-              <div><h3>API Base</h3><p>OpenAI 兼容地址。</p></div>
-              <input type="url" value="https://api.openai.com/v1" aria-label="API Base">
-            </div>
-            <div class="row">
-              <div><h3>API Key</h3><p>只存在本机。</p></div>
-              <input type="password" placeholder="sk-…" aria-label="API Key">
-            </div>
-            <div class="row">
-              <div><h3>模型</h3></div>
-              <input type="text" value="gpt-4o-mini" aria-label="模型">
-            </div>
+            <div class="row"><div><h3>API Base</h3></div><input type="url" value="https://api.openai.com/v1" aria-label="API Base"></div>
+            <div class="row"><div><h3>API Key</h3></div><input type="password" placeholder="sk-…" aria-label="API Key"></div>
+            <div class="row"><div><h3>模型</h3></div><input type="text" value="gpt-4o-mini" aria-label="模型"></div>
           </div>
         </div>
       </section>
-
-      <section class="panel" data-panel-body="accounts">
+      <section class="panel" data-panel="accounts">
         <h2>邮箱</h2>
-        <p class="lead">点「设为发信」只改默认发件账户。列表筛选不跟这个开关走。</p>
-        <div class="card" id="accountList">
+        <p class="lead">移除先出整块确认框。确认后灰色从对话框四边铺到视口边缘，再在这一行上由外向内裂开（#436 的整框 + #269 的碎在原卡片上）。</p>
+        <div class="card" id="accounts">
           <div class="row">
-            <div class="account">
-              <span class="avatar">邮</span>
-              <div><h3>工作邮箱</h3><p class="acct-meta">you@example.com · 当前发信</p></div>
-            </div>
+            <div class="account"><span class="avatar">邮</span><div><h3>工作邮箱</h3><p class="acct">you@example.com · 当前发信</p></div></div>
             <button class="danger" type="button" data-remove>移除</button>
           </div>
           <div class="row">
-            <div class="account">
-              <span class="avatar">Q</span>
-              <div><h3>QQ</h3><p class="acct-meta">name@qq.com</p></div>
-            </div>
-            <button class="ghost" type="button" data-make-default>设为发信</button>
+            <div class="account"><span class="avatar">Q</span><div><h3>QQ</h3><p class="acct">name@qq.com</p></div></div>
+            <button class="ghost" type="button" data-default>设为发信</button>
           </div>
         </div>
-        <button class="ghost" type="button" id="addAccountBtn">添加邮箱</button>
+        <button class="ghost" type="button" id="addBtn">添加邮箱</button>
       </section>
-
-      <section class="panel" data-panel-body="update">
+      <section class="panel" data-panel="update">
         <h2>版本与更新</h2>
-        <p class="lead">本机 v1.3.0-rc.10。检查更新仍走版本列表，不塞进这一页。</p>
+        <p class="lead">检查更新时按钮收成圆再展开（#438）。无感更新的滑块会拉长（#013）。</p>
         <div class="card">
-          <div class="row">
-            <div><h3>客户端版本</h3><p>与安装包 tag 一致。</p></div>
-            <button class="ghost" type="button" id="checkBtn">检查更新</button>
-          </div>
-          <div class="row">
-            <div><h3>无感更新</h3><p>后台下载。完全退出后再打开时安装。</p></div>
-            <button class="switch" type="button" id="autoUpdate" aria-pressed="true" aria-label="无感更新"><i></i></button>
-          </div>
-          <div class="row">
-            <div><h3>状态</h3><p id="updateStatus">暂未检测到比当前更高的可安装版本。</p></div>
-          </div>
+          <div class="row"><div><h3>客户端</h3><p id="upd">v1.3.0-rc.10</p></div><button class="ghost" type="button" id="checkBtn">检查更新</button></div>
+          <div class="row"><div><h3>无感更新</h3><p>退出后再打开时安装。</p></div><button class="switch" type="button" id="auto" aria-pressed="true" aria-label="无感更新"><i></i></button></div>
         </div>
       </section>
-
-      <div class="savebar" id="savebar" role="status">
-        <span>外观已更改，尚未写入本机</span>
-        <span>
-          <button type="button" id="discardBtn">撤销</button>
-          <button type="button" id="saveBtn">保存</button>
-        </span>
-      </div>
+      <div class="savebar" id="savebar"><span id="saveText">有未保存的更改</span><span><button type="button" id="discardBtn">撤销</button><button type="button" id="saveBtn">保存</button></span></div>
     </div>
   </section>
 </div>
-
-<div class="confirm-layer" id="confirmLayer" hidden>
-  <div class="veil" id="veil"></div>
-  <div class="confirm-card" role="dialog" aria-labelledby="confirmTitle">
-    <h3 id="confirmTitle">移除这封邮件？</h3>
-    <p id="confirmCopy">确认之后，灰色会从这里铺到屏幕边缘，邮件再从外圈往中心碎开。</p>
-    <div class="confirm-actions">
-      <button class="ghost" type="button" id="confirmCancel">取消</button>
-      <button class="danger" type="button" id="confirmOk">确认删除</button>
-    </div>
-  </div>
-  <article class="mail-card" id="mailCard">
-    <div class="mail-top"><b id="mailSubject">周报 · 产品同步</b><span id="mailFrom">you@example.com</span></div>
-    <p class="mail-body">附件里的排期已更新。如果确认删除，这封信会从纸的边缘开始裂开。</p>
-  </article>
+<div id="veil" class="veil" hidden></div>
+<div id="dialog" class="dialog" hidden role="alertdialog" aria-labelledby="dlgTitle">
+  <h3 id="dlgTitle">移除这个邮箱？</h3>
+  <p id="dlgCopy">确认后，灰色从这张框的边缘铺到屏幕四边，然后这一行邮箱从外圈往中心裂开。</p>
+  <div class="acts"><button class="ghost" type="button" id="dlgNo">取消</button><button class="danger" type="button" id="dlgYes">确认删除</button></div>
 </div>
-
 <script>
-  const root = document.documentElement;
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const root = document.documentElement;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let dirty = false;
+let pendingRow = null;
 
-  function setBlob(el, left, width, opacity) {
-    el.style.left = left + 'px';
-    el.style.width = Math.max(0, width) + 'px';
-    el.style.opacity = String(opacity);
-    el.style.transform = 'none';
+function markDirty() {
+  dirty = true;
+  document.getElementById('savebar').classList.add('is-on');
+  document.getElementById('saveText').textContent = '有未保存的更改';
+}
+function clearDirty() {
+  dirty = false;
+  document.getElementById('savebar').classList.remove('is-on');
+}
+
+function placeNav() {
+  const on = document.querySelector('.nav-btn[aria-current="true"]');
+  const ind = document.getElementById('navInd');
+  if (!on) return;
+  ind.hidden = false;
+  ind.style.height = on.offsetHeight + 'px';
+  ind.style.transform = 'translateY(' + on.offsetTop + 'px)';
+}
+function showPanel(id) {
+  if (dirty && id !== document.querySelector('.panel.is-on').dataset.panel) {
+    const bar = document.getElementById('savebar');
+    bar.classList.remove('is-shake');
+    void bar.offsetWidth;
+    bar.classList.add('is-shake');
+    return;
   }
-
-  function restLiquid(seg) {
-    if (seg._flow) return;
-    const on = seg.querySelector('button[aria-pressed="true"]');
-    const liquid = seg.querySelector('.liquid');
-    const a = liquid.querySelector('.a');
-    const b = liquid.querySelector('.b');
-    const neck = liquid.querySelector('.neck');
-    if (!on) return;
-    liquid.classList.remove('is-goo');
-    setBlob(b, on.offsetLeft, on.offsetWidth, 1);
-    setBlob(a, on.offsetLeft, 0, 0);
-    neck.style.left = '0px';
-    neck.style.width = '0px';
-    neck.style.transform = 'scaleY(0)';
-    neck.style.opacity = '0';
-  }
-
-  function flowLiquid(seg, fromBtn, toBtn, onBreak) {
-    const liquid = seg.querySelector('.liquid');
-    const blobA = liquid.querySelector('.a');
-    const blobB = liquid.querySelector('.b');
-    const neck = liquid.querySelector('.neck');
-    const h = Math.max(22, fromBtn.offsetHeight - 2);
-    const from = { l: fromBtn.offsetLeft, w: fromBtn.offsetWidth, c: fromBtn.offsetLeft + fromBtn.offsetWidth / 2 };
-    const to = { l: toBtn.offsetLeft, w: toBtn.offsetWidth, c: toBtn.offsetLeft + toBtn.offsetWidth / 2 };
-    const dur = reduce ? 1 : 720;
-    const t0 = performance.now();
-    let broke = false;
-    seg._flow = true;
-    liquid.classList.add('is-goo');
-    function frame(now) {
-      const t = Math.min(1, (now - t0) / dur);
-      const pull = Math.min(1, t / 0.42);
-      const pullE = 1 - Math.pow(1 - pull, 3);
-      const dropC = from.c + (to.c - from.c) * pullE;
-      const gap = Math.abs(dropC - from.c);
-      setBlob(blobA, from.l, from.w * (t < 0.5 ? 1 : 1 - (t - 0.5) / 0.5), t < 0.86 ? 1 : 0);
-      const beadW = h * (0.72 + 0.28 * Math.min(1, Math.max(0, (t - 0.5) / 0.5)));
-      const beadLeft = dropC - beadW / 2;
-      if (t < 0.55) setBlob(blobB, beadLeft, beadW, 1);
-      else {
-        const u = (t - 0.55) / 0.45;
-        const settle = 1 - Math.pow(1 - u, 3);
-        const w = beadW + (to.w - beadW) * settle;
-        const left = beadLeft + (to.l - beadLeft) * settle;
-        setBlob(blobB, left, w, 1);
-      }
-      const neckLeft = Math.min(from.c, dropC);
-      neck.style.left = neckLeft + 'px';
-      neck.style.width = gap + 'px';
-      let pinch = 1;
-      if (t < 0.22) pinch = t / 0.22;
-      else if (t < 0.48) pinch = 1 - (t - 0.22) / 0.26;
-      else pinch = 0;
-      neck.style.transform = 'scaleY(' + Math.max(0, pinch) + ')';
-      neck.style.opacity = pinch > 0.04 ? '1' : '0';
-      if (t >= 0.46 && !broke) {
-        broke = true;
-        liquid.classList.remove('is-goo');
-        if (onBreak) onBreak();
-      }
-      if (t < 1) requestAnimationFrame(frame);
-      else {
-        seg._flow = false;
-        restLiquid(seg);
-      }
-    }
-    requestAnimationFrame(frame);
-  }
-
-  function layoutSegs() {
-    document.querySelectorAll('.seg').forEach(restLiquid);
-  }
-
-  function placeNav() {
-    const ind = document.getElementById('navIndicator');
-    const on = document.querySelector('.nav-btn[aria-current="true"]');
-    const nav = document.getElementById('settingsNav');
-    if (!ind || !on || !nav) return;
-    const top = on.offsetTop;
-    ind.hidden = false;
-    ind.style.height = on.offsetHeight + 'px';
-    ind.style.transform = 'translateY(' + top + 'px)';
-  }
-
-  function showPanel(id) {
-    document.querySelectorAll('.nav-btn').forEach(btn => {
-      btn.setAttribute('aria-current', String(btn.dataset.panel === id));
-    });
-    document.querySelectorAll('[data-panel-body]').forEach(panel => {
-      const on = panel.dataset.panelBody === id;
-      panel.classList.toggle('is-on', on);
-      if (on) {
-        panel.classList.remove('is-enter');
-        void panel.offsetWidth;
-        panel.classList.add('is-enter');
-      }
-    });
-    placeNav();
-    requestAnimationFrame(layoutSegs);
-  }
-
-  function setTheme(theme, origin) {
-    const apply = () => { root.dataset.theme = theme; };
-    document.querySelectorAll('[data-theme]').forEach(btn => {
-      if (btn.closest('.seg')) btn.setAttribute('aria-pressed', String(btn.dataset.theme === theme));
-    });
-    const btn = document.getElementById('themeBtn');
-    if (btn) btn.setAttribute('aria-label', theme === 'dark' ? '切换浅色' : '切换深色');
-    if (reduce || !document.startViewTransition) {
-      apply();
-      return;
-    }
-    const x = origin ? origin.x : window.innerWidth - 28;
-    const y = origin ? origin.y : 28;
-    root.style.setProperty('--tx', x + 'px');
-    root.style.setProperty('--ty', y + 'px');
-    document.startViewTransition(apply);
-    markDirty();
-    requestAnimationFrame(layoutSegs);
-  }
-
-  let dirty = false;
-  function markDirty() {
-    dirty = true;
-    document.getElementById('savebar').classList.add('is-on');
-  }
-  function clearDirty() {
-    dirty = false;
-    document.getElementById('savebar').classList.remove('is-on');
-  }
-
-  document.getElementById('settingsNav').addEventListener('click', (e) => {
-    const btn = e.target.closest('.nav-btn');
-    if (btn) showPanel(btn.dataset.panel);
-  });
-
-  document.getElementById('themeBtn').addEventListener('click', (e) => {
-    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
-    setTheme(next, { x: e.clientX, y: e.clientY });
-  });
-
-  document.querySelector('[data-seg="theme"]').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-theme]');
-    if (!btn || btn.getAttribute('aria-pressed') === 'true') return;
-    const seg = btn.closest('.seg');
-    if (seg._flow) return;
-    const from = seg.querySelector('button[aria-pressed="true"]');
-    flowLiquid(seg, from, btn, () => {
-      seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
-      setTheme(btn.dataset.theme, { x: e.clientX, y: e.clientY });
-    });
-  });
-
-  document.querySelector('[data-seg="otp"]').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-otp]');
-    if (!btn || btn.getAttribute('aria-pressed') === 'true') return;
-    const seg = btn.closest('.seg');
-    if (seg._flow) return;
-    const from = seg.querySelector('button[aria-pressed="true"]');
-    flowLiquid(seg, from, btn, () => {
-      seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
-      document.getElementById('otpAi').hidden = btn.dataset.otp !== 'ai';
-      markDirty();
-    });
-  });
-
-  document.getElementById('swatches').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-accent]');
-    if (!btn) return;
-    document.querySelectorAll('.swatch').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
-    btn.classList.remove('is-splash');
-    void btn.offsetWidth;
-    btn.classList.add('is-splash');
-    if (btn.dataset.accent === 'ink') root.removeAttribute('data-accent');
-    else root.dataset.accent = btn.dataset.accent;
-    markDirty();
-  });
-
-  document.querySelectorAll('input[type="range"]').forEach(input => {
-    input.addEventListener('input', () => {
-      const out = document.getElementById(input.dataset.out);
-      const suffix = input.dataset.suffix || '%';
-      if (out) out.textContent = input.value + suffix;
-      const density = Number(document.querySelector('[data-out="densityOut"]').value);
-      const radius = Number(document.querySelector('[data-out="radiusOut"]').value);
-      const dChip = document.getElementById('densityChip');
-      const rChip = document.getElementById('radiusChip');
-      if (dChip) dChip.style.transform = 'scaleY(' + (density / 100).toFixed(3) + ')';
-      if (rChip) rChip.style.borderRadius = radius + 'px';
-      document.querySelectorAll('.card').forEach(card => { card.style.borderRadius = radius + 'px'; });
-      const motion = Number(document.getElementById('motionRange').value) / 100;
-      root.style.setProperty('--spring', motion < 0.05
-        ? 'linear'
-        : 'cubic-bezier(.34, ' + (1 + motion * 0.5).toFixed(2) + ', .45, 1)');
-      markDirty();
-    });
-  });
-
-  document.getElementById('autoUpdate').addEventListener('click', (e) => {
-    const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
-    e.currentTarget.setAttribute('aria-pressed', String(on));
-    markDirty();
-  });
-
-  let pendingRemove = null;
-  const confirmLayer = document.getElementById('confirmLayer');
-
-  function openRemove(row) {
-    pendingRemove = row;
-    const name = row.querySelector('h3').textContent;
-    const mail = row.querySelector('.acct-meta').textContent.replace(' · 当前发信', '');
-    document.getElementById('confirmCopy').textContent = '将删除「' + name + '」里的一封示例邮件。确认后灰幕铺满屏幕，信纸从外缘向中心碎开。';
-    document.getElementById('mailSubject').textContent = name + ' · 待删除的信';
-    document.getElementById('mailFrom').textContent = mail;
-    const rect = row.querySelector('.danger, [data-remove]').getBoundingClientRect();
-    confirmLayer.style.setProperty('--vx', (rect.left + rect.width / 2) + 'px');
-    confirmLayer.style.setProperty('--vy', (rect.top + rect.height / 2) + 'px');
-    confirmLayer.hidden = false;
-    confirmLayer.classList.remove('is-spread', 'is-gone', 'is-mail');
-    requestAnimationFrame(() => confirmLayer.classList.add('is-on'));
-  }
-
-  function closeRemove() {
-    confirmLayer.classList.remove('is-on', 'is-spread', 'is-gone', 'is-mail');
-    setTimeout(() => { confirmLayer.hidden = true; }, 240);
-    pendingRemove = null;
-  }
-
-  function shatterMail() {
-    const card = document.getElementById('mailCard');
-    const r = card.getBoundingClientRect();
-    const cols = 10;
-    const rows = 6;
-    const cx = r.width / 2;
-    const cy = r.height / 2;
-    const maxD = Math.hypot(cx, cy) || 1;
-    card.style.visibility = 'hidden';
-    for (let y = 0; y < rows; y += 1) {
-      for (let x = 0; x < cols; x += 1) {
-        const shard = document.createElement('i');
-        shard.className = 'shard';
-        const w = r.width / cols;
-        const h = r.height / rows;
-        shard.style.left = (r.left + x * w) + 'px';
-        shard.style.top = (r.top + y * h) + 'px';
-        shard.style.width = w + 'px';
-        shard.style.height = h + 'px';
-        const dx = (x + 0.5) * w - cx;
-        const dy = (y + 0.5) * h - cy;
-        const edge = Math.hypot(dx, dy) / maxD;
-        shard.style.transitionDelay = ((1 - edge) * 280) + 'ms';
-        document.body.appendChild(shard);
-        const ang = Math.atan2(dy, dx);
-        const dist = 28 + edge * 150;
-        requestAnimationFrame(() => {
-          shard.style.transform = 'translate(' + (Math.cos(ang) * dist) + 'px,' + (Math.sin(ang) * dist + 36) + 'px) rotate(' + (dx * 0.4) + 'deg)';
-          shard.style.opacity = '0';
-        });
-        setTimeout(() => shard.remove(), 1100);
-      }
-    }
-  }
-
-  document.getElementById('accountList').addEventListener('click', (e) => {
-    const remove = e.target.closest('[data-remove]');
-    if (remove) {
-      openRemove(remove.closest('.row'));
-      return;
-    }
-    const btn = e.target.closest('[data-make-default]');
-    if (!btn) return;
-    document.querySelectorAll('.acct-meta').forEach(p => {
-      p.textContent = p.textContent.replace(' · 当前发信', '');
-    });
-    const row = btn.closest('.row');
-    row.querySelector('.acct-meta').textContent += ' · 当前发信';
-    const avatar = row.querySelector('.avatar');
-    avatar.animate(
-      [{ transform: 'scale(1)' }, { transform: 'scale(1.18) rotate(-8deg)' }, { transform: 'scale(1)' }],
-      { duration: 420, easing: 'cubic-bezier(.34,1.4,.45,1)' }
-    );
-    btn.replaceWith(Object.assign(document.createElement('button'), {
-      className: 'danger', type: 'button', textContent: '移除'
-    }));
-    const made = row.querySelector('.danger');
-    made.dataset.remove = '';
-    markDirty();
-  });
-
-  document.getElementById('confirmCancel').addEventListener('click', closeRemove);
-  document.getElementById('confirmOk').addEventListener('click', () => {
-    const layer = confirmLayer;
-    layer.classList.add('is-spread', 'is-gone', 'is-mail');
-    setTimeout(shatterMail, 420);
-    setTimeout(() => {
-      if (pendingRemove) pendingRemove.remove();
-      document.getElementById('mailCard').style.visibility = '';
-      closeRemove();
-    }, 1200);
-  });
-
-  document.getElementById('addAccountBtn').addEventListener('click', () => {
-    const row = document.createElement('div');
-    row.className = 'row';
-    row.innerHTML = '<div class="account"><span class="avatar">新</span><div><h3>新邮箱</h3><p class="acct-meta">new@example.com</p></div></div><button class="danger" type="button" data-remove>移除</button>';
-    row.style.animation = 'rise 420ms cubic-bezier(.16,1,.3,1) both';
-    document.getElementById('accountList').appendChild(row);
-    markDirty();
-  });
-
-  document.getElementById('checkBtn').addEventListener('click', () => {
-    const btn = document.getElementById('checkBtn');
-    const el = document.getElementById('updateStatus');
-    btn.disabled = true;
-    btn.textContent = '对照中';
-    el.textContent = '正在对照 GitHub Release…';
-    btn.animate(
-      [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0.86)' }, { transform: 'scaleX(1)' }],
-      { duration: 700, easing: 'ease-in-out' }
-    );
-    setTimeout(() => {
-      btn.disabled = false;
-      btn.textContent = '已是最新';
-      el.textContent = '已是当前渠道里最新的可安装版本。';
-    }, 700);
-  });
-
-  document.getElementById('saveBtn').addEventListener('click', () => {
-    const btn = document.getElementById('saveBtn');
-    btn.textContent = '已保存';
-    clearDirty();
-    setTimeout(() => { btn.textContent = '保存'; }, 900);
-  });
-  document.getElementById('discardBtn').addEventListener('click', () => {
-    root.dataset.theme = 'light';
-    root.removeAttribute('data-accent');
-    document.querySelectorAll('.swatch').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.accent === 'ink')));
-    setTheme('light', { x: window.innerWidth - 28, y: 28 });
-    clearDirty();
-  });
-
-  window.addEventListener('resize', () => { placeNav(); layoutSegs(); });
+  document.querySelectorAll('.nav-btn').forEach(b => b.setAttribute('aria-current', String(b.dataset.panel === id)));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('is-on', p.dataset.panel === id));
   placeNav();
-  layoutSegs();
+  requestAnimationFrame(restAll);
+}
+document.getElementById('nav').addEventListener('click', e => {
+  const b = e.target.closest('.nav-btn');
+  if (b) showPanel(b.dataset.panel);
+});
+
+function setBlob(el, left, width, opacity) {
+  el.style.left = left + 'px';
+  el.style.width = Math.max(0, width) + 'px';
+  el.style.opacity = opacity;
+}
+function restSeg(seg) {
+  if (seg._flow) return;
+  const on = seg.querySelector('button[aria-pressed="true"]');
+  const liquid = seg.querySelector('.liquid');
+  liquid.classList.remove('is-goo');
+  setBlob(liquid.querySelector('.b'), on.offsetLeft, on.offsetWidth, 1);
+  setBlob(liquid.querySelector('.a'), on.offsetLeft, 0, 0);
+  const neck = liquid.querySelector('.neck');
+  neck.style.width = '0px';
+  neck.style.transform = 'scaleY(0)';
+  neck.style.opacity = '0';
+}
+function restAll() { document.querySelectorAll('.seg').forEach(restSeg); }
+
+function flow(seg, from, to, done) {
+  const liquid = seg.querySelector('.liquid');
+  const A = liquid.querySelector('.a');
+  const B = liquid.querySelector('.b');
+  const neck = liquid.querySelector('.neck');
+  const h = Math.max(20, from.offsetHeight - 4);
+  const f = { l: from.offsetLeft, w: from.offsetWidth, c: from.offsetLeft + from.offsetWidth / 2 };
+  const t = { l: to.offsetLeft, w: to.offsetWidth, c: to.offsetLeft + to.offsetWidth / 2 };
+  const dur = reduce ? 1 : 760;
+  const t0 = performance.now();
+  let broke = false;
+  seg._flow = true;
+  function frame(now) {
+    const u = Math.min(1, (now - t0) / dur);
+    const pull = 1 - Math.pow(1 - Math.min(1, u / 0.4), 3);
+    const dropC = f.c + (t.c - f.c) * pull;
+    const gap = Math.abs(dropC - f.c);
+    const pinch = u < 0.18 ? u / 0.18 : u < 0.42 ? 1 - (u - 0.18) / 0.24 : 0;
+    liquid.classList.toggle('is-goo', pinch > 0.08);
+    setBlob(A, f.l, f.w * (u < 0.42 ? 1 : Math.max(0, 1 - (u - 0.42) / 0.4)), u < 0.82 ? 1 : 0);
+    let bw = h;
+    let bl = dropC - h / 2;
+    if (u > 0.42) {
+      const s = Math.min(1, (u - 0.42) / 0.58);
+      const e = 1 - Math.pow(1 - s, 3);
+      bw = h + (t.w - h) * e;
+      bl = (dropC - h / 2) + (t.l - (dropC - h / 2)) * e;
+    }
+    setBlob(B, bl, bw, 1);
+    const left = Math.min(f.c, dropC);
+    neck.style.left = left + 'px';
+    neck.style.width = (pinch > 0.02 ? gap : 0) + 'px';
+    neck.style.transform = 'scaleY(' + pinch + ')';
+    neck.style.opacity = pinch > 0.05 ? '1' : '0';
+    if (u >= 0.42 && !broke) { broke = true; if (done) done(); }
+    if (u < 1) requestAnimationFrame(frame);
+    else { seg._flow = false; restSeg(seg); }
+  }
+  requestAnimationFrame(frame);
+}
+
+function setTheme(theme, x, y) {
+  const apply = () => { root.dataset.theme = theme; };
+  document.getElementById('themeBtn').textContent = theme === 'dark' ? '昼' : '夜';
+  if (reduce || !document.startViewTransition) { apply(); return; }
+  root.style.setProperty('--tx', x + 'px');
+  root.style.setProperty('--ty', y + 'px');
+  document.startViewTransition(apply);
+}
+
+document.getElementById('themeBtn').addEventListener('click', e => {
+  setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark', e.clientX, e.clientY);
+});
+document.querySelector('[data-seg="theme"]').addEventListener('click', e => {
+  const btn = e.target.closest('[data-theme]');
+  const seg = btn && btn.closest('.seg');
+  if (!btn || btn.getAttribute('aria-pressed') === 'true' || seg._flow) return;
+  const from = seg.querySelector('button[aria-pressed="true"]');
+  flow(seg, from, btn, () => {
+    seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    setTheme(btn.dataset.theme, e.clientX, e.clientY);
+    markDirty();
+  });
+});
+document.querySelector('[data-seg="otp"]').addEventListener('click', e => {
+  const btn = e.target.closest('[data-otp]');
+  const seg = btn && btn.closest('.seg');
+  if (!btn || btn.getAttribute('aria-pressed') === 'true' || seg._flow) return;
+  const from = seg.querySelector('button[aria-pressed="true"]');
+  flow(seg, from, btn, () => {
+    seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    document.getElementById('otpAi').hidden = btn.dataset.otp !== 'ai';
+    markDirty();
+  });
+});
+
+document.getElementById('swatches').addEventListener('click', e => {
+  const btn = e.target.closest('[data-accent]');
+  if (!btn) return;
+  document.querySelectorAll('.swatch').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+  btn.classList.remove('is-ring'); void btn.offsetWidth; btn.classList.add('is-ring');
+  if (btn.dataset.accent === 'ink') root.removeAttribute('data-accent');
+  else root.dataset.accent = btn.dataset.accent;
+  markDirty();
+});
+document.querySelectorAll('input[type="range"]').forEach(input => {
+  input.addEventListener('input', () => {
+    const suffix = input.dataset.suffix || '%';
+    document.getElementById(input.dataset.out).textContent = input.value + suffix;
+    const d = Number(document.querySelector('[data-out="dOut"]').value) / 100;
+    const r = document.querySelector('[data-out="rOut"]').value + 'px';
+    document.getElementById('dChip').style.transform = 'scaleY(' + d + ')';
+    document.getElementById('rChip').style.borderRadius = r;
+    document.querySelectorAll('.card').forEach(c => { c.style.borderRadius = r; });
+    markDirty();
+  });
+});
+document.getElementById('auto').addEventListener('click', e => {
+  const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+  e.currentTarget.setAttribute('aria-pressed', String(on));
+  markDirty();
+});
+
+const veil = document.getElementById('veil');
+const dialog = document.getElementById('dialog');
+function openDialog(row) {
+  pendingRow = row;
+  const name = row.querySelector('h3').textContent;
+  document.getElementById('dlgCopy').textContent = '将移除「' + name + '」。灰色从这张框的四边铺开，这一行再从外圈裂向中心。';
+  dialog.hidden = false;
+  dialog.classList.remove('is-leave');
+  const r = row.getBoundingClientRect();
+  dialog.style.left = Math.max(16, Math.min(r.left, innerWidth - 376)) + 'px';
+  dialog.style.top = Math.max(16, r.bottom + 8) + 'px';
+}
+function closeDialog() {
+  dialog.hidden = true;
+  veil.hidden = true;
+  pendingRow = null;
+}
+document.getElementById('accounts').addEventListener('click', e => {
+  const rm = e.target.closest('[data-remove]');
+  if (rm) { openDialog(rm.closest('.row')); return; }
+  const btn = e.target.closest('[data-default]');
+  if (!btn) return;
+  document.querySelectorAll('.acct').forEach(p => { p.textContent = p.textContent.replace(' · 当前发信', ''); });
+  const row = btn.closest('.row');
+  row.querySelector('.acct').textContent += ' · 当前发信';
+  row.querySelector('.avatar').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], { duration: 380, easing: 'cubic-bezier(.34,1.4,.45,1)' });
+  const danger = document.createElement('button');
+  danger.className = 'danger';
+  danger.type = 'button';
+  danger.dataset.remove = '';
+  danger.textContent = '移除';
+  btn.replaceWith(danger);
+  markDirty();
+});
+document.getElementById('dlgNo').addEventListener('click', closeDialog);
+document.getElementById('dlgYes').addEventListener('click', () => {
+  const row = pendingRow;
+  if (!row) return;
+  const rowRect = row.getBoundingClientRect();
+  const box = dialog.getBoundingClientRect();
+  const top = box.top, right = innerWidth - box.right, bottom = innerHeight - box.bottom, left = box.left;
+  veil.hidden = false;
+  veil.style.transition = 'none';
+  veil.style.clipPath = 'inset(' + top + 'px ' + right + 'px ' + bottom + 'px ' + left + 'px)';
+  requestAnimationFrame(() => {
+    veil.style.transition = 'clip-path 640ms cubic-bezier(.65,0,.35,1)';
+    veil.style.clipPath = 'inset(0)';
+  });
+  dialog.classList.add('is-leave');
+  setTimeout(() => { dialog.hidden = true; shatterRow(row, rowRect); }, 660);
+});
+
+function shatterRow(row, rect) {
+  row.style.visibility = 'hidden';
+  const cols = 8, rowsN = 2;
+  const cw = rect.width / cols, ch = rect.height / rowsN;
+  const cx = rect.width / 2, cy = rect.height / 2;
+  const max = Math.hypot(cx, cy) || 1;
+  const shards = [];
+  for (let y = 0; y < rowsN; y++) {
+    for (let x = 0; x < cols; x++) {
+      const shard = document.createElement('div');
+      shard.className = 'shard';
+      shard.style.left = (rect.left + x * cw) + 'px';
+      shard.style.top = (rect.top + y * ch) + 'px';
+      shard.style.width = cw + 'px';
+      shard.style.height = ch + 'px';
+      const clone = row.cloneNode(true);
+      clone.style.visibility = 'visible';
+      clone.style.position = 'absolute';
+      clone.style.left = (-x * cw) + 'px';
+      clone.style.top = (-y * ch) + 'px';
+      clone.style.width = rect.width + 'px';
+      clone.style.height = rect.height + 'px';
+      clone.style.margin = '0';
+      shard.appendChild(clone);
+      document.body.appendChild(shard);
+      const dx = (x + 0.5) * cw - cx;
+      const dy = (y + 0.5) * ch - cy;
+      const edge = Math.hypot(dx, dy) / max;
+      const delay = (1 - edge) * 380;
+      shards.push(shard);
+      setTimeout(() => {
+        shard.style.transition = 'transform 520ms cubic-bezier(.5,0,.8,.4), opacity 520ms linear';
+        shard.style.transform = 'translate(' + (-dx * 0.45) + 'px,' + (-dy * 0.45) + 'px) scale(.72)';
+        shard.style.opacity = '0';
+      }, delay);
+    }
+  }
+  setTimeout(() => {
+    shards.forEach(s => s.remove());
+    row.remove();
+    veil.style.clipPath = 'inset(0)';
+    veil.style.transition = 'opacity 280ms ease';
+    veil.style.opacity = '0';
+    setTimeout(() => { veil.hidden = true; veil.style.opacity = ''; veil.style.clipPath = ''; pendingRow = null; }, 300);
+  }, 1100);
+}
+
+document.getElementById('addBtn').addEventListener('click', () => {
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.innerHTML = '<div class="account"><span class="avatar">新</span><div><h3>新邮箱</h3><p class="acct">new@example.com</p></div></div><button class="danger" type="button" data-remove>移除</button>';
+  document.getElementById('accounts').appendChild(row);
+  markDirty();
+});
+document.getElementById('checkBtn').addEventListener('click', () => {
+  const btn = document.getElementById('checkBtn');
+  const prev = btn.getBoundingClientRect();
+  btn.textContent = '';
+  btn.style.width = prev.height + 'px';
+  btn.style.height = prev.height + 'px';
+  btn.style.borderRadius = '999px';
+  document.getElementById('upd').textContent = '正在对照发布列表…';
+  setTimeout(() => {
+    btn.style.width = '';
+    btn.style.height = '';
+    btn.textContent = '已是最新';
+    document.getElementById('upd').textContent = 'v1.3.0-rc.10 · 已是当前渠道最新';
+  }, 700);
+});
+document.getElementById('saveBtn').addEventListener('click', () => {
+  document.getElementById('saveText').textContent = '已保存';
+  setTimeout(clearDirty, 500);
+});
+document.getElementById('discardBtn').addEventListener('click', () => {
+  root.dataset.theme = 'light';
+  root.removeAttribute('data-accent');
+  clearDirty();
+});
+window.addEventListener('resize', () => { placeNav(); restAll(); });
+placeNav();
+restAll();
 </script>
 </body>
 </html>
