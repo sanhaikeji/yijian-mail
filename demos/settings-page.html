@@ -97,16 +97,13 @@ input[type="text"], input[type="url"], input[type="password"] { width: min(260px
 @keyframes shake { 25%, 75% { transform: translateX(-5px); } 50% { transform: translateX(5px); } }
 .savebar button { border: 0; border-radius: 999px; padding: 7px 12px; background: var(--bg); color: var(--fg); }
 .theme-btn { position: fixed; top: 14px; right: 16px; z-index: 5; width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); }
-.mote {
+.flake {
   position: fixed;
-  z-index: 33;
-  width: 4px;
-  height: 3px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--fg-3) 70%, var(--surface));
-  opacity: .7;
+  z-index: 40;
+  overflow: hidden;
   pointer-events: none;
-  transition: transform 780ms cubic-bezier(.2, .75, .2, 1), opacity 780ms linear;
+  background: var(--surface);
+  border-radius: 2px;
 }
 .dialog { position: fixed; z-index: 31; width: min(360px, calc(100vw - 32px)); padding: 18px; border-radius: 16px; background: var(--surface); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 24px 60px -28px #000; }
 .dialog h3 { margin: 0 0 6px; font-size: 16px; }
@@ -201,7 +198,7 @@ input[type="text"], input[type="url"], input[type="password"] { width: min(260px
       </section>
       <section class="panel" data-panel="accounts">
         <h2>邮箱</h2>
-        <p class="lead">移除先出整块确认框。确认后只有少量碎屑被吹到屏幕边缘，这一行邮箱仍按原色从外向内裂开。</p>
+        <p class="lead">确认之后，对话框自己按纸色飘散。只有最外圈的几片会飘到屏幕边缘，屏幕不会铺灰。</p>
         <div class="card" id="accounts">
           <div class="row">
             <div class="account"><span class="avatar">邮</span><div><h3>工作邮箱</h3><p class="acct">you@example.com · 当前发信</p></div></div>
@@ -228,7 +225,7 @@ input[type="text"], input[type="url"], input[type="password"] { width: min(260px
 </div>
 <div id="dialog" class="dialog" hidden role="alertdialog" aria-labelledby="dlgTitle">
   <h3 id="dlgTitle">移除这个邮箱？</h3>
-  <p id="dlgCopy">确认后，只有一点碎屑会被吹到屏幕边缘。这一行邮箱留在原地，从外圈往中心裂开。</p>
+  <p id="dlgCopy">确认后，这张框会按现在的纸色飘散开。只有外圈几片飘得远，中间的字就近散掉。</p>
   <div class="acts"><button class="ghost" type="button" id="dlgNo">取消</button><button class="danger" type="button" id="dlgYes">确认删除</button></div>
 </div>
 <script>
@@ -384,7 +381,7 @@ const dialog = document.getElementById('dialog');
 function openDialog(row) {
   pendingRow = row;
   const name = row.querySelector('h3').textContent;
-  document.getElementById('dlgCopy').textContent = '将移除「' + name + '」。只有一点碎屑会被吹到边缘，这一行留在原地从外圈裂向中心。';
+  document.getElementById('dlgCopy').textContent = '将移除「' + name + '」。这张框会按纸色飘散，只有外圈几片飘到边缘。';
   dialog.hidden = false;
   dialog.classList.remove('is-leave');
   const r = row.getBoundingClientRect();
@@ -417,33 +414,58 @@ document.getElementById('dlgYes').addEventListener('click', () => {
   const row = pendingRow;
   if (!row) return;
   const rowRect = row.getBoundingClientRect();
-  const box = dialog.getBoundingClientRect();
-  blowDust(box);
-  dialog.classList.add('is-leave');
-  setTimeout(() => { dialog.hidden = true; shatterRow(row, rowRect); }, 180);
+  scatterDialog();
+  setTimeout(() => shatterRow(row, rowRect), 280);
 });
 
-function blowDust(box) {
-  const spots = [
-    [box.left + box.width * 0.2, box.top, innerWidth * 0.15, 6],
-    [box.right - 8, box.top + box.height * 0.35, innerWidth - 8, box.top],
-    [box.left + box.width * 0.7, box.bottom, innerWidth * 0.8, innerHeight - 8],
-    [box.left, box.top + box.height * 0.6, 6, innerHeight * 0.7]
-  ];
-  spots.forEach((spot, i) => {
-    const mote = document.createElement('i');
-    mote.className = 'mote';
-    mote.style.left = spot[0] + 'px';
-    mote.style.top = spot[1] + 'px';
-    document.body.appendChild(mote);
-    const dx = spot[2] - spot[0];
-    const dy = spot[3] - spot[1];
-    setTimeout(() => {
-      mote.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-      mote.style.opacity = '0';
-    }, 40 + i * 30);
-    setTimeout(() => mote.remove(), 900);
-  });
+function scatterDialog() {
+  const rect = dialog.getBoundingClientRect();
+  const cols = 5;
+  const rowsN = 4;
+  const cw = rect.width / cols;
+  const ch = rect.height / rowsN;
+  const cx = rect.width / 2;
+  const cy = rect.height / 2;
+  const max = Math.hypot(cx, cy) || 1;
+  dialog.style.visibility = 'hidden';
+  const flakes = [];
+  for (let y = 0; y < rowsN; y++) {
+    for (let x = 0; x < cols; x++) {
+      const flake = document.createElement('div');
+      flake.className = 'flake';
+      flake.style.left = (rect.left + x * cw) + 'px';
+      flake.style.top = (rect.top + y * ch) + 'px';
+      flake.style.width = (cw + 1) + 'px';
+      flake.style.height = (ch + 1) + 'px';
+      const clone = dialog.cloneNode(true);
+      clone.hidden = false;
+      clone.style.visibility = 'visible';
+      clone.style.position = 'absolute';
+      clone.style.left = (-x * cw) + 'px';
+      clone.style.top = (-y * ch) + 'px';
+      clone.style.margin = '0';
+      clone.style.width = rect.width + 'px';
+      clone.style.boxShadow = 'none';
+      flake.appendChild(clone);
+      document.body.appendChild(flake);
+      flakes.push(flake);
+      const dx = (x + 0.5) * cw - cx;
+      const dy = (y + 0.5) * ch - cy;
+      const edge = Math.hypot(dx, dy) / max;
+      const ang = Math.atan2(dy, dx);
+      const reach = edge > 0.86 ? Math.min(innerWidth, innerHeight) * 0.42 : 18 + edge * 36;
+      setTimeout(() => {
+        flake.style.transition = 'transform 900ms cubic-bezier(.2,.7,.2,1), opacity 900ms linear';
+        flake.style.transform = 'translate(' + (Math.cos(ang) * reach) + 'px,' + (Math.sin(ang) * reach - 12) + 'px) rotate(' + (dx * 0.15) + 'deg)';
+        flake.style.opacity = '0';
+      }, (1 - edge) * 80);
+    }
+  }
+  setTimeout(() => {
+    flakes.forEach(f => f.remove());
+    dialog.hidden = true;
+    dialog.style.visibility = '';
+  }, 1100);
 }
 
 function shatterRow(row, rect) {
