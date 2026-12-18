@@ -129,6 +129,18 @@ fn parse_version_full(raw: &str) -> Option<ParsedVersion> {
     })
 }
 
+fn cmp_prerelease_ident(a: &str, b: &str) -> std::cmp::Ordering {
+    let a_num = a.parse::<u32>().ok();
+    let b_num = b.parse::<u32>().ok();
+    match (a_num, b_num) {
+        (Some(an), Some(bn)) => an.cmp(&bn),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => a.cmp(b),
+    }
+}
+
+/// Semver-style prerelease compare (`rc.10` > `rc.9`, release > any prerelease).
 fn cmp_prerelease(a: &str, b: &str) -> std::cmp::Ordering {
     if a.is_empty() && b.is_empty() {
         return std::cmp::Ordering::Equal;
@@ -139,7 +151,21 @@ fn cmp_prerelease(a: &str, b: &str) -> std::cmp::Ordering {
     if b.is_empty() {
         return std::cmp::Ordering::Less;
     }
-    a.cmp(b)
+    let mut ai = a.split('.');
+    let mut bi = b.split('.');
+    loop {
+        match (ai.next(), bi.next()) {
+            (None, None) => return std::cmp::Ordering::Equal,
+            (None, Some(_)) => return std::cmp::Ordering::Less,
+            (Some(_), None) => return std::cmp::Ordering::Greater,
+            (Some(x), Some(y)) => {
+                let ord = cmp_prerelease_ident(x, y);
+                if ord != std::cmp::Ordering::Equal {
+                    return ord;
+                }
+            }
+        }
+    }
 }
 
 pub fn version_gt(latest: &str, current: &str) -> bool {
@@ -544,8 +570,13 @@ fn write_staged_update(staged: &StagedUpdate) -> Result<(), String> {
 }
 
 pub fn clear_staged_update() -> Result<(), String> {
-    if let Ok(path) = manifest_path() {
-        let _ = fs::remove_file(path);
+    if let Ok(manifest) = manifest_path() {
+        if let Ok(raw) = fs::read_to_string(&manifest) {
+            if let Ok(staged) = serde_json::from_str::<StagedUpdate>(&raw) {
+                let _ = fs::remove_file(&staged.path);
+            }
+        }
+        let _ = fs::remove_file(manifest);
     }
     Ok(())
 }
@@ -596,6 +627,9 @@ where
     let dir = updates_dir()?;
     let file_name = format!("yijian-mail-{ver}{}", extension_for_platform());
     let dest = dir.join(&file_name);
+    if dest.is_file() {
+        let _ = fs::remove_file(&dest);
+    }
 
     let agent = format!("yijian-mail/{}", env!("CARGO_PKG_VERSION"));
     let response = github_http()
@@ -740,6 +774,8 @@ mod tests {
     fn version_gt_handles_rc() {
         assert!(version_gt("1.3.0-rc.3", "1.2.29"));
         assert!(!version_gt("1.2.29", "1.3.0-rc.3"));
+        assert!(version_gt("1.3.0-rc.10", "1.3.0-rc.9"));
+        assert!(!version_gt("1.3.0-rc.9", "1.3.0-rc.10"));
     }
 
     #[test]

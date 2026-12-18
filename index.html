@@ -2157,6 +2157,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
     updateProgressPollTimer = setInterval(async () => {
       try {
         const p = await inv('get_update_download_progress');
+        if (p && p.error) {
+          setUpdateDownloadError(p.error);
+          stopUpdateProgressPoll();
+          return;
+        }
         if (p && p.active) {
           setUpdateDownloadProgress(
             Number(p.received) || 0,
@@ -2320,9 +2325,12 @@ html[data-theme="dark"] .icon-moon { display: none; }
       const p = (e && e.payload) != null ? e.payload : (e || {});
       setUpdateDownloadError(p.message || '下载失败');
     };
-    const onComplete = () => {
+    const onComplete = async () => {
       stopUpdateProgressPoll();
       clearUpdateDownloadError();
+      try {
+        await pullStagedUpdateStatus();
+      } catch (_) { /* ignore */ }
       if (!silentUpdateDownloadBusy) resetUpdateDownloadUi();
       else {
         hideUpdateDownloadProgress();
@@ -2428,9 +2436,13 @@ html[data-theme="dark"] .icon-moon { display: none; }
     pendingUpdate = info;
     const dismissed = localStorage.getItem(UPDATE_DISMISS_KEY);
     if (dismissed === info.latest) {
+      fillUpdatePopover(info);
+      if (updateStagedReady || updateDownloadActive || silentUpdateDownloadBusy) {
+        refreshStagedUpdateUi();
+        return;
+      }
       if (prefs.autoUpdate !== false && tauriInvokeFn() && info.downloadUrl) {
         showUpdateRailBadge(info.latest, { highlight: false });
-        fillUpdatePopover(info);
         refreshStagedUpdateUi();
         return;
       }
@@ -2532,7 +2544,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
               return;
             }
             const st = await inv('get_staged_update_status');
-            if (st && st.ready) finish(() => resolve(st));
+            if (st && st.ready) {
+              updateStagedReady = true;
+              finish(() => resolve(st));
+            }
           })
           .catch((err) => finish(() => reject(err)));
       }, 120);
@@ -2776,16 +2791,40 @@ html[data-theme="dark"] .icon-moon { display: none; }
     return { major, minor, patch, pre };
   }
 
+  function cmpPrereleaseIdent(x, y) {
+    const xn = /^\d+$/.test(x) ? Number(x) : NaN;
+    const yn = /^\d+$/.test(y) ? Number(y) : NaN;
+    if (!Number.isNaN(xn) && !Number.isNaN(yn)) return xn > yn ? 1 : xn < yn ? -1 : 0;
+    if (!Number.isNaN(xn)) return -1;
+    if (!Number.isNaN(yn)) return 1;
+    return x > y ? 1 : x < y ? -1 : 0;
+  }
+
+  function cmpPrerelease(a, b) {
+    if (!a && !b) return 0;
+    if (!a) return 1;
+    if (!b) return -1;
+    const as = a.split('.');
+    const bs = b.split('.');
+    const n = Math.max(as.length, bs.length);
+    for (let i = 0; i < n; i += 1) {
+      const x = as[i];
+      const y = bs[i];
+      if (x == null) return -1;
+      if (y == null) return 1;
+      const c = cmpPrereleaseIdent(x, y);
+      if (c !== 0) return c;
+    }
+    return 0;
+  }
+
   function versionGreater(latest, current) {
     const a = parseSemverFull(latest);
     const b = parseSemverFull(current);
     if (a.major !== b.major) return a.major > b.major;
     if (a.minor !== b.minor) return a.minor > b.minor;
     if (a.patch !== b.patch) return a.patch > b.patch;
-    if (!a.pre && !b.pre) return false;
-    if (!a.pre) return true;
-    if (!b.pre) return false;
-    return a.pre > b.pre;
+    return cmpPrerelease(a.pre, b.pre) > 0;
   }
 
   function releaseChannelMeta(tag) {
@@ -2818,6 +2857,26 @@ html[data-theme="dark"] .icon-moon { display: none; }
     return pick((n) => n.toLowerCase().endsWith('.deb'));
   }
 
+  function pickGithubReleaseAsset(assets, debVariant) {
+    const list = Array.isArray(assets) ? assets : [];
+    const pick = (pred) => {
+      const hit = list.find((a) => pred(String(a.name || '')));
+      return hit && hit.browser_download_url
+        ? { downloadUrl: hit.browser_download_url, downloadSize: hit.size || null }
+        : null;
+    };
+    const ua = navigator.userAgent || '';
+    if (/Windows/i.test(ua)) {
+      const setup = pick((n) => {
+        const lower = n.toLowerCase();
+        return lower.includes('setup') && lower.endsWith('.exe');
+      });
+      if (setup) return setup;
+      return pick((n) => n.toLowerCase().endsWith('.exe'));
+    }
+    return pickGithubDebAsset(list, debVariant);
+  }
+
   async function fetchReleaseCatalogViaGithubApi() {
     const current = (await readAppVersion()) || '';
     const currentNorm = current.replace(/^[vV]/, '');
@@ -2843,7 +2902,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       if (rel.draft) continue;
       const tag = rel.tag_name || '';
       const version = tag.replace(/^[vV]/, '');
-      const picked = pickGithubDebAsset(rel.assets, debVariant);
+      const picked = pickGithubReleaseAsset(rel.assets, debVariant);
       const newer = versionGreater(version, currentNorm);
       const { channel, channelLabel } = releaseChannelMeta(tag);
       releases.push({
@@ -3070,13 +3129,32 @@ html[data-theme="dark"] .icon-moon { display: none; }
       localStorage.setItem(UPDATE_DISMISS_KEY, pendingUpdate.latest);
     }
     closeUpdateCatalog();
+    if (updateStagedReady || updateDownloadActive || silentUpdateDownloadBusy) {
+      refreshStagedUpdateUi();
+      return;
+    }
     hideUpdateRail();
   }
 
   function bindUpdateUi() {
     const updateBtn = $('#updateBtn');
     if (updateBtn) {
-      updateBtn.addEventListener('click', () => openUpdateCatalog());
+      updateBtn.addEventListener('click', () => {
+        openUpdateCatalog();
+        if (updateDownloadActive || silentUpdateDownloadBusy) {
+          const inv = tauriInvokeFn();
+          if (inv) {
+            inv('get_update_download_progress').then((p) => {
+              if (p && !p.error) {
+                setUpdateDownloadProgress(
+                  Number(p.received) || 0,
+                  p.total != null ? Number(p.total) : null,
+                );
+              }
+            }).catch(() => {});
+          }
+        }
+      });
     }
     $('#updatePopClose')?.addEventListener('click', closeUpdateCatalog);
     $('#updateCatalogRefresh')?.addEventListener('click', () => {
