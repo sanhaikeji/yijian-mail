@@ -43,7 +43,7 @@ button { cursor: pointer; }
 .gl { margin: 12px 10px 4px; font-size: 11px; letter-spacing: .08em; color: var(--fg-3); }
 .nav-btn { position: relative; z-index: 1; border: 0; background: transparent; text-align: left; border-radius: 10px; padding: 9px 12px; color: var(--fg-2); }
 .nav-btn[aria-current="true"] { color: var(--fg); font-weight: 680; }
-.nav-ind { position: absolute; left: 12px; right: 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, var(--surface-2)); z-index: 0; transition: transform 420ms var(--spring), height 420ms var(--spring); }
+.nav-ind { position: absolute; top: 0; left: 0; width: 0; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, var(--surface-2)); z-index: 0; pointer-events: none; transition: transform 420ms var(--spring), height 420ms var(--spring), width 420ms var(--spring); }
 .body { overflow: auto; padding: 28px 36px 96px; }
 .panel { display: none; max-width: 720px; }
 .panel.is-on { display: block; }
@@ -247,10 +247,15 @@ function clearDirty() {
 function placeNav() {
   const on = document.querySelector('.nav-btn[aria-current="true"]');
   const ind = document.getElementById('navInd');
-  if (!on) return;
+  const nav = document.getElementById('nav');
+  if (!on || !ind || !nav) return;
+  const navBox = nav.getBoundingClientRect();
+  const box = on.getBoundingClientRect();
   ind.hidden = false;
-  ind.style.height = on.offsetHeight + 'px';
-  ind.style.transform = 'translateY(' + on.offsetTop + 'px)';
+  ind.style.left = (box.left - navBox.left) + 'px';
+  ind.style.width = box.width + 'px';
+  ind.style.height = box.height + 'px';
+  ind.style.transform = 'translateY(' + (box.top - navBox.top) + 'px)';
 }
 function showPanel(id) {
   if (dirty && id !== document.querySelector('.panel.is-on').dataset.panel) {
@@ -554,7 +559,7 @@ document.getElementById('discardBtn').addEventListener('click', () => {
   clearDirty();
 });
 window.addEventListener('resize', () => { placeNav(); restAll(); });
-placeNav();
+requestAnimationFrame(() => requestAnimationFrame(placeNav));
 restAll();
 </script>
 </body>
