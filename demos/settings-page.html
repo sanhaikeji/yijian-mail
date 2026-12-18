@@ -452,11 +452,21 @@ function scatterDialog() {
       const dx = (x + 0.5) * cw - cx;
       const dy = (y + 0.5) * ch - cy;
       const edge = Math.hypot(dx, dy) / max;
-      const ang = Math.atan2(dy, dx);
-      const reach = edge > 0.86 ? Math.min(innerWidth, innerHeight) * 0.42 : 18 + edge * 36;
+      const ang = Math.atan2(dy, dx) || (x < cols / 2 ? Math.PI : 0);
+      const vx = Math.cos(ang);
+      const vy = Math.sin(ang);
+      const px = rect.left + (x + 0.5) * cw;
+      const py = rect.top + (y + 0.5) * ch;
+      let travel = Infinity;
+      if (vx > 0.02) travel = Math.min(travel, (innerWidth - px) / vx);
+      else if (vx < -0.02) travel = Math.min(travel, (0 - px) / vx);
+      if (vy > 0.02) travel = Math.min(travel, (innerHeight - py) / vy);
+      else if (vy < -0.02) travel = Math.min(travel, (0 - py) / vy);
+      if (!Number.isFinite(travel)) travel = Math.max(innerWidth, innerHeight);
+      travel += 36;
       setTimeout(() => {
         flake.style.transition = 'transform 280ms cubic-bezier(.2,.8,.2,1), opacity 280ms linear';
-        flake.style.transform = 'translate(' + (Math.cos(ang) * reach) + 'px,' + (Math.sin(ang) * reach - 8) + 'px) rotate(' + (dx * 0.2) + 'deg)';
+        flake.style.transform = 'translate(' + (vx * travel) + 'px,' + (vy * travel) + 'px) rotate(' + (dx * 0.2) + 'deg)';
         flake.style.opacity = '0';
       }, (1 - edge) * 28);
     }
