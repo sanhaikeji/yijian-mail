@@ -415,13 +415,13 @@ document.getElementById('dlgYes').addEventListener('click', () => {
   if (!row) return;
   const rowRect = row.getBoundingClientRect();
   scatterDialog();
-  setTimeout(() => shatterRow(row, rowRect), 280);
+  setTimeout(() => shatterRow(row, rowRect), 90);
 });
 
 function scatterDialog() {
   const rect = dialog.getBoundingClientRect();
-  const cols = 5;
-  const rowsN = 4;
+  const cols = 12;
+  const rowsN = 8;
   const cw = rect.width / cols;
   const ch = rect.height / rowsN;
   const cx = rect.width / 2;
@@ -455,22 +455,22 @@ function scatterDialog() {
       const ang = Math.atan2(dy, dx);
       const reach = edge > 0.86 ? Math.min(innerWidth, innerHeight) * 0.42 : 18 + edge * 36;
       setTimeout(() => {
-        flake.style.transition = 'transform 900ms cubic-bezier(.2,.7,.2,1), opacity 900ms linear';
-        flake.style.transform = 'translate(' + (Math.cos(ang) * reach) + 'px,' + (Math.sin(ang) * reach - 12) + 'px) rotate(' + (dx * 0.15) + 'deg)';
+        flake.style.transition = 'transform 280ms cubic-bezier(.2,.8,.2,1), opacity 280ms linear';
+        flake.style.transform = 'translate(' + (Math.cos(ang) * reach) + 'px,' + (Math.sin(ang) * reach - 8) + 'px) rotate(' + (dx * 0.2) + 'deg)';
         flake.style.opacity = '0';
-      }, (1 - edge) * 80);
+      }, (1 - edge) * 28);
     }
   }
   setTimeout(() => {
     flakes.forEach(f => f.remove());
     dialog.hidden = true;
     dialog.style.visibility = '';
-  }, 1100);
+  }, 420);
 }
 
 function shatterRow(row, rect) {
   row.style.visibility = 'hidden';
-  const cols = 8, rowsN = 2;
+  const cols = 16, rowsN = 4;
   const cw = rect.width / cols, ch = rect.height / rowsN;
   const cx = rect.width / 2, cy = rect.height / 2;
   const max = Math.hypot(cx, cy) || 1;
@@ -496,10 +496,10 @@ function shatterRow(row, rect) {
       const dx = (x + 0.5) * cw - cx;
       const dy = (y + 0.5) * ch - cy;
       const edge = Math.hypot(dx, dy) / max;
-      const delay = (1 - edge) * 380;
+      const delay = (1 - edge) * 90;
       shards.push(shard);
       setTimeout(() => {
-        shard.style.transition = 'transform 520ms cubic-bezier(.5,0,.8,.4), opacity 520ms linear';
+        shard.style.transition = 'transform 220ms cubic-bezier(.5,0,.8,.4), opacity 220ms linear';
         shard.style.transform = 'translate(' + (-dx * 0.45) + 'px,' + (-dy * 0.45) + 'px) scale(.72)';
         shard.style.opacity = '0';
       }, delay);
@@ -509,7 +509,7 @@ function shatterRow(row, rect) {
     shards.forEach(s => s.remove());
     row.remove();
     pendingRow = null;
-  }, 1100);
+  }, 420);
 }
 
 document.getElementById('addBtn').addEventListener('click', () => {
