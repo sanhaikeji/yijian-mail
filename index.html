@@ -3259,9 +3259,17 @@ html[data-theme="dark"] .icon-moon { display: none; }
       });
       mailLive.configured = !!(data.status && data.status.configured);
       applyAccountChrome(data.status || {});
-      state.viewAccountId = id;
+      if ((state.accounts || []).length > 1) {
+        state.viewAccountId = id;
+      } else {
+        state.viewAccountId = 'all';
+      }
       renderMailboxViewSelect();
+      await pullFullMailboxCache();
       renderListNow();
+      const list = visibleMails();
+      if (list.length) selectMail(list[0].id, { markRead: false, animate: false });
+      else clearReading();
       toast('已切换默认发信邮箱为「' + (state.accounts.find(a => a.id === id)?.email || id) + '」');
     } catch (err) {
       toast(friendlyMailError(err.message || err), { tone: 'alert' });
@@ -3390,6 +3398,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
           applyAccountChrome(data.status);
         }
         refreshCounts();
+        renderListNow();
         resolve(data);
       });
     }));
@@ -4086,14 +4095,19 @@ html[data-theme="dark"] .icon-moon { display: none; }
     mail.messages.forEach(msg => { if (names.indexOf(msg.name) === -1) names.push(msg.name); });
     return names.join('、');
   }
+  function mailInViewAccount(mail) {
+    const id = state.viewAccountId;
+    if (!id || id === 'all') return true;
+    if ((mail.accountId || '') === id) return true;
+    return String(mail.id || '').indexOf(id + '|') === 0;
+  }
+
   function countForFolder(id) {
+    const src = MAILS.filter(mailInViewAccount);
     if (id === 'starred') {
-      return MAILS.filter(m => m.starred && m.folder !== 'trash' && m.folder !== 'spam').length;
+      return src.filter(m => m.starred && m.folder !== 'trash' && m.folder !== 'spam').length;
     }
-    if (id === 'inbox') {
-      return MAILS.filter(m => m.folder === 'inbox' && m.unread).length;
-    }
-    return MAILS.filter(m => m.folder === id).length;
+    return src.filter(m => m.folder === id).length;
   }
   function folderName(id) {
     const found = FOLDERS.find(f => f.id === id);
@@ -4173,7 +4187,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (state.filter === 'attach') list = list.filter(m => m.attachments && m.attachments.length);
     if (q) list = list.filter(m => mailSearchHaystack(m).indexOf(q) !== -1);
     if (state.viewAccountId && state.viewAccountId !== 'all') {
-      list = list.filter(m => (m.accountId || '') === state.viewAccountId);
+      list = list.filter(mailInViewAccount);
     }
     return list.slice().sort((a, b) => a.rank - b.rank);
   }
@@ -4201,7 +4215,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     const items = state.accounts && state.accounts.length ? state.accounts : [];
     if (items.length < 2) {
       wrap.hidden = true;
-      state.viewAccountId = items.length === 1 ? items[0].id : 'all';
+      state.viewAccountId = 'all';
       return;
     }
     wrap.hidden = false;
