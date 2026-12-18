@@ -97,7 +97,17 @@ input[type="text"], input[type="url"], input[type="password"] { width: min(260px
 @keyframes shake { 25%, 75% { transform: translateX(-5px); } 50% { transform: translateX(5px); } }
 .savebar button { border: 0; border-radius: 999px; padding: 7px 12px; background: var(--bg); color: var(--fg); }
 .theme-btn { position: fixed; top: 14px; right: 16px; z-index: 5; width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); }
-.veil { position: fixed; inset: 0; z-index: 30; background: rgba(42, 40, 36, .5); pointer-events: none; }
+.mote {
+  position: fixed;
+  z-index: 33;
+  width: 4px;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--fg-3) 70%, var(--surface));
+  opacity: .7;
+  pointer-events: none;
+  transition: transform 780ms cubic-bezier(.2, .75, .2, 1), opacity 780ms linear;
+}
 .dialog { position: fixed; z-index: 31; width: min(360px, calc(100vw - 32px)); padding: 18px; border-radius: 16px; background: var(--surface); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 24px 60px -28px #000; }
 .dialog h3 { margin: 0 0 6px; font-size: 16px; }
 .dialog p { margin: 0 0 14px; color: var(--fg-2); }
@@ -191,7 +201,7 @@ input[type="text"], input[type="url"], input[type="password"] { width: min(260px
       </section>
       <section class="panel" data-panel="accounts">
         <h2>邮箱</h2>
-        <p class="lead">移除先出整块确认框。确认后灰色从对话框四边铺到视口边缘，再在这一行上由外向内裂开（#436 的整框 + #269 的碎在原卡片上）。</p>
+        <p class="lead">移除先出整块确认框。确认后只有少量碎屑被吹到屏幕边缘，这一行邮箱仍按原色从外向内裂开。</p>
         <div class="card" id="accounts">
           <div class="row">
             <div class="account"><span class="avatar">邮</span><div><h3>工作邮箱</h3><p class="acct">you@example.com · 当前发信</p></div></div>
@@ -216,10 +226,9 @@ input[type="text"], input[type="url"], input[type="password"] { width: min(260px
     </div>
   </section>
 </div>
-<div id="veil" class="veil" hidden></div>
 <div id="dialog" class="dialog" hidden role="alertdialog" aria-labelledby="dlgTitle">
   <h3 id="dlgTitle">移除这个邮箱？</h3>
-  <p id="dlgCopy">确认后，灰色从这张框的边缘铺到屏幕四边，然后这一行邮箱从外圈往中心裂开。</p>
+  <p id="dlgCopy">确认后，只有一点碎屑会被吹到屏幕边缘。这一行邮箱留在原地，从外圈往中心裂开。</p>
   <div class="acts"><button class="ghost" type="button" id="dlgNo">取消</button><button class="danger" type="button" id="dlgYes">确认删除</button></div>
 </div>
 <script>
@@ -371,12 +380,11 @@ document.getElementById('auto').addEventListener('click', e => {
   markDirty();
 });
 
-const veil = document.getElementById('veil');
 const dialog = document.getElementById('dialog');
 function openDialog(row) {
   pendingRow = row;
   const name = row.querySelector('h3').textContent;
-  document.getElementById('dlgCopy').textContent = '将移除「' + name + '」。灰色从这张框的四边铺开，这一行再从外圈裂向中心。';
+  document.getElementById('dlgCopy').textContent = '将移除「' + name + '」。只有一点碎屑会被吹到边缘，这一行留在原地从外圈裂向中心。';
   dialog.hidden = false;
   dialog.classList.remove('is-leave');
   const r = row.getBoundingClientRect();
@@ -385,7 +393,6 @@ function openDialog(row) {
 }
 function closeDialog() {
   dialog.hidden = true;
-  veil.hidden = true;
   pendingRow = null;
 }
 document.getElementById('accounts').addEventListener('click', e => {
@@ -411,17 +418,33 @@ document.getElementById('dlgYes').addEventListener('click', () => {
   if (!row) return;
   const rowRect = row.getBoundingClientRect();
   const box = dialog.getBoundingClientRect();
-  const top = box.top, right = innerWidth - box.right, bottom = innerHeight - box.bottom, left = box.left;
-  veil.hidden = false;
-  veil.style.transition = 'none';
-  veil.style.clipPath = 'inset(' + top + 'px ' + right + 'px ' + bottom + 'px ' + left + 'px)';
-  requestAnimationFrame(() => {
-    veil.style.transition = 'clip-path 640ms cubic-bezier(.65,0,.35,1)';
-    veil.style.clipPath = 'inset(0)';
-  });
+  blowDust(box);
   dialog.classList.add('is-leave');
-  setTimeout(() => { dialog.hidden = true; shatterRow(row, rowRect); }, 660);
+  setTimeout(() => { dialog.hidden = true; shatterRow(row, rowRect); }, 180);
 });
+
+function blowDust(box) {
+  const spots = [
+    [box.left + box.width * 0.2, box.top, innerWidth * 0.15, 6],
+    [box.right - 8, box.top + box.height * 0.35, innerWidth - 8, box.top],
+    [box.left + box.width * 0.7, box.bottom, innerWidth * 0.8, innerHeight - 8],
+    [box.left, box.top + box.height * 0.6, 6, innerHeight * 0.7]
+  ];
+  spots.forEach((spot, i) => {
+    const mote = document.createElement('i');
+    mote.className = 'mote';
+    mote.style.left = spot[0] + 'px';
+    mote.style.top = spot[1] + 'px';
+    document.body.appendChild(mote);
+    const dx = spot[2] - spot[0];
+    const dy = spot[3] - spot[1];
+    setTimeout(() => {
+      mote.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+      mote.style.opacity = '0';
+    }, 40 + i * 30);
+    setTimeout(() => mote.remove(), 900);
+  });
+}
 
 function shatterRow(row, rect) {
   row.style.visibility = 'hidden';
@@ -463,10 +486,7 @@ function shatterRow(row, rect) {
   setTimeout(() => {
     shards.forEach(s => s.remove());
     row.remove();
-    veil.style.clipPath = 'inset(0)';
-    veil.style.transition = 'opacity 280ms ease';
-    veil.style.opacity = '0';
-    setTimeout(() => { veil.hidden = true; veil.style.opacity = ''; veil.style.clipPath = ''; pendingRow = null; }, 300);
+    pendingRow = null;
   }, 1100);
 }
 
