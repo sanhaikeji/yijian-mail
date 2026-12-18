@@ -58,10 +58,15 @@ button { cursor: pointer; }
 .seg button { position: relative; z-index: 1; border: 0; background: transparent; border-radius: 999px; padding: 6px 14px; color: var(--fg-2); }
 .seg button[aria-pressed="true"] { color: var(--on-accent); }
 .liquid { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
-.liquid.is-goo { filter: url(#seg-goo); }
-.liquid i { position: absolute; border-radius: 999px; background: var(--accent); }
-.liquid .blob { top: 3px; height: calc(100% - 6px); }
-.liquid .neck { top: 50%; height: 8px; margin-top: -4px; transform-origin: 50% 50%; }
+.liquid .a, .liquid .neck { display: none; }
+.liquid .b {
+  position: absolute;
+  top: 3px;
+  height: calc(100% - 6px);
+  border-radius: 999px;
+  background: var(--accent);
+  transform-origin: 50% 50%;
+}
 .swatches { display: flex; gap: 10px; }
 .swatch { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; position: relative; }
 .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg); }
@@ -135,7 +140,7 @@ input[type="text"], input[type="url"], input[type="password"] { width: min(260px
     <div class="body">
       <section class="panel is-on" data-panel="look">
         <h2>外观</h2>
-        <p class="lead">主题从按钮处圆形铺开（#219）。分段在中间断开后再吸过去（#460 的断开，不是一条不断的胶囊）。</p>
+        <p class="lead">主题从按钮处圆形铺开（#219）。分段是一整块胶囊，像灵动岛那样拉长再落回去（#459），中间不断开。</p>
         <div class="card">
           <div class="row">
             <div><h3>主题</h3><p>浅色或深色。</p></div>
@@ -267,56 +272,41 @@ function setBlob(el, left, width, opacity) {
 function restSeg(seg) {
   if (seg._flow) return;
   const on = seg.querySelector('button[aria-pressed="true"]');
-  const liquid = seg.querySelector('.liquid');
-  liquid.classList.remove('is-goo');
-  setBlob(liquid.querySelector('.b'), on.offsetLeft, on.offsetWidth, 1);
-  setBlob(liquid.querySelector('.a'), on.offsetLeft, 0, 0);
-  const neck = liquid.querySelector('.neck');
-  neck.style.width = '0px';
-  neck.style.transform = 'scaleY(0)';
-  neck.style.opacity = '0';
+  const pill = seg.querySelector('.blob.b');
+  pill.style.transition = 'none';
+  pill.style.transform = 'none';
+  setBlob(pill, on.offsetLeft, on.offsetWidth, 1);
 }
 function restAll() { document.querySelectorAll('.seg').forEach(restSeg); }
 
 function flow(seg, from, to, done) {
-  const liquid = seg.querySelector('.liquid');
-  const A = liquid.querySelector('.a');
-  const B = liquid.querySelector('.b');
-  const neck = liquid.querySelector('.neck');
-  const h = Math.max(20, from.offsetHeight - 4);
-  const f = { l: from.offsetLeft, w: from.offsetWidth, c: from.offsetLeft + from.offsetWidth / 2 };
-  const t = { l: to.offsetLeft, w: to.offsetWidth, c: to.offsetLeft + to.offsetWidth / 2 };
-  const dur = reduce ? 1 : 760;
-  const t0 = performance.now();
-  let broke = false;
+  const pill = seg.querySelector('.blob.b');
+  const fromL = from.offsetLeft;
+  const fromW = from.offsetWidth;
+  const toL = to.offsetLeft;
+  const toW = to.offsetWidth;
+  const spanL = Math.min(fromL, toL);
+  const spanW = Math.max(fromL + fromW, toL + toW) - spanL;
+  const spring = 'cubic-bezier(.3, 1.32, .5, 1)';
   seg._flow = true;
-  function frame(now) {
-    const u = Math.min(1, (now - t0) / dur);
-    const pull = 1 - Math.pow(1 - Math.min(1, u / 0.4), 3);
-    const dropC = f.c + (t.c - f.c) * pull;
-    const gap = Math.abs(dropC - f.c);
-    const pinch = u < 0.18 ? u / 0.18 : u < 0.42 ? 1 - (u - 0.18) / 0.24 : 0;
-    liquid.classList.toggle('is-goo', pinch > 0.08);
-    setBlob(A, f.l, f.w * (u < 0.42 ? 1 : Math.max(0, 1 - (u - 0.42) / 0.4)), u < 0.82 ? 1 : 0);
-    let bw = h;
-    let bl = dropC - h / 2;
-    if (u > 0.42) {
-      const s = Math.min(1, (u - 0.42) / 0.58);
-      const e = 1 - Math.pow(1 - s, 3);
-      bw = h + (t.w - h) * e;
-      bl = (dropC - h / 2) + (t.l - (dropC - h / 2)) * e;
-    }
-    setBlob(B, bl, bw, 1);
-    const left = Math.min(f.c, dropC);
-    neck.style.left = left + 'px';
-    neck.style.width = (pinch > 0.02 ? gap : 0) + 'px';
-    neck.style.transform = 'scaleY(' + pinch + ')';
-    neck.style.opacity = pinch > 0.05 ? '1' : '0';
-    if (u >= 0.42 && !broke) { broke = true; if (done) done(); }
-    if (u < 1) requestAnimationFrame(frame);
-    else { seg._flow = false; restSeg(seg); }
-  }
-  requestAnimationFrame(frame);
+  pill.style.transition = 'none';
+  pill.style.left = fromL + 'px';
+  pill.style.width = fromW + 'px';
+  pill.style.transform = 'scale(0.965, 1)';
+  requestAnimationFrame(() => {
+    pill.style.transition = 'left .46s ' + spring + ', width .46s ' + spring + ', transform .16s ease';
+    pill.style.left = spanL + 'px';
+    pill.style.width = spanW + 'px';
+    pill.style.transform = 'scale(1, 0.94)';
+    setTimeout(() => {
+      if (done) done();
+      pill.style.transition = 'left .52s ' + spring + ', width .52s ' + spring + ', transform .52s ' + spring;
+      pill.style.left = toL + 'px';
+      pill.style.width = toW + 'px';
+      pill.style.transform = 'scale(1, 1)';
+    }, reduce ? 0 : 240);
+    setTimeout(() => { seg._flow = false; restSeg(seg); }, reduce ? 0 : 820);
+  });
 }
 
 function setTheme(theme, x, y) {
