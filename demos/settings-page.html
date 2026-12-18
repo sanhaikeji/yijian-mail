@@ -1,0 +1,779 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>驿简 Mail · 设置页演示</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #faf9f5;
+  --surface: #fffefb;
+  --surface-2: #f2f0e7;
+  --fg: #191919;
+  --fg-2: #625e56;
+  --fg-3: #96918a;
+  --line: #e5e1d6;
+  --line-strong: #d4cfc3;
+  --accent: #191919;
+  --on-accent: #fdfcf8;
+  --danger: #ad4a3e;
+  --radius: 12px;
+  --rail: 220px;
+  --nav: 208px;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  --spring: cubic-bezier(.34, 1.4, .45, 1);
+  --ink: cubic-bezier(.65, 0, .35, 1);
+  --font: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #191919;
+  --surface: #202020;
+  --surface-2: #141414;
+  --fg: #ededed;
+  --fg-2: #a6a29a;
+  --fg-3: #7c786f;
+  --line: #2f2e2a;
+  --line-strong: #3a3934;
+  --accent: #f2f0ea;
+  --on-accent: #191919;
+  --danger: #e08a7e;
+}
+html[data-accent="lavender"] { --accent: #6f6a8a; --on-accent: #f7f6fb; }
+html[data-accent="clay"] { --accent: #a4653f; --on-accent: #fff8f3; }
+html[data-theme="dark"][data-accent="lavender"] { --accent: #b3aecf; --on-accent: #191919; }
+html[data-theme="dark"][data-accent="clay"] { --accent: #d9a184; --on-accent: #191919; }
+
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body {
+  margin: 0;
+  height: 100vh;
+  font-family: var(--font);
+  font-size: 13.5px;
+  color: var(--fg);
+  background: var(--bg);
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+.app {
+  display: grid;
+  grid-template-columns: var(--rail) 1fr;
+  height: 100vh;
+}
+.rail {
+  border-right: 1px solid var(--line);
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--bg);
+}
+.brand {
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  padding: 4px 8px 14px;
+}
+.rail button {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: var(--fg-2);
+}
+.rail button[aria-current="true"] {
+  background: var(--surface-2);
+  color: var(--fg);
+  font-weight: 650;
+}
+.demo-note {
+  margin-top: auto;
+  padding: 8px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--fg-3);
+}
+
+.settings {
+  display: grid;
+  grid-template-columns: var(--nav) 1fr;
+  min-width: 0;
+  background: var(--surface);
+  position: relative;
+}
+.settings-nav {
+  position: relative;
+  border-right: 1px solid var(--line);
+  padding: 18px 12px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-nav h1 {
+  margin: 0 8px 14px;
+  font-size: 18px;
+  letter-spacing: -0.03em;
+}
+.group-label {
+  margin: 14px 10px 6px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--fg-3);
+}
+.nav-btn {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  padding: 9px 12px;
+  color: var(--fg-2);
+  text-align: left;
+  transition: color 220ms var(--ease);
+}
+.nav-btn[aria-current="true"] { color: var(--fg); font-weight: 680; }
+.nav-indicator {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+  pointer-events: none;
+  transition: transform 420ms var(--spring), height 420ms var(--spring);
+  z-index: 0;
+}
+
+.settings-body {
+  position: relative;
+  overflow: auto;
+  padding: 28px 40px 88px;
+}
+.panel {
+  display: none;
+  max-width: 720px;
+}
+.panel.is-on { display: block; }
+.panel.is-enter .row,
+.panel.is-enter > h2,
+.panel.is-enter > .lead,
+.panel.is-enter > .ghost {
+  animation: rise 460ms var(--ease) both;
+}
+.panel.is-enter .row:nth-child(1) { animation-delay: 40ms; }
+.panel.is-enter .row:nth-child(2) { animation-delay: 80ms; }
+.panel.is-enter .row:nth-child(3) { animation-delay: 120ms; }
+.panel.is-enter .row:nth-child(4) { animation-delay: 160ms; }
+.panel.is-enter .row:nth-child(5) { animation-delay: 200ms; }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.panel h2 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.03em; }
+.lead { margin: 0 0 22px; color: var(--fg-2); line-height: 1.5; }
+.card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  padding: 2px 16px;
+  margin-bottom: 16px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 64px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.row:last-child { border-bottom: 0; }
+.row h3 { margin: 0; font-size: 13.5px; font-weight: 680; }
+.row p { margin: 3px 0 0; color: var(--fg-3); font-size: 12px; line-height: 1.4; max-width: 36em; }
+
+.seg {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  isolation: isolate;
+}
+.seg button {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
+  padding: 6px 14px;
+  color: var(--fg-2);
+  transition: color 280ms var(--ease);
+}
+.seg button[aria-pressed="true"] { color: var(--on-accent); }
+/* 水桥：两团在 goo 滤镜下连成一滴，前缘先到，后缘再被吸过去。滤镜手法来自 Lucian #460（MIT）。 */
+.liquid {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  filter: url(#seg-goo);
+}
+.liquid .mass,
+.liquid .bead {
+  position: absolute;
+  top: 3px;
+  height: calc(100% - 6px);
+  border-radius: 999px;
+  background: var(--accent);
+}
+.liquid .mass {
+  left: var(--l, 3px);
+  right: var(--r, 3px);
+  transition:
+    left var(--tl, .62s) cubic-bezier(.55, .05, .25, 1),
+    right var(--tr, .34s) cubic-bezier(.2, .9, .2, 1);
+}
+.liquid .bead {
+  width: var(--bw, 28px);
+  left: var(--bx, 3px);
+  transform: scale(var(--bs, .35));
+  transform-origin: center;
+  transition:
+    left .34s cubic-bezier(.2, .85, .2, 1),
+    transform .5s cubic-bezier(.3, 1.35, .4, 1);
+}
+
+.swatches { display: flex; gap: 10px; }
+.swatch {
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 0; padding: 0;
+  transition: transform 280ms var(--spring);
+}
+.swatch[aria-pressed="true"] {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg);
+}
+.swatch:active { transform: scale(0.92); }
+.sw-ink { background: #191919; }
+.sw-lavender { background: #6f6a8a; }
+.sw-clay { background: #a4653f; }
+html[data-theme="dark"] .sw-ink { background: #f2f0ea; }
+
+.switch {
+  --w: 44px;
+  width: var(--w);
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  padding: 0;
+  position: relative;
+  flex: none;
+  transition: background 240ms var(--ease), transform 160ms var(--spring);
+}
+.switch i {
+  position: absolute;
+  top: 3px; left: 3px;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, #000 18%, transparent);
+  transition: transform 380ms var(--spring);
+}
+.switch[aria-pressed="true"] { background: var(--accent); }
+.switch[aria-pressed="true"] i { transform: translateX(18px); }
+.switch:active { transform: scaleX(1.06); }
+.switch:active i { transform: scaleX(0.86); }
+.switch[aria-pressed="true"]:active i { transform: translateX(18px) scaleX(0.86); }
+
+input[type="range"] { width: 168px; accent-color: var(--accent); }
+.range-val {
+  min-width: 3.2em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-2);
+}
+.range-wrap { display: flex; align-items: center; gap: 10px; }
+input[type="text"], input[type="url"], input[type="password"] {
+  width: min(280px, 42vw);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 8px 10px;
+  transition: border-color 180ms var(--ease), box-shadow 180ms var(--ease);
+}
+input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.account { display: flex; align-items: center; gap: 10px; }
+.avatar {
+  width: 34px; height: 34px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--surface-2); font-weight: 700;
+}
+.ghost, .danger {
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 7px 14px;
+  transition: transform 180ms var(--spring), background 180ms var(--ease);
+}
+.ghost:hover, .danger:hover { background: var(--surface-2); }
+.ghost:active, .danger:active { transform: scale(0.97); }
+.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
+
+.savebar {
+  position: sticky;
+  bottom: 16px;
+  margin: 18px auto 0;
+  max-width: 720px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border-radius: 14px;
+  background: var(--fg);
+  color: var(--bg);
+  box-shadow: 0 16px 40px -24px #000;
+  transform: translateY(16px);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 420ms var(--spring), opacity 240ms var(--ease);
+}
+.savebar.is-on {
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
+}
+.savebar button {
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 12px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.theme-btn {
+  width: 36px; height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  z-index: 5;
+}
+.theme-btn svg {
+  width: 18px; height: 18px;
+  grid-area: 1 / 1;
+  transition: transform 520ms var(--spring), opacity 240ms var(--ease);
+}
+.theme-btn .moon { opacity: 0; transform: rotate(-80deg) scale(.7); }
+html[data-theme="dark"] .theme-btn .sun { opacity: 0; transform: rotate(80deg) scale(.7); }
+html[data-theme="dark"] .theme-btn .moon { opacity: 1; transform: none; }
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) {
+  z-index: 2;
+  animation: theme-reveal 680ms var(--ink) both;
+}
+@keyframes theme-reveal {
+  from { clip-path: circle(0px at var(--tx, 100%) var(--ty, 0%)); }
+  to { clip-path: circle(160vmax at var(--tx, 100%) var(--ty, 0%)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  ::view-transition-new(root) { animation: none; }
+}
+@media (max-width: 820px) {
+  .app { grid-template-columns: 1fr; }
+  .rail { display: none; }
+  .settings { grid-template-columns: 1fr; }
+  .settings-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .settings-nav h1, .group-label, .nav-indicator { display: none; }
+  .nav-btn[aria-current="true"] { background: var(--surface-2); }
+  .settings-body { padding: 20px 16px 96px; }
+}
+</style>
+</head>
+<body>
+<button class="theme-btn" id="themeBtn" type="button" aria-label="切换深色">
+  <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+    <circle cx="12" cy="12" r="4"></circle>
+    <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"></path>
+  </svg>
+  <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+    <path d="M20 14.5A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5z"></path>
+  </svg>
+</button>
+
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <filter id="seg-goo" x="-40%" y="-80%" width="180%" height="260%" color-interpolation-filters="sRGB">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur"/>
+    <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10" result="goo"/>
+    <feComposite in="SourceGraphic" in2="goo" operator="atop"/>
+  </filter>
+</svg>
+<div class="app">
+  <aside class="rail">
+    <div class="brand">驿简</div>
+    <button type="button">收件箱</button>
+    <button type="button">已发送</button>
+    <button type="button">草稿箱</button>
+    <button type="button" aria-current="true">设置</button>
+    <p class="demo-note">单独演示。左侧功能栏不动；设置占列表和阅读区。点菜单、分段、开关和主题，看动效。</p>
+  </aside>
+
+  <section class="settings">
+    <nav class="settings-nav" id="settingsNav" aria-label="设置分类">
+      <h1>设置</h1>
+      <div class="group-label">偏好</div>
+      <button class="nav-btn" type="button" data-panel="look" aria-current="true">外观</button>
+      <button class="nav-btn" type="button" data-panel="otp">验证码</button>
+      <div class="group-label">账户</div>
+      <button class="nav-btn" type="button" data-panel="accounts">邮箱</button>
+      <button class="nav-btn" type="button" data-panel="update">版本与更新</button>
+      <span class="nav-indicator" id="navIndicator" hidden></span>
+    </nav>
+
+    <div class="settings-body" id="settingsBody">
+      <section class="panel is-on is-enter" data-panel-body="look">
+        <h2>外观</h2>
+        <p class="lead">改完立刻作用在这一页上。底部会落下一条保存条，正式版里对应写进本机偏好。</p>
+        <div class="card">
+          <div class="row">
+            <div><h3>主题</h3><p>从按钮处圆形扩开，而不是整页突然变色。</p></div>
+            <div class="seg" data-seg="theme">
+              <span class="liquid" aria-hidden="true"><i class="mass"></i><i class="bead"></i></span>
+              <button type="button" data-theme="light" aria-pressed="true">浅色</button>
+              <button type="button" data-theme="dark" aria-pressed="false">深色</button>
+            </div>
+          </div>
+          <div class="row">
+            <div><h3>强调色</h3><p>选中会弹一下，按钮和滑块跟着变。</p></div>
+            <div class="swatches" id="swatches">
+              <button class="swatch sw-ink" type="button" data-accent="ink" aria-label="墨黑" aria-pressed="true"></button>
+              <button class="swatch sw-lavender" type="button" data-accent="lavender" aria-label="淡紫"></button>
+              <button class="swatch sw-clay" type="button" data-accent="clay" aria-label="陶土"></button>
+            </div>
+          </div>
+          <div class="row">
+            <div><h3>界面密度</h3><p>列表行高。</p></div>
+            <div class="range-wrap">
+              <input type="range" min="82" max="118" value="100" data-out="densityOut" aria-label="界面密度">
+              <span class="range-val" id="densityOut">100%</span>
+            </div>
+          </div>
+          <div class="row">
+            <div><h3>圆角</h3><p>卡片与按钮。</p></div>
+            <div class="range-wrap">
+              <input type="range" min="4" max="16" value="12" data-out="radiusOut" data-suffix="px" aria-label="圆角">
+              <span class="range-val" id="radiusOut">12px</span>
+            </div>
+          </div>
+          <div class="row">
+            <div><h3>动效</h3><p>拖到 0 等于关掉过渡。</p></div>
+            <div class="range-wrap">
+              <input type="range" id="motionRange" min="0" max="140" value="100" data-out="motionOut" aria-label="动效强度">
+              <span class="range-val" id="motionOut">100%</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel-body="otp">
+        <h2>验证码</h2>
+        <p class="lead">默认只在本机用规则识别。打开 AI 后，下面三行再展开。</p>
+        <div class="card">
+          <div class="row">
+            <div><h3>提取方式</h3><p>AI 只发送主题和正文摘要。</p></div>
+            <div class="seg" data-seg="otp">
+              <span class="liquid" aria-hidden="true"><i class="mass"></i><i class="bead"></i></span>
+              <button type="button" data-otp="local" aria-pressed="true">本地规则</button>
+              <button type="button" data-otp="ai" aria-pressed="false">AI</button>
+            </div>
+          </div>
+          <div id="otpAi" hidden>
+            <div class="row">
+              <div><h3>API Base</h3><p>OpenAI 兼容地址。</p></div>
+              <input type="url" value="https://api.openai.com/v1" aria-label="API Base">
+            </div>
+            <div class="row">
+              <div><h3>API Key</h3><p>只存在本机。</p></div>
+              <input type="password" placeholder="sk-…" aria-label="API Key">
+            </div>
+            <div class="row">
+              <div><h3>模型</h3></div>
+              <input type="text" value="gpt-4o-mini" aria-label="模型">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" data-panel-body="accounts">
+        <h2>邮箱</h2>
+        <p class="lead">点「设为发信」只改默认发件账户。列表筛选不跟这个开关走。</p>
+        <div class="card" id="accountList">
+          <div class="row">
+            <div class="account">
+              <span class="avatar">邮</span>
+              <div><h3>工作邮箱</h3><p class="acct-meta">you@example.com · 当前发信</p></div>
+            </div>
+            <button class="danger" type="button">移除</button>
+          </div>
+          <div class="row">
+            <div class="account">
+              <span class="avatar">Q</span>
+              <div><h3>QQ</h3><p class="acct-meta">name@qq.com</p></div>
+            </div>
+            <button class="ghost" type="button" data-make-default>设为发信</button>
+          </div>
+        </div>
+        <button class="ghost" type="button">添加邮箱</button>
+      </section>
+
+      <section class="panel" data-panel-body="update">
+        <h2>版本与更新</h2>
+        <p class="lead">本机 v1.3.0-rc.10。检查更新仍走版本列表，不塞进这一页。</p>
+        <div class="card">
+          <div class="row">
+            <div><h3>客户端版本</h3><p>与安装包 tag 一致。</p></div>
+            <button class="ghost" type="button" id="checkBtn">检查更新</button>
+          </div>
+          <div class="row">
+            <div><h3>无感更新</h3><p>后台下载。完全退出后再打开时安装。</p></div>
+            <button class="switch" type="button" id="autoUpdate" aria-pressed="true" aria-label="无感更新"><i></i></button>
+          </div>
+          <div class="row">
+            <div><h3>状态</h3><p id="updateStatus">暂未检测到比当前更高的可安装版本。</p></div>
+          </div>
+        </div>
+      </section>
+
+      <div class="savebar" id="savebar" role="status">
+        <span>外观已更改，尚未写入本机</span>
+        <span>
+          <button type="button" id="discardBtn">撤销</button>
+          <button type="button" id="saveBtn">保存</button>
+        </span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  const root = document.documentElement;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function placeLiquid(seg, dir) {
+    const mass = seg.querySelector('.mass');
+    const bead = seg.querySelector('.bead');
+    const on = seg.querySelector('[aria-pressed="true"]');
+    if (!mass || !on) return;
+    const W = seg.clientWidth;
+    const left = on.offsetLeft;
+    const right = W - on.offsetLeft - on.offsetWidth;
+    if (dir) {
+      mass.style.setProperty('--tl', dir > 0 ? '.72s' : '.36s');
+      mass.style.setProperty('--tr', dir > 0 ? '.36s' : '.72s');
+    }
+    mass.style.setProperty('--l', left + 'px');
+    mass.style.setProperty('--r', right + 'px');
+    if (bead) {
+      const h = Math.max(18, on.offsetHeight - 4);
+      bead.style.setProperty('--bw', h + 'px');
+      bead.style.setProperty('--bx', (on.offsetLeft + on.offsetWidth / 2 - h / 2) + 'px');
+      bead.style.setProperty('--bs', dir ? '1' : '.42');
+      if (dir) {
+        clearTimeout(bead._t);
+        bead._t = setTimeout(() => bead.style.setProperty('--bs', '.42'), 520);
+      }
+    }
+  }
+  function layoutSegs() {
+    document.querySelectorAll('.seg').forEach(seg => placeLiquid(seg, 0));
+  }
+
+  function placeNav() {
+    const ind = document.getElementById('navIndicator');
+    const on = document.querySelector('.nav-btn[aria-current="true"]');
+    const nav = document.getElementById('settingsNav');
+    if (!ind || !on || !nav) return;
+    const top = on.offsetTop;
+    ind.hidden = false;
+    ind.style.height = on.offsetHeight + 'px';
+    ind.style.transform = 'translateY(' + top + 'px)';
+  }
+
+  function showPanel(id) {
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.setAttribute('aria-current', String(btn.dataset.panel === id));
+    });
+    document.querySelectorAll('[data-panel-body]').forEach(panel => {
+      const on = panel.dataset.panelBody === id;
+      panel.classList.toggle('is-on', on);
+      if (on) {
+        panel.classList.remove('is-enter');
+        void panel.offsetWidth;
+        panel.classList.add('is-enter');
+      }
+    });
+    placeNav();
+    requestAnimationFrame(layoutSegs);
+  }
+
+  function setTheme(theme, origin) {
+    const apply = () => { root.dataset.theme = theme; };
+    document.querySelectorAll('[data-theme]').forEach(btn => {
+      if (btn.closest('.seg')) btn.setAttribute('aria-pressed', String(btn.dataset.theme === theme));
+    });
+    const btn = document.getElementById('themeBtn');
+    if (btn) btn.setAttribute('aria-label', theme === 'dark' ? '切换浅色' : '切换深色');
+    if (reduce || !document.startViewTransition) {
+      apply();
+      return;
+    }
+    const x = origin ? origin.x : window.innerWidth - 28;
+    const y = origin ? origin.y : 28;
+    root.style.setProperty('--tx', x + 'px');
+    root.style.setProperty('--ty', y + 'px');
+    document.startViewTransition(apply);
+    markDirty();
+    requestAnimationFrame(layoutSegs);
+  }
+
+  let dirty = false;
+  function markDirty() {
+    dirty = true;
+    document.getElementById('savebar').classList.add('is-on');
+  }
+  function clearDirty() {
+    dirty = false;
+    document.getElementById('savebar').classList.remove('is-on');
+  }
+
+  document.getElementById('settingsNav').addEventListener('click', (e) => {
+    const btn = e.target.closest('.nav-btn');
+    if (btn) showPanel(btn.dataset.panel);
+  });
+
+  document.getElementById('themeBtn').addEventListener('click', (e) => {
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    setTheme(next, { x: e.clientX, y: e.clientY });
+  });
+
+  document.querySelector('[data-seg="theme"]').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-theme]');
+    if (!btn) return;
+    const seg = btn.closest('.seg');
+    const buttons = [...seg.querySelectorAll('button')];
+    const prev = buttons.findIndex(b => b.getAttribute('aria-pressed') === 'true');
+    const next = buttons.indexOf(btn);
+    setTheme(btn.dataset.theme, { x: e.clientX, y: e.clientY });
+    placeLiquid(seg, next >= prev ? 1 : -1);
+  });
+
+  document.querySelector('[data-seg="otp"]').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-otp]');
+    if (!btn) return;
+    const seg = btn.closest('.seg');
+    const buttons = [...seg.querySelectorAll('button')];
+    const prev = buttons.findIndex(b => b.getAttribute('aria-pressed') === 'true');
+    const next = buttons.indexOf(btn);
+    if (next === prev) return;
+    buttons.forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    document.getElementById('otpAi').hidden = btn.dataset.otp !== 'ai';
+    placeLiquid(seg, next > prev ? 1 : -1);
+    markDirty();
+  });
+
+  document.getElementById('swatches').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-accent]');
+    if (!btn) return;
+    document.querySelectorAll('.swatch').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    if (btn.dataset.accent === 'ink') root.removeAttribute('data-accent');
+    else root.dataset.accent = btn.dataset.accent;
+    markDirty();
+  });
+
+  document.querySelectorAll('input[type="range"]').forEach(input => {
+    input.addEventListener('input', () => {
+      const out = document.getElementById(input.dataset.out);
+      const suffix = input.dataset.suffix || '%';
+      if (out) out.textContent = input.value + suffix;
+      const motion = Number(document.getElementById('motionRange').value) / 100;
+      root.style.setProperty('--spring', motion < 0.05
+        ? 'linear'
+        : 'cubic-bezier(.34, ' + (1 + motion * 0.5).toFixed(2) + ', .45, 1)');
+      markDirty();
+    });
+  });
+
+  document.getElementById('autoUpdate').addEventListener('click', (e) => {
+    const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+    e.currentTarget.setAttribute('aria-pressed', String(on));
+    markDirty();
+  });
+
+  document.getElementById('accountList').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-make-default]');
+    if (!btn) return;
+    document.querySelectorAll('.acct-meta').forEach(p => {
+      p.textContent = p.textContent.replace(' · 当前发信', '');
+    });
+    const meta = btn.closest('.row').querySelector('.acct-meta');
+    meta.textContent += ' · 当前发信';
+    btn.replaceWith(Object.assign(document.createElement('button'), {
+      className: 'danger', type: 'button', textContent: '移除'
+    }));
+    markDirty();
+  });
+
+  document.getElementById('checkBtn').addEventListener('click', () => {
+    const el = document.getElementById('updateStatus');
+    el.textContent = '正在对照 GitHub Release…';
+    setTimeout(() => { el.textContent = '已是当前渠道里最新的可安装版本。'; }, 700);
+  });
+
+  document.getElementById('saveBtn').addEventListener('click', clearDirty);
+  document.getElementById('discardBtn').addEventListener('click', () => {
+    root.dataset.theme = 'light';
+    root.removeAttribute('data-accent');
+    document.querySelectorAll('.swatch').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.accent === 'ink')));
+    setTheme('light', { x: window.innerWidth - 28, y: 28 });
+    clearDirty();
+  });
+
+  window.addEventListener('resize', () => { placeNav(); layoutSegs(); });
+  placeNav();
+  layoutSegs();
+</script>
+</body>
+</html>
