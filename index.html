@@ -2910,6 +2910,87 @@ html[data-theme="dark"] .icon-moon { display: none; }
     return pickGithubDebAsset(list, debVariant);
   }
 
+  function humanizeNetworkError(err) {
+    const msg = String((err && err.message) || err || '').trim();
+    if (!msg || msg === 'Failed to fetch' || /networkerror|load failed/i.test(msg)) {
+      return '无法连接 GitHub（网络或客户端安全策略）。请检查代理，或打开 Release 页手动下载。';
+    }
+    return msg;
+  }
+
+  function isTauriCommandMissing(err, cmd) {
+    const msg = String((err && err.message) || err || '').toLowerCase();
+    const needle = String(cmd || '').toLowerCase();
+    if (!needle || !msg.includes(needle)) return false;
+    return /not found|unknown command|invalid command|不存在|未找到/.test(msg);
+  }
+
+  function releaseRowFromCheckInfo(info, currentNorm) {
+    const version = String(info.latest || '').replace(/^[vV]/, '');
+    if (!version) return null;
+    const { channel, channelLabel } = releaseChannelMeta(version);
+    return {
+      version,
+      channel,
+      channelLabel,
+      releaseUrl: info.releaseUrl || null,
+      downloadUrl: info.downloadUrl || null,
+      downloadSize: info.downloadSize ?? null,
+      notesPreview: info.releaseNotes || null,
+      publishedAt: null,
+      hasAsset: !!info.downloadUrl,
+      newerThanCurrent: !!info.updateAvailable,
+      isCurrent: version === currentNorm,
+    };
+  }
+
+  async function catalogFromCheckAppUpdate(inv) {
+    const info = await invokeTauriWithTimeout(inv, 'check_app_update', {
+      update_channel: 'all',
+      target_version: prefs.updateTargetVersion || null,
+    });
+    const currentNorm = String(info.current || (await readAppVersion()) || '').replace(/^[vV]/, '');
+    const releases = [];
+    const row = releaseRowFromCheckInfo(info, currentNorm);
+    if (row) releases.push(row);
+    if (currentNorm && !releases.some((r) => r.version === currentNorm)) {
+      const { channel, channelLabel } = releaseChannelMeta(currentNorm);
+      releases.push({
+        version: currentNorm,
+        channel,
+        channelLabel,
+        releaseUrl: info.releaseUrl || 'https://github.com/sanhaikeji/yijian-mail/releases',
+        downloadUrl: null,
+        downloadSize: null,
+        notesPreview: null,
+        publishedAt: null,
+        hasAsset: false,
+        newerThanCurrent: false,
+        isCurrent: true,
+      });
+    }
+    return { current: currentNorm, releases, _viaCheckFallback: true };
+  }
+
+  async function loadReleaseCatalogData(inv, { onFallback } = {}) {
+    try {
+      return await invokeTauriWithTimeout(inv, 'list_app_releases', null);
+    } catch (tauriErr) {
+      if (isTauriCommandMissing(tauriErr, 'list_app_releases')) {
+        if (onFallback) onFallback('当前版本较旧，正在用单版本检查兼容…');
+        return catalogFromCheckAppUpdate(inv);
+      }
+      if (onFallback) onFallback('桌面通道异常，正在尝试备用线路…');
+      try {
+        return await fetchReleaseCatalogViaGithubApi();
+      } catch (fetchErr) {
+        const fromRust = String((tauriErr && tauriErr.message) || tauriErr || '').trim();
+        if (fromRust && fromRust !== 'Failed to fetch') throw new Error(fromRust);
+        throw new Error(humanizeNetworkError(fetchErr));
+      }
+    }
+  }
+
   async function fetchReleaseCatalogViaGithubApi() {
     const current = (await readAppVersion()) || '';
     const currentNorm = current.replace(/^[vV]/, '');
@@ -2920,10 +3001,15 @@ html[data-theme="dark"] .icon-moon { display: none; }
         debVariant = await inv('linux_deb_variant');
       } catch (err) { /* ignore */ }
     }
-    const res = await fetch(
-      'https://api.github.com/repos/sanhaikeji/yijian-mail/releases?per_page=30',
-      { headers: { Accept: 'application/vnd.github+json' } },
-    );
+    let res;
+    try {
+      res = await fetch(
+        'https://api.github.com/repos/sanhaikeji/yijian-mail/releases?per_page=30',
+        { headers: { Accept: 'application/vnd.github+json' } },
+      );
+    } catch (err) {
+      throw new Error(humanizeNetworkError(err));
+    }
     if (!res.ok) {
       throw new Error(res.status === 403
         ? 'GitHub API 访问受限，请稍后重试或到 Release 页手动下载'
@@ -2963,13 +3049,9 @@ html[data-theme="dark"] .icon-moon { display: none; }
     if (status) status.textContent = '正在从 GitHub 拉取版本列表…';
     if (list) list.classList.add('is-loading');
     try {
-      let data;
-      try {
-        data = await invokeTauriWithTimeout(inv, 'list_app_releases', null);
-      } catch (tauriErr) {
-        if (status) status.textContent = '桌面通道不可用，改用浏览器直连 GitHub…';
-        data = await fetchReleaseCatalogViaGithubApi();
-      }
+      const data = await loadReleaseCatalogData(inv, {
+        onFallback: (line) => { if (status) status.textContent = line; },
+      });
       updateCatalogData = data;
       renderUpdateCatalogList(data);
       if (status) {
@@ -2982,7 +3064,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       }
       return data;
     } catch (err) {
-      if (status) status.textContent = (err && err.message) || '加载失败';
+      if (status) status.textContent = humanizeNetworkError(err) || '加载失败';
       throw err;
     } finally {
       if (list) list.classList.remove('is-loading');
@@ -3005,7 +3087,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     try {
       await loadUpdateCatalog({ selectDefault: true });
     } catch (err) {
-      toast(err.message || '检查更新失败，请打开 GitHub Release 手动下载', { tone: 'alert' });
+      toast(humanizeNetworkError(err) || '检查更新失败，请打开 GitHub Release 手动下载', { tone: 'alert' });
     }
   }
 
@@ -3066,7 +3148,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
       }
       applyUpdateInfo(info, { silent });
     } catch (err) {
-      if (!silent) toast(err.message || '检查更新失败', { tone: 'alert' });
+      const line = humanizeNetworkError(err);
+      if (!silent) toast(line || '检查更新失败', { tone: 'alert' });
       else refreshUpdateStatusHint();
     } finally {
       setUpdateUiBusy(false);

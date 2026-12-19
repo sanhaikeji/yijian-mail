@@ -4,6 +4,13 @@
 
 ## [未发版]
 
+## [1.3.0-rc.12] — 2026-12-19
+
+### 修复（应用内更新）
+- 桌面端 CSP 放行 `api.github.com`，备用 GitHub API 不再被 WebView 拦成裸 `Failed to fetch`。
+- 更新列表优先走 Rust 通道；失败时再走 API 回退，并给出可读的中文网络提示。
+- 缺少 `list_app_releases` 的旧安装包回退为 `check_app_update` 单版本列表，避免弹窗只能显示 Failed to fetch。
+
 ## [1.3.0-rc.11] — 2026-12-18
 
 ### 改进
