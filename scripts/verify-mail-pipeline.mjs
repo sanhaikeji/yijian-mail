@@ -64,12 +64,13 @@ try {
   const inbox = mail.getMails({ folder: "inbox" });
   assert(inbox.length >= 1, `inbox list length>=1, got ${inbox.length}`);
   assert(
-    inbox[0].subject.includes("Hello from mock IMAP"),
-    `inbox subject fetched, got ${inbox[0]?.subject}`,
+    inbox.some((m) => m.subject.includes("Hello from mock IMAP")),
+    `inbox has plain mail, got ${inbox.map((m) => m.subject).join(" | ")}`,
   );
+  const plain = inbox.find((m) => m.subject.includes("Hello from mock IMAP"));
   assert(
-    (inbox[0].messages?.[0]?.text || []).join(" ").includes("mock inbox"),
-    "inbox body parsed",
+    (plain?.messages?.[0]?.text || []).join(" ").includes("mock inbox"),
+    "inbox plain body parsed",
   );
 
   await mail.sendMail({
@@ -141,6 +142,28 @@ try {
       `HTTP inbox ${(listJson.mails || []).length}`,
     );
     const mailId = listJson.mails[0].id;
+    const slim = listJson.mails.find((m) => (m.messages || []).some((msg) => msg.htmlHeld));
+    if (slim) {
+      const detail = await fetch(
+        `http://127.0.0.1:${apiPort}/api/mail/${encodeURIComponent(slim.id)}`,
+        { headers: { "Sec-Fetch-Site": "same-origin" } },
+      );
+      const detailJson = await detail.json();
+      assert(detail.ok, `HTTP mail detail ${detail.status}`);
+      const html = detailJson.mail?.messages?.[0]?.html || "";
+      assert(html.includes("Rich HTML"), "HTML body loaded on detail fetch");
+    }
+    const withAttach = listJson.mails.find((m) => (m.attachments || []).length);
+    if (withAttach) {
+      const name = withAttach.attachments[0].name;
+      const att = await fetch(
+        `http://127.0.0.1:${apiPort}/api/mail/${encodeURIComponent(withAttach.id)}/attachment?name=${encodeURIComponent(name)}`,
+        { headers: { "Sec-Fetch-Site": "same-origin" } },
+      );
+      assert(att.ok, `HTTP attachment download ${att.status}`);
+      const buf = Buffer.from(await att.arrayBuffer());
+      assert(buf.length > 10, `attachment bytes ${buf.length}`);
+    }
     const moved = await fetch(`http://127.0.0.1:${apiPort}/api/mail/${encodeURIComponent(mailId)}/move`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" },

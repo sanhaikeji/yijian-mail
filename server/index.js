@@ -159,13 +159,37 @@ api.get("/mail", asViewer((req, res) => {
   res.json({ mails: list, status: mail.status() });
 }));
 
-api.get("/mail/:id", asViewer((req, res) => {
-  const item = mail.getMailById(req.params.id);
-  if (!item) {
-    res.status(404).json({ error: "邮件不存在" });
-    return;
+api.get("/mail/:id", asViewer(async (req, res) => {
+  try {
+    const item = await mail.getMailDetail(req.params.id);
+    if (!item) {
+      res.status(404).json({ error: "邮件不存在" });
+      return;
+    }
+    res.json({ mail: item });
+  } catch (err) {
+    res.status(502).json({ error: err.message || "加载失败" });
   }
-  res.json({ mail: item });
+}));
+
+api.get("/mail/:id/inline", asViewer(async (req, res) => {
+  try {
+    const cid = String(req.query.cid || "").trim();
+    if (!cid) {
+      res.status(400).json({ error: "缺少 cid 参数" });
+      return;
+    }
+    const { data, contentType } = await mail.fetchMailInline(req.params.id, cid);
+    res.json({
+      ok: true,
+      mime: contentType,
+      size: data.length,
+      dataBase64: data.toString("base64"),
+    });
+  } catch (err) {
+    const code = err.message?.includes("不存在") ? 404 : 502;
+    res.status(code).json({ error: err.message || "加载失败" });
+  }
 }));
 
 api.get("/mail/:id/attachment", asViewer(async (req, res) => {

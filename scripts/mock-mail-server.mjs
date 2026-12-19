@@ -39,11 +39,35 @@ export function createMailboxStore() {
     "",
     "This is a real fetched body from the mock inbox.",
   ].join("\r\n");
+  const htmlRaw = [
+    "From: Designer <design@example.com>",
+    "To: you@local.test",
+    "Subject: HTML newsletter",
+    `Date: ${now}`,
+    "Message-ID: <inbox-2@local.test>",
+    "MIME-Version: 1.0",
+    "Content-Type: multipart/mixed; boundary=--mock-mixed",
+    "",
+    "----mock-mixed",
+    "Content-Type: text/html; charset=utf-8",
+    "",
+    "<html><body><h1>Rich HTML</h1><p>Mock <strong>newsletter</strong> body.</p></body></html>",
+    "----mock-mixed",
+    "Content-Type: image/png; name=pixel.png",
+    "Content-Disposition: attachment; filename=pixel.png",
+    "Content-Transfer-Encoding: base64",
+    "",
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO6ZP1kAAAAASUVORK5CYII=",
+    "----mock-mixed--",
+  ].join("\r\n");
   return {
     boxes: {
       INBOX: {
         specialUse: "\\Inbox",
-        messages: [{ uid: 1, flags: ["\\Recent"], raw: inboxRaw }],
+        messages: [
+          { uid: 1, flags: ["\\Recent"], raw: inboxRaw },
+          { uid: 2, flags: ["\\Recent"], raw: htmlRaw },
+        ],
       },
       "已发送": {
         specialUse: "\\Sent",

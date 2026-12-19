@@ -6,7 +6,8 @@ mod otp_ai;
 mod update;
 
 use mail::{
-    clear_account_state, filter_mails_for_list, get_mail_by_id, move_mail, parse_email_list,
+    clear_account_state, filter_mails_for_list, get_mail_by_id, get_mail_detail, move_mail,
+    parse_email_list,
     account_for_mail, patch_mail, purge_mail, remove_account_state, save_account_from_json,
     save_mail_attachment_to_downloads, send_mail, send_mail_bulk, send_mail_routes,
     switch_account_state, status, sync_all, AppState, MailRoute, OutgoingAttachment, SharedState,
@@ -176,6 +177,37 @@ async fn apply_staged_update_now() -> Result<(), String> {
 #[tauri::command]
 fn discard_staged_update() -> Result<(), String> {
     update::clear_staged_update()
+}
+
+fn parse_inline_query(path: &str) -> Option<(String, String)> {
+    let rest = path.strip_prefix("/mail/")?;
+    let (id_part, after) = rest.split_once("/inline")?;
+    if !after.is_empty() && after != "?" && !after.starts_with('?') {
+        return None;
+    }
+    let id = decode_mail_id(id_part.trim_end_matches('/'));
+    let query = after.strip_prefix('?').unwrap_or(after);
+    let cid = query
+        .split('&')
+        .filter_map(|pair| {
+            let mut kv = pair.splitn(2, '=');
+            let k = kv.next()?;
+            let v = kv.next().unwrap_or("");
+            if k == "cid" {
+                Some(
+                    urlencoding::decode(v)
+                        .map(|c| c.into_owned())
+                        .unwrap_or_else(|_| v.to_string()),
+                )
+            } else {
+                None
+            }
+        })
+        .next()?;
+    if cid.trim().is_empty() {
+        return None;
+    }
+    Some((id, cid.trim().to_string()))
 }
 
 fn parse_attachment_query(path: &str) -> Option<(String, String)> {
@@ -395,7 +427,7 @@ async fn api_request(
         .await;
     }
 
-    if method == "GET" && path.contains("/attachment") {
+    if method == "GET" && path.contains("/attachment") && !path.contains("/inline") {
         let (id, name) = parse_attachment_query(&path).ok_or("附件请求格式错误，需要 name 参数")?;
         return with_state_blocking(shared.clone(), move |guard| {
             let mail = get_mail_by_id(guard, &id).ok_or("邮件不存在")?;
@@ -415,16 +447,35 @@ async fn api_request(
         .await;
     }
 
+    if method == "GET" && path.contains("/inline") {
+        let (id, cid) = parse_inline_query(&path).ok_or("内嵌资源请求格式错误，需要 cid 参数")?;
+        return with_state_blocking(shared.clone(), move |guard| {
+            let mail = get_mail_by_id(guard, &id).ok_or("邮件不存在")?;
+            let account = account_for_mail(guard, &mail)?;
+            let (bytes, mime) = mail::fetch_mail_inline_bytes(&account, &mail, &cid)?;
+            let size = bytes.len();
+            use base64::Engine;
+            let data_base64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+            Ok(json!({
+                "ok": true,
+                "mime": mime,
+                "size": size,
+                "dataBase64": data_base64,
+            }))
+        })
+        .await;
+    }
+
     if method == "GET" && path.starts_with("/mail/") && !path.contains('?') {
         let id = decode_mail_id(
             path.trim_start_matches("/mail/")
                 .trim_end_matches('/'),
         );
-        if id.contains("/attachment") {
+        if id.contains("/attachment") || id.contains("/inline") {
             return Err(format!("未知 API: {method} {path}"));
         }
         return with_state_blocking(shared.clone(), move |guard| {
-            let mail = get_mail_by_id(guard, &id).ok_or("邮件不存在")?;
+            let mail = get_mail_detail(guard, &id)?;
             Ok(json!({ "mail": mail }))
         })
         .await;

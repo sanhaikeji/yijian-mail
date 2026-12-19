@@ -262,8 +262,42 @@ export function getMailById(id) {
   return mailCache().mails.find((m) => m.id === id) || null;
 }
 
+export async function getMailDetail(id) {
+  const mail = getMailById(id);
+  if (!mail) return null;
+  if (!mailNeedsBodyFetch(mail)) return mail;
+  return refetchMailFromImap(mail);
+}
+
+export async function fetchMailInline(id, cid) {
+  const mail = getMailById(id);
+  if (!mail) throw new Error("邮件不存在");
+  return withClientForMail(mail, async (client) => {
+    const lock = await client.getMailboxLock(mail.mailbox);
+    try {
+      const msg = await client.fetchOne(mail.uid, { source: true, uid: true }, { uid: true });
+      if (!msg?.source) throw new Error("无法读取邮件原文");
+      const parsed = await simpleParser(msg.source);
+      return inlineFromParsed(parsed, cid);
+    } finally {
+      lock.release();
+    }
+  });
+}
+
 function targetFolderForAction(target) {
   return target;
+}
+
+function normName(name) {
+  return decodeURIComponent(String(name || "").trim());
+}
+
+function namesMatch(a, b) {
+  const x = normName(a);
+  const y = normName(b);
+  if (!x || !y) return false;
+  return x === y || x.toLowerCase() === y.toLowerCase();
 }
 
 function attachmentFromParsed(parsed, filename) {
@@ -272,7 +306,7 @@ function attachmentFromParsed(parsed, filename) {
   const list = parsed?.attachments || [];
   for (const att of list) {
     if (!att.filename) continue;
-    if (att.filename === want || att.filename.toLowerCase() === want.toLowerCase()) {
+    if (namesMatch(att.filename, want)) {
       const data = att.content;
       if (!data || !data.length) throw new Error("附件内容为空");
       return {
@@ -283,6 +317,67 @@ function attachmentFromParsed(parsed, filename) {
     }
   }
   throw new Error(`找不到附件「${want}」`);
+}
+
+function inlineFromParsed(parsed, cid) {
+  const want = String(cid || "").trim().replace(/^<|>$/g, "").toLowerCase();
+  if (!want) throw new Error("请指定 Content-ID");
+  for (const att of parsed?.attachments || []) {
+    const rawId = String(att.cid || att.contentId || "").replace(/^<|>$/g, "");
+    const id = rawId.toLowerCase();
+    if (!id) continue;
+    if (id === want || id.endsWith(want) || want.endsWith(id)) {
+      const data = att.content;
+      if (!data || !data.length) throw new Error("内嵌资源为空");
+      return {
+        data: Buffer.from(data),
+        contentType: att.contentType || "application/octet-stream",
+      };
+    }
+  }
+  throw new Error(`找不到内嵌资源「${cid}」`);
+}
+
+function mailNeedsBodyFetch(mail) {
+  return (mail?.messages || []).some(
+    (m) =>
+      m.htmlHeld ||
+      (!m.html && !(m.text && m.text.length)),
+  );
+}
+
+async function refetchMailFromImap(mail) {
+  return withClientForMail(mail, async (client) => {
+    const lock = await client.getMailboxLock(mail.mailbox);
+    try {
+      const msg = await client.fetchOne(mail.uid, { source: true, uid: true, flags: true }, { uid: true });
+      if (!msg?.source) throw new Error("无法读取邮件原文");
+      const parsed = await simpleParser(msg.source);
+      const envelope = msg.envelope;
+      const refreshed = mapMessageToUi({
+        id: mail.id,
+        folder: mail.folder,
+        rank: mail.rank,
+        envelope,
+        parsed,
+        unread: !msg.flags?.has("\\Seen"),
+        starred: !!msg.flags?.has("\\Flagged"),
+        uid: mail.uid,
+        mailbox: mail.mailbox,
+        draft: !!msg.flags?.has("\\Draft"),
+      });
+      refreshed.accountId = mail.accountId || "";
+      refreshed.tags = mail.tags || [];
+      refreshed.starred = mail.starred;
+      refreshed.unread = mail.unread;
+      const state = mailCache();
+      const idx = state.mails.findIndex((m) => m.id === mail.id);
+      if (idx >= 0) state.mails[idx] = { ...mail, ...refreshed, id: mail.id };
+      return state.mails[idx] || refreshed;
+    } finally {
+      lock.release();
+    }
+  });
 }
 
 export async function fetchMailAttachment(id, filename) {

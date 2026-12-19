@@ -328,10 +328,93 @@ fn collect_attachment_meta(part: &mailparse::ParsedMail<'_>, out: &mut Vec<UiAtt
     }
 }
 
+fn normalize_filename_token(raw: &str) -> String {
+    let s = raw.trim();
+    if s.is_empty() {
+        return String::new();
+    }
+    urlencoding::decode(s)
+        .map(|c| c.into_owned())
+        .unwrap_or_else(|_| s.to_string())
+}
+
+fn filenames_equivalent(a: &str, b: &str) -> bool {
+    let a = normalize_filename_token(a);
+    let b = normalize_filename_token(b);
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    if a == b || a.eq_ignore_ascii_case(&b) {
+        return true;
+    }
+    let decode = |s: &str| {
+        urlencoding::decode(s)
+            .map(|c| c.into_owned())
+            .unwrap_or_else(|_| s.to_string())
+    };
+    let da = decode(&a);
+    let db = decode(&b);
+    da == b || db == a || da == db || da.eq_ignore_ascii_case(&b) || db.eq_ignore_ascii_case(&a)
+}
+
 fn filename_matches(want: &str, part: &mailparse::ParsedMail<'_>) -> bool {
     part_filename(part)
-        .map(|n| n == want || n.eq_ignore_ascii_case(want))
+        .map(|n| filenames_equivalent(want, &n))
         .unwrap_or(false)
+}
+
+fn part_content_id(part: &mailparse::ParsedMail<'_>) -> Option<String> {
+    part.headers
+        .get_first_header("Content-ID")
+        .map(|h| {
+            h.get_value()
+                .trim()
+                .trim_matches('<')
+                .trim_matches('>')
+                .to_string()
+        })
+        .filter(|s| !s.is_empty())
+}
+
+fn content_ids_equivalent(want: &str, part_cid: &str) -> bool {
+    let w = want.trim().trim_matches('<').trim_matches('>').to_lowercase();
+    let p = part_cid.trim().trim_matches('<').trim_matches('>').to_lowercase();
+  !w.is_empty() && !p.is_empty() && (w == p || p.ends_with(&w) || w.ends_with(&p))
+}
+
+fn extract_part_bytes_by_filename(
+    part: &mailparse::ParsedMail<'_>,
+    want: &str,
+) -> Option<(Vec<u8>, String)> {
+    if filename_matches(want, part) {
+        let data = part.get_body_raw().ok()?;
+        return Some((data, part.ctype.mimetype.clone()));
+    }
+    for sub in &part.subparts {
+        if let Some(found) = extract_part_bytes_by_filename(sub, want) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn extract_inline_by_cid(
+    part: &mailparse::ParsedMail<'_>,
+    want_cid: &str,
+) -> Option<(Vec<u8>, String)> {
+    if let Some(cid) = part_content_id(part) {
+        if content_ids_equivalent(want_cid, &cid) {
+            if let Ok(data) = part.get_body_raw() {
+                return Some((data, part.ctype.mimetype.clone()));
+            }
+        }
+    }
+    for sub in &part.subparts {
+        if let Some(found) = extract_inline_by_cid(sub, want_cid) {
+            return Some(found);
+        }
+    }
+    None
 }
 
 fn extract_attachment_bytes(
@@ -349,7 +432,37 @@ fn extract_attachment_bytes(
             return Ok(found);
         }
     }
+    if let Some((data, mime)) = extract_part_bytes_by_filename(part, want) {
+        return Ok((data, mime));
+    }
     Err(format!("找不到附件「{want}」"))
+}
+
+pub fn fetch_mail_inline_bytes(
+    account: &Account,
+    mail: &UiMail,
+    content_id: &str,
+) -> Result<(Vec<u8>, String), String> {
+    let want = content_id.trim();
+    if want.is_empty() {
+        return Err("请指定 Content-ID".into());
+    }
+    with_imap(account, |session| {
+        session
+            .select(&mail.mailbox)
+            .map_err(|e| format!("无法打开邮箱: {e}"))?;
+        let uid_set = mail.uid.to_string();
+        let fetches = session
+            .uid_fetch(&uid_set, "(BODY.PEEK[])")
+            .map_err(|e| format!("读取邮件失败: {e}"))?;
+        let raw = fetches
+            .iter()
+            .next()
+            .and_then(|m| m.body())
+            .ok_or("无法读取邮件正文")?;
+        let parsed = mailparse::parse_mail(raw).map_err(|e| format!("解析邮件失败: {e}"))?;
+        extract_inline_by_cid(&parsed, want).ok_or_else(|| format!("找不到内嵌资源「{want}」"))
+    })
 }
 
 fn safe_path_filename(name: &str) -> String {
@@ -790,6 +903,77 @@ fn slim_mail_for_list(mail: &UiMail) -> UiMail {
 
 pub fn get_mail_by_id(state: &AppState, id: &str) -> Option<UiMail> {
     state.mails.iter().find(|m| m.id == id).cloned()
+}
+
+fn message_needs_body_fetch(mail: &UiMail) -> bool {
+    mail.messages.iter().any(|msg| {
+        if msg.html_held {
+            return true;
+        }
+        let html_empty = msg
+            .html
+            .as_ref()
+            .map(|h| h.trim().is_empty())
+            .unwrap_or(true);
+        if !html_empty {
+            return false;
+        }
+        msg.text
+            .as_ref()
+            .map(|t| t.is_empty() || (t.len() == 1 && t[0].contains("HTML")))
+            .unwrap_or(true)
+    })
+}
+
+pub fn refetch_mail_from_imap(state: &AppState, mail: &UiMail) -> Result<UiMail, String> {
+    let account = account_for_mail(state, mail)?;
+    let folder_key = mail.folder.clone();
+    let mailbox = mail.mailbox.clone();
+    let uid = mail.uid;
+    let rank = mail.rank;
+    let refreshed = with_imap(&account, |session| {
+        session
+            .select(&mailbox)
+            .map_err(|e| format!("无法打开邮箱: {e}"))?;
+        let uid_set = uid.to_string();
+        let fetches = session
+            .uid_fetch(&uid_set, "(FLAGS BODY.PEEK[])")
+            .map_err(|e| format!("读取邮件失败: {e}"))?;
+        let raw = fetches
+            .iter()
+            .next()
+            .and_then(|m| m.body())
+            .ok_or("无法读取邮件正文")?;
+        let flags: Vec<Flag> = fetches
+            .iter()
+            .next()
+            .map(|m| m.flags().iter().cloned().collect())
+            .unwrap_or_default();
+        Ok(parse_mail(&folder_key, &mailbox, uid, rank, raw, &flags))
+    })?;
+    let mut merged = mail.clone();
+    merged.messages = refreshed.messages;
+    merged.attachments = refreshed.attachments;
+    merged.snippet = refreshed.snippet;
+    for msg in merged.messages.iter_mut() {
+        msg.html_held = false;
+    }
+    Ok(merged)
+}
+
+pub fn get_mail_detail(state: &mut AppState, id: &str) -> Result<UiMail, String> {
+    let idx = state
+        .mails
+        .iter()
+        .position(|m| m.id == id)
+        .ok_or_else(|| "邮件不存在".to_string())?;
+    let mail = state.mails[idx].clone();
+    if !message_needs_body_fetch(&mail) {
+        return Ok(mail);
+    }
+    let updated = refetch_mail_from_imap(state, &mail)?;
+    state.mails[idx] = updated.clone();
+    Ok(updated)
 }
 
 fn mail_matches_query(mail: &UiMail, q: &str) -> bool {
