@@ -3421,6 +3421,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
     $('#updateDownloadBtn')?.addEventListener('click', downloadUpdate);
     $('#updateBrowserBtn')?.addEventListener('click', openUpdateInBrowser);
     bindUpdateDownloadProgress();
+    bindCopyButton($('#updateErrorCopy'), () => updateDownloadError);
+    bindCopyButton($('#updatePopErrorCopy'), () => updateDownloadError);
     $('#checkUpdateBtn')?.addEventListener('click', () => runUpdateCheck({ silent: false }));
     const autoRow = $('#autoUpdateRow');
     const autoHint = $('#autoUpdateHint');
