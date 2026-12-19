@@ -829,8 +829,24 @@ kbd {
   font-size: 13.5px; line-height: 1.84; color: var(--fg);
   overflow-x: auto;
 }
+.mail-html-inline .yijian-mail-scroll { width: 100%; overflow-x: auto; }
+.mail-html-inline .yijian-mail-canvas { display: inline-block; min-width: min(100%, 280px); max-width: 100%; vertical-align: top; }
+.mail-html-inline .yijian-mail-root { display: inline-block; max-width: 100%; }
 .mail-html-inline .yijian-mail-root table { max-width: 100%; border-collapse: collapse; }
-.mail-html-inline .yijian-mail-root img { max-width: 100%; height: auto; }
+.mail-html-inline .yijian-mail-root td,
+.mail-html-inline .yijian-mail-root th { word-break: break-word; vertical-align: top; }
+.mail-html-inline .yijian-mail-root img,
+.mail-html-inline .yijian-mail-root video { max-width: 100%; height: auto; border: 0; }
+[data-theme="dark"] .mail-html-inline .yijian-mail-canvas {
+  background: #fff; color: #111;
+  filter: invert(1) hue-rotate(180deg);
+}
+[data-theme="dark"] .mail-html-inline .yijian-mail-canvas img,
+[data-theme="dark"] .mail-html-inline .yijian-mail-canvas video,
+[data-theme="dark"] .mail-html-inline .yijian-mail-canvas svg,
+[data-theme="dark"] .mail-html-inline .yijian-mail-canvas picture {
+  filter: invert(1) hue-rotate(180deg);
+}
 .otp-capsule {
   display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px 6px;
   width: fit-content; max-width: 100%; margin-top: 10px;
@@ -3826,12 +3842,28 @@ html[data-theme="dark"] .icon-moon { display: none; }
       '</style></head><body><div class="yijian-mail-scroll">' + canvasWrap + '</div></body></html>';
   }
 
+  function useMailHtmlInlineRenderer() {
+    if (window.__YIJIAN_MAIL_HTML_IFRAME) return false;
+    if (window.__YIJIAN_MAIL_HTML_INLINE) return true;
+    return !!tauriInvokeFn();
+  }
+
   function prefersBlobMailFrames() {
+    if (useMailHtmlInlineRenderer()) return false;
     if (window.__YIJIAN_MAIL_HTML_SRCDOC) return false;
     if (window.__YIJIAN_MAIL_HTML_BLOB) return true;
-    if (tauriInvokeFn()) return false;
     const ua = navigator.userAgent || '';
     return /Linux/i.test(ua) || /WebKit/i.test(ua);
+  }
+
+  function stripMailHtmlDocumentShell(raw) {
+    const s = String(raw || '').trim();
+    if (!s || !/^<!DOCTYPE|^<html[\s>]/i.test(s)) return s;
+    const tpl = document.createElement('template');
+    tpl.innerHTML = s;
+    const body = tpl.content.querySelector('body');
+    if (body && body.innerHTML.trim()) return body.innerHTML;
+    return s;
   }
 
   async function embedCidImagesInHtml(html, mailId) {
@@ -3879,8 +3911,27 @@ html[data-theme="dark"] .icon-moon { display: none; }
       if (textLen > 8) return false;
       return !target.querySelector('img,table,td,svg,video,canvas');
     } catch (_) {
-      return false;
+      return rawLen > 32;
     }
+  }
+
+  function scheduleIframeBlankFallback(iframe, host, rawLen, onBlank) {
+    if (!host || typeof onBlank !== 'function' || !rawLen) return;
+    const fire = () => {
+      if (!iframe.isConnected) return;
+      if (mailFrameLooksBlank(iframe, rawLen)) {
+        if (iframe._blobUrl) {
+          URL.revokeObjectURL(iframe._blobUrl);
+          iframe._blobUrl = null;
+        }
+        iframe.remove();
+        onBlank();
+      }
+    };
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      fire();
+      setTimeout(fire, 160);
+    }));
   }
 
   function mountMailHtmlInline(host, innerHtml) {
@@ -3888,10 +3939,42 @@ html[data-theme="dark"] .icon-moon { display: none; }
     host.querySelectorAll('.mail-html-frame').forEach((el) => el.remove());
     host.querySelectorAll('.mail-html-inline').forEach((el) => el.remove());
     host.dataset.htmlMode = 'inline';
+    const shell = stripMailHtmlDocumentShell(innerHtml);
     const box = document.createElement('div');
     box.className = 'mail-html-inline';
-    box.innerHTML = '<div class="yijian-mail-root">' + innerHtml + '</div>';
+    box.innerHTML =
+      '<div class="yijian-mail-scroll"><div class="yijian-mail-canvas"><div class="yijian-mail-root">' +
+      shell +
+      '</div></div></div>';
     host.appendChild(box);
+  }
+
+  function mountMailHtmlBody(host, innerHtml, rawLen) {
+    if (useMailHtmlInlineRenderer()) {
+      mountMailHtmlInline(host, innerHtml);
+      return null;
+    }
+    const iframe = document.createElement('iframe');
+    iframe.className = 'mail-html-frame';
+    iframe.setAttribute('sandbox', 'allow-same-origin');
+    iframe.setAttribute('title', '邮件 HTML 正文');
+    host.appendChild(iframe);
+    const onBlank = () => mountMailHtmlInline(host, innerHtml);
+    setMailFrameDocument(iframe, innerHtml, { host, rawLen, onBlank });
+    scheduleIframeBlankFallback(iframe, host, rawLen, onBlank);
+    observeMailHtmlFrame(iframe);
+    return iframe;
+  }
+
+  async function remountMailHtmlHost(host, entry) {
+    if (!host || !entry) return;
+    const mailId = host.dataset.mailId || '';
+    let inner = prepareMailHtmlForFrame(entry.raw, entry.allowImages);
+    inner = await embedCidImagesInHtml(inner, mailId);
+    const rawLen = (entry.raw || '').length;
+    host.querySelectorAll('.mail-html-frame, .mail-html-inline').forEach((el) => el.remove());
+    delete host.dataset.htmlMode;
+    mountMailHtmlBody(host, inner, rawLen);
   }
 
   function setMailFrameDocument(iframe, innerHtml, { host, rawLen, onBlank } = {}) {
@@ -3906,14 +3989,16 @@ html[data-theme="dark"] .icon-moon { display: none; }
     const onLoad = () => {
       iframe.onload = null;
       resizeMailHtmlFrame(iframe);
-      if (host && mailFrameLooksBlank(iframe, rawLen)) {
+      if (host && mailFrameLooksBlank(iframe, rawLen) && typeof onBlank === 'function') {
         if (iframe._blobUrl) {
           URL.revokeObjectURL(iframe._blobUrl);
           iframe._blobUrl = null;
         }
         iframe.remove();
-        if (typeof onBlank === 'function') onBlank();
+        onBlank();
+        return;
       }
+      scheduleIframeBlankFallback(iframe, host, rawLen, onBlank);
     };
 
     const trySrcdoc = () => {
@@ -3963,23 +4048,9 @@ html[data-theme="dark"] .icon-moon { display: none; }
       if (!entry) continue;
       let html = prepareMailHtmlForFrame(entry.raw, entry.allowImages);
       html = await embedCidImagesInHtml(html, host.dataset.mailId || '');
-      host.querySelectorAll('.mail-html-inline').forEach((el) => el.remove());
+      host.querySelectorAll('.mail-html-frame, .mail-html-inline').forEach((el) => el.remove());
       delete host.dataset.htmlMode;
-      let iframe = host.querySelector('.mail-html-frame');
-      if (!iframe) {
-        iframe = document.createElement('iframe');
-        iframe.className = 'mail-html-frame';
-        iframe.setAttribute('sandbox', 'allow-same-origin');
-        iframe.setAttribute('title', '邮件 HTML 正文');
-        host.appendChild(iframe);
-      }
-      const rawLen = (entry.raw || '').length;
-      setMailFrameDocument(iframe, html, {
-        host,
-        rawLen,
-        onBlank: () => mountMailHtmlInline(host, html),
-      });
-      observeMailHtmlFrame(iframe);
+      mountMailHtmlBody(host, html, (entry.raw || '').length);
     }
   }
 
@@ -4024,18 +4095,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     host.appendChild(toolbar);
     let inner = prepareMailHtmlForFrame(entry.raw, entry.allowImages);
     inner = await embedCidImagesInHtml(inner, mailId);
-    const rawLen = (entry.raw || '').length;
-    const iframe = document.createElement('iframe');
-    iframe.className = 'mail-html-frame';
-    iframe.setAttribute('sandbox', 'allow-same-origin');
-    iframe.setAttribute('title', '邮件 HTML 正文');
-    host.appendChild(iframe);
-    setMailFrameDocument(iframe, inner, {
-      host,
-      rawLen,
-      onBlank: () => mountMailHtmlInline(host, inner),
-    });
-    observeMailHtmlFrame(iframe);
+    mountMailHtmlBody(host, inner, (entry.raw || '').length);
   }
 
   async function mountMailHtmlFrames(root) {
@@ -6502,20 +6562,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
         if (!entry) return;
         entry.allowImages = true;
         const host = imgBtn.closest('.mail-html-host');
-        const iframe = host && host.querySelector('.mail-html-frame');
-        if (iframe) {
-          void (async () => {
-            let html = prepareMailHtmlForFrame(entry.raw, true);
-            html = await embedCidImagesInHtml(html, (host && host.dataset.mailId) || '');
-            const rawLen = (entry.raw || '').length;
-            setMailFrameDocument(iframe, html, {
-              host,
-              rawLen,
-              onBlank: () => host && mountMailHtmlInline(host, html),
-            });
-            observeMailHtmlFrame(iframe);
-          })();
-        }
+        if (host) void remountMailHtmlHost(host, entry);
         const toolbar = imgBtn.closest('.mail-html-toolbar');
         if (toolbar) toolbar.hidden = true;
         return;
