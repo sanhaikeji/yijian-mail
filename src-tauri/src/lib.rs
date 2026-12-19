@@ -106,14 +106,15 @@ async fn start_app_update_download(
     install_on_launch: Option<bool>,
     download_size: Option<u64>,
 ) -> Result<(), String> {
+    let download_url = update::normalize_download_url(&download_url)?;
     update::try_begin_download_job(download_size)?;
     let install = install_on_launch.unwrap_or(true);
     tauri::async_runtime::spawn(async move {
         let result =
             run_blocking_app_update_download(app.clone(), download_url, version, install).await;
-        update::end_download_job();
         match result {
             Ok(staged) => {
+                update::end_download_job();
                 let _ = app.emit(
                     "update-download-complete",
                     json!({ "ok": true, "version": staged.version }),
@@ -121,6 +122,7 @@ async fn start_app_update_download(
             }
             Err(err) => {
                 update::set_download_job_error(err.clone());
+                update::end_download_job();
                 let _ = app.emit("update-download-error", json!({ "message": err }));
             }
         }
@@ -135,16 +137,20 @@ async fn download_app_update(
     version: String,
     install_on_launch: Option<bool>,
 ) -> Result<serde_json::Value, String> {
+    let download_url = update::normalize_download_url(&download_url)?;
     let install = install_on_launch.unwrap_or(true);
     update::try_begin_download_job(None)?;
     let staged =
         run_blocking_app_update_download(app.clone(), download_url, version, install).await;
-    update::end_download_job();
     let staged = match staged {
-        Ok(s) => s,
+        Ok(s) => {
+            update::end_download_job();
+            s
+        }
         Err(err) => {
             let msg = err.clone();
             update::set_download_job_error(msg.clone());
+            update::end_download_job();
             let _ = app.emit("update-download-error", json!({ "message": msg }));
             return Err(err);
         }

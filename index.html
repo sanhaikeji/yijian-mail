@@ -2582,6 +2582,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   async function waitForAppUpdateDownloadComplete(inv) {
     return new Promise((resolve, reject) => {
       let settled = false;
+      let idleTicks = 0;
       const finish = (fn) => {
         if (settled) return;
         settled = true;
@@ -2596,16 +2597,24 @@ html[data-theme="dark"] .icon-moon { display: none; }
               return;
             }
             if (p && p.active) {
+              idleTicks = 0;
               setUpdateDownloadProgress(
                 Number(p.received) || 0,
                 p.total != null ? Number(p.total) : null,
               );
               return;
             }
+            idleTicks += 1;
             const st = await inv('get_staged_update_status');
             if (st && st.ready) {
               updateStagedReady = true;
               finish(() => resolve(st));
+              return;
+            }
+            if (idleTicks >= 4 && !(p && p.received)) {
+              finish(() => reject(new Error(
+                (p && p.error) || '下载未能开始，请检查 HTTPS/代理或改用手动下载',
+              )));
             }
           })
           .catch((err) => finish(() => reject(err)));
@@ -2630,10 +2639,15 @@ html[data-theme="dark"] .icon-moon { display: none; }
     ensureUpdateCapsuleVisible();
     setUpdateDownloadProgress(0, totalHint);
     startUpdateProgressPoll();
+    const dlUrl = String(info.downloadUrl || '').trim();
+    if (!dlUrl) throw new Error('没有可用的下载链接，请重新检查更新');
     await inv('start_app_update_download', {
-      downloadUrl: info.downloadUrl,
+      download_url: dlUrl,
+      downloadUrl: dlUrl,
       version: info.latest,
+      install_on_launch: prefs.autoUpdate !== false,
       installOnLaunch: prefs.autoUpdate !== false,
+      download_size: totalHint,
       downloadSize: totalHint,
     });
     return waitForAppUpdateDownloadComplete(inv);

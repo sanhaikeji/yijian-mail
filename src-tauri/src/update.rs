@@ -46,11 +46,14 @@ pub fn download_progress_json() -> Value {
 }
 
 pub fn try_begin_download_job(expected_total: Option<u64>) -> Result<(), String> {
+    if DL_JOB_RUNNING.load(Ordering::Relaxed) && !DL_ACTIVE.load(Ordering::Relaxed) {
+        DL_JOB_RUNNING.store(false, Ordering::SeqCst);
+    }
     if DL_JOB_RUNNING
         .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
         .is_err()
     {
-        return Err("已有更新正在下载".into());
+        return Err("已有更新正在下载，请稍候或先丢弃已缓存的更新包后重试".into());
     }
     if let Ok(mut g) = DL_LAST_ERROR.lock() {
         *g = None;
@@ -297,8 +300,64 @@ fn github_http() -> &'static ureq::Agent {
         ureq::AgentBuilder::new()
             .timeout_connect(Duration::from_secs(12))
             .timeout_read(Duration::from_secs(28))
+            .redirects(10)
             .build()
     })
+}
+
+fn github_download_http() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| {
+        ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(30))
+            .timeout_read(Duration::from_secs(3600))
+            .redirects(12)
+            .build()
+    })
+}
+
+fn humanize_ureq_error(context: &str, err: ureq::Error) -> String {
+    let detail = err.to_string();
+    let lower = detail.to_ascii_lowercase();
+    if lower.contains("timed out") || lower.contains("timeout") {
+        return format!(
+            "{context}超时。安装包较大时请保持网络畅通并重试，或到 GitHub Releases 手动下载。（{detail}）"
+        );
+    }
+    if lower.contains("tls")
+        || lower.contains("ssl")
+        || lower.contains("certificate")
+        || lower.contains("https")
+        || lower.contains("schannel")
+    {
+        return format!(
+            "{context} HTTPS 连接失败（多为系统代理、VPN 或证书拦截）。请暂时关闭 HTTPS 抓包/代理，或改用浏览器从 Releases 页下载。（{detail}）"
+        );
+    }
+    format!("{context}（{detail}）")
+}
+
+fn url_host_https(url: &str) -> Option<String> {
+    let rest = url.trim().strip_prefix("https://")?;
+    let host = rest.split(&['/', '?', '#'][..]).next()?;
+    if host.is_empty() {
+        return None;
+    }
+    Some(host.to_ascii_lowercase())
+}
+
+fn host_is_github_release_cdn(host: &str) -> bool {
+    if host == "github.com" {
+        return true;
+    }
+    if host == "release-assets.githubusercontent.com" || host == "objects.githubusercontent.com" {
+        return true;
+    }
+    if host.ends_with(".githubusercontent.com") {
+        return true;
+    }
+    host.contains("githubproductionstorage.blob.core.windows.net")
+        || (host.ends_with(".blob.core.windows.net") && host.contains("github"))
 }
 
 fn github_get_json_once(path: &str, agent: &str) -> Result<Value, String> {
@@ -594,10 +653,55 @@ pub fn staged_update_status(current: &str) -> Value {
     })
 }
 
-fn is_allowed_download_url(url: &str) -> bool {
-    let u = url.trim();
-    (u.starts_with("https://github.com/") && u.contains("/releases/download/"))
-        || u.starts_with("https://release-assets.githubusercontent.com/")
+pub fn normalize_download_url(raw: &str) -> Result<String, String> {
+    let u = raw.trim();
+    if u.is_empty() {
+        return Err("更新包下载链接为空，请关闭更新窗口后重新「检查更新」，再点下载。".into());
+    }
+    if !u.starts_with("https://") {
+        return Err("更新包下载链接无效（必须使用 HTTPS）。".into());
+    }
+    let host = url_host_https(u).ok_or("更新包下载链接无效。")?;
+    if !host_is_github_release_cdn(&host) {
+        return Err(format!(
+            "更新包下载域名未授权（{host}）。请仅在应用内选择 GitHub Release 安装包。"
+        ));
+    }
+    if u.starts_with("https://github.com/") && !u.contains("/releases/download/") {
+        return Err("更新包须来自 GitHub Releases 下载链接。".into());
+    }
+    Ok(u.to_string())
+}
+
+fn looks_like_installer_prefix(bytes: &[u8]) -> bool {
+    if bytes.starts_with(b"MZ") {
+        return true;
+    }
+    if bytes.starts_with(b"!<arch>") || bytes.starts_with(b"\x1f\x8b") {
+        return true;
+    }
+    false
+}
+
+fn reject_html_download(bytes: &[u8]) -> Result<(), String> {
+    let sample = bytes.len().min(512);
+    if sample == 0 {
+        return Err("下载内容为空".into());
+    }
+    let head = &bytes[..sample];
+    let head_lower = head
+        .iter()
+        .filter(|b| b.is_ascii())
+        .copied()
+        .collect::<Vec<_>>();
+    let text = String::from_utf8_lossy(&head_lower).to_ascii_lowercase();
+    if text.contains("<!doctype") || text.contains("<html") {
+        return Err(
+            "下载到的是网页而不是安装包（可能被代理劫持或未登录）。请检查网络代理，或到 GitHub Releases 用浏览器下载。"
+                .into(),
+        );
+    }
+    Ok(())
 }
 
 fn extension_for_platform() -> &'static str {
@@ -620,9 +724,7 @@ pub fn download_update_package<F>(
 where
     F: FnMut(u64, Option<u64>) + Send,
 {
-    if !is_allowed_download_url(download_url) {
-        return Err("下载地址不在允许的 GitHub 发布源内".into());
-    }
+    let download_url = normalize_download_url(download_url)?;
     let ver = version.trim().trim_start_matches('v');
     let dir = updates_dir()?;
     let file_name = format!("yijian-mail-{ver}{}", extension_for_platform());
@@ -632,13 +734,17 @@ where
     }
 
     let agent = format!("yijian-mail/{}", env!("CARGO_PKG_VERSION"));
-    let response = github_http()
-        .get(download_url)
+    let response = github_download_http()
+        .get(&download_url)
         .set("User-Agent", &agent)
+        .set("Accept", "application/octet-stream,*/*")
         .call()
-        .map_err(|e| format!("下载失败: {e}"))?;
+        .map_err(|e| humanize_ureq_error("下载更新安装包", e))?;
     if !(200..300).contains(&response.status()) {
-        return Err(format!("下载失败 (HTTP {})", response.status()));
+        return Err(format!(
+            "下载失败 (HTTP {})，请稍后在 GitHub Releases 页手动下载",
+            response.status()
+        ));
     }
 
     let header_total = response
@@ -679,10 +785,15 @@ where
     let mut file = File::create(&dest).map_err(|e| e.to_string())?;
     let mut buffer = [0_u8; 65536];
     let mut received: u64 = 0;
+    let mut prefix: Vec<u8> = Vec::new();
     loop {
         let n = reader.read(&mut buffer).map_err(|e| e.to_string())?;
         if n == 0 {
             break;
+        }
+        if prefix.len() < 512 {
+            let take = (512 - prefix.len()).min(n);
+            prefix.extend_from_slice(&buffer[..take]);
         }
         file.write_all(&buffer[..n]).map_err(|e| e.to_string())?;
         received += n as u64;
@@ -695,6 +806,11 @@ where
     if meta.len() < 1024 {
         let _ = fs::remove_file(&dest);
         return Err("下载的安装包体积异常".into());
+    }
+    reject_html_download(&prefix)?;
+    if !looks_like_installer_prefix(&prefix) {
+        let _ = fs::remove_file(&dest);
+        return Err("下载的文件不像有效的安装包，请检查网络或改用手动下载。".into());
     }
 
     let staged = StagedUpdate {
@@ -776,6 +892,17 @@ mod tests {
         assert!(!version_gt("1.2.29", "1.3.0-rc.3"));
         assert!(version_gt("1.3.0-rc.10", "1.3.0-rc.9"));
         assert!(!version_gt("1.3.0-rc.9", "1.3.0-rc.10"));
+    }
+
+    #[test]
+    fn normalize_download_accepts_github_urls() {
+        let u = normalize_download_url(
+            "https://github.com/sanhaikeji/yijian-mail/releases/download/v1.3.0-rc.14/yijian-mail_1.3.0-rc.14_amd64.deb",
+        )
+        .expect("github release");
+        assert!(u.contains("/releases/download/"));
+        assert!(normalize_download_url("").is_err());
+        assert!(normalize_download_url("http://bad").is_err());
     }
 
     #[test]
