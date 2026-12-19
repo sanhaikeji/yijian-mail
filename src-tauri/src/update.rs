@@ -245,7 +245,27 @@ pub fn linux_deb_variant_suffix() -> &'static str {
     })
 }
 
-fn pick_download_asset(assets: &[Value]) -> Option<(String, Option<u64>)> {
+#[cfg(target_os = "windows")]
+fn version_tokens_in_asset_name(version: &str) -> Vec<String> {
+    let v = version.trim().trim_start_matches('v');
+    let mut tokens = vec![v.to_ascii_lowercase(), v.replace('.', "_").to_ascii_lowercase()];
+    if let Some((base, pre)) = v.split_once('-') {
+        tokens.push(format!("{base}-{pre}").to_ascii_lowercase());
+        tokens.push(format!("{base}_{pre}").to_ascii_lowercase());
+    }
+    tokens
+}
+
+#[cfg(target_os = "windows")]
+fn asset_name_matches_release(name: &str, release_version: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    version_tokens_in_asset_name(release_version)
+        .into_iter()
+        .any(|token| !token.is_empty() && lower.contains(&token))
+}
+
+#[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
+fn pick_download_asset(assets: &[Value], release_version: Option<&str>) -> Option<(String, Option<u64>)> {
     let pick = |pred: &dyn Fn(&str) -> bool| -> Option<(String, Option<u64>)> {
         for asset in assets {
             let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
@@ -261,6 +281,16 @@ fn pick_download_asset(assets: &[Value]) -> Option<(String, Option<u64>)> {
 
     #[cfg(target_os = "windows")]
     {
+        if let Some(ver) = release_version {
+            if let Some(hit) = pick(&|name| {
+                let lower = name.to_ascii_lowercase();
+                lower.contains("setup")
+                    && lower.ends_with(".exe")
+                    && asset_name_matches_release(name, ver)
+            }) {
+                return Some(hit);
+            }
+        }
         if let Some(hit) = pick(&|name| {
             let lower = name.to_ascii_lowercase();
             lower.contains("setup") && lower.ends_with(".exe")
@@ -322,6 +352,11 @@ fn humanize_ureq_error(context: &str, err: ureq::Error) -> String {
     if lower.contains("timed out") || lower.contains("timeout") {
         return format!(
             "{context}超时。安装包较大时请保持网络畅通并重试，或到 GitHub Releases 手动下载。（{detail}）"
+        );
+    }
+    if lower.contains("unknown scheme") || lower.contains("no tls backend") {
+        return format!(
+            "{context}：本机无法建立 HTTPS（程序未链接 TLS）。请安装包含本修复的较新版本，或改用浏览器从 Releases 页下载。（{detail}）"
         );
     }
     if lower.contains("tls")
@@ -432,7 +467,7 @@ fn release_to_update_check(body: &Value, current: &str) -> Option<UpdateCheck> {
         .and_then(|v| v.as_array())
         .map(|a| a.as_slice())
         .unwrap_or(&[]);
-    let (download_url, download_size) = pick_download_asset(assets)
+    let (download_url, download_size) = pick_download_asset(assets, Some(&latest))
         .map(|(u, s)| (Some(u), s))
         .unwrap_or((None, None));
     Some(UpdateCheck {
@@ -922,7 +957,7 @@ mod tests {
         #[cfg(not(target_os = "windows"))]
         {
             if linux_deb_variant_suffix() == "_amd64" {
-                let (url, _) = pick_download_asset(&assets).expect("deb asset");
+                let (url, _) = pick_download_asset(&assets, None).expect("deb asset");
                 assert!(url.contains("plain.deb"));
             }
         }

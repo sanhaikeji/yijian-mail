@@ -315,6 +315,13 @@ kbd {
   transition: grid-template-columns var(--dur-3) var(--ease);
 }
 .app.rail-collapsed { --rail-w: 72px; }
+.app.settings-open {
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+}
+.app.settings-open .rail {
+  min-width: var(--rail-w);
+  max-width: var(--rail-w);
+}
 
 /* ---------------------------------------------------------------
    5. Rail
@@ -1306,7 +1313,7 @@ kbd {
 }
 .app.settings-open .settings-stage { display: grid; }
 .app.settings-open .list-col,
-.app.settings-open .reading { visibility: hidden; }
+.app.settings-open .reading { display: none; }
 .settings-nav { position: relative; border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; }
 .settings-nav h2 { margin: 0 8px 12px; font-size: 18px; }
 .settings-nav .gl { margin: 12px 10px 4px; font-size: 11px; letter-spacing: 0.08em; color: var(--fg-3); }
@@ -1749,7 +1756,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
         <h1 class="list-title" id="folderTitle">收件箱</h1>
         <span class="count-pill" id="folderCount">12</span>
         <div class="list-tools">
-          <button class="icon-btn mail-route-launch" id="mailRouteLauncher" type="button" data-tip="邮箱路由" aria-label="打开发信邮箱与送达邮箱连线面板"><svg class="ic" aria-hidden="true"><use href="#i-mail-route"></use></svg></button>
           <button class="icon-btn" id="refreshBtn" data-tip="同步邮件" aria-label="同步邮件"><svg class="ic" aria-hidden="true"><use href="#i-refresh"></use></svg></button>
           <button class="icon-btn" id="densityBtn" data-tip="切换密度" aria-label="切换列表密度" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg></button>
         </div>
@@ -1761,7 +1767,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
         <kbd>/</kbd>
       </div>
       <div class="list-sub">
-        <div class="segmented" id="viewSwitch" data-view="mail" role="tablist" aria-label="列表视图">
+        <div class="segmented is-sr-shell" id="viewSwitch" data-view="mail" role="tablist" aria-label="列表视图" hidden>
           <button role="tab" type="button" data-view="mail" aria-selected="true">邮件</button>
           <button role="tab" type="button" data-view="thread" aria-selected="false">对话</button>
           <span class="seg-ink" aria-hidden="true"></span>
@@ -6837,7 +6843,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
         if (list.length) selectMail(list[0].id, { markRead: false, animate: false });
       });
     }
-    $('#mailRouteLauncher').addEventListener('click', () => openMailRouteOverlay());
     $('#mailRouteClose').addEventListener('click', closeMailRouteOverlay);
     $('#mailRouteOverlay').addEventListener('click', e => {
       if (e.target.id === 'mailRouteOverlay') closeMailRouteOverlay();
