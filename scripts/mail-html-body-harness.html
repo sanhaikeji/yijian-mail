@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>HTML 正文路径检验</title>
+</head>
+<body>
+  <pre id="out">running</pre>
+  <script src="/mail-css-sanitize.js"></script>
+  <script src="/mail-html-sanitize.js"></script>
+  <script>
+  (function () {
+    const results = [];
+    function check(name, ok, detail) {
+      results.push({ name, ok: !!ok, detail: detail == null ? '' : String(detail) });
+    }
+    try {
+      check('MailHtml', !!(window.MailHtml && MailHtml.sanitizeMailHtml), '');
+      const raw = '<html><body><h1>发票金额</h1><table width="640"><tr><td>账单明细</td></tr></table><script>window.__pwn=1<\/script><p>Mock <strong>newsletter</strong> body.</p></body></html>';
+      let html = '';
+      try {
+        html = MailHtml.sanitizeMailHtml(raw);
+        check('sanitize-throws', true, '');
+      } catch (err) {
+        check('sanitize-throws', false, err && err.message);
+      }
+      check('keeps-text', html.includes('发票金额') && html.includes('账单明细') && html.includes('newsletter'), html.slice(0, 200));
+      check('strips-script', !/script/i.test(html) && !html.includes('__pwn'), html.slice(0, 200));
+      check('keeps-table', /<table/i.test(html) && /<td/i.test(html), html.slice(0, 200));
+
+      const hostIframe = document.createElement('div');
+      document.body.appendChild(hostIframe);
+      const iframe = document.createElement('iframe');
+      iframe.setAttribute('sandbox', 'allow-same-origin');
+      hostIframe.appendChild(iframe);
+      const docHtml = '<!doctype html><html><body><div class="yijian-mail-root">' + html + '</div></body></html>';
+      const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      iframe.src = url;
+      iframe.onload = function () {
+        try {
+          const body = iframe.contentDocument && iframe.contentDocument.body;
+          const text = ((body && body.innerText) || '').replace(/\s+/g, '');
+          check('linux-blob-iframe', text.includes('发票金额') && text.includes('newsletter'), text.slice(0, 120));
+        } catch (err) {
+          check('linux-blob-iframe', false, err && err.message);
+        }
+        const hostInline = document.createElement('div');
+        hostInline.className = 'mail-html-inline';
+        hostInline.innerHTML = '<div class="yijian-mail-root">' + html + '</div>';
+        document.body.appendChild(hostInline);
+        const inlineText = (hostInline.innerText || '').replace(/\s+/g, '');
+        check('tauri-inline', inlineText.includes('发票金额') && inlineText.includes('账单明细'), inlineText.slice(0, 120));
+        document.getElementById('out').textContent = JSON.stringify({ ok: results.every((r) => r.ok), results });
+      };
+      setTimeout(function () {
+        if (!results.some((r) => r.name === 'linux-blob-iframe')) {
+          check('linux-blob-iframe', false, 'timeout');
+          check('tauri-inline', false, 'skipped');
+          document.getElementById('out').textContent = JSON.stringify({ ok: false, results });
+        }
+      }, 4000);
+    } catch (err) {
+      results.push({ name: 'harness', ok: false, detail: String(err && err.stack || err) });
+      document.getElementById('out').textContent = JSON.stringify({ ok: false, results });
+    }
+  })();
+  </script>
+</body>
+</html>

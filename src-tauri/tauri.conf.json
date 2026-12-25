@@ -21,7 +21,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:* https://api.github.com; font-src 'self' data:; frame-src 'self' blob:"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http: blob:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:* https://api.github.com; font-src 'self' data:; frame-src 'self' blob:"
     }
   },
   "bundle": {
