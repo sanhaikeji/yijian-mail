@@ -4980,42 +4980,13 @@ html[data-theme="dark"] .icon-moon { display: none; }
       '</button>';
   }
 
-  function stripReplyPrefix(subject) {
-    let t = String(subject || '').trim();
-    let prev;
-    const re = /^(?:re|fw|fwd|回复|转发)\s*[:：]\s*/i;
-    do {
-      prev = t;
-      t = t.replace(re, '').trim();
-    } while (t && t !== prev);
-    return t;
-  }
-
-  function conversationTurns(mail) {
-    const key = stripReplyPrefix(mail.subject).toLowerCase();
-    const account = mail.accountId || '';
-    let group = [mail];
-    if (key && key !== '(无主题)') {
-      group = MAILS.filter(m => {
-        if (!m || m.folder === 'trash' || m.folder === 'spam') return false;
-        if ((m.accountId || '') !== account) return false;
-        return stripReplyPrefix(m.subject).toLowerCase() === key;
-      });
-      if (!group.some(m => m.id === mail.id)) group.push(mail);
-    }
-    group.sort((a, b) => (a.sortTs || 0) - (b.sortTs || 0) || (a.rank || 0) - (b.rank || 0));
-    const turns = [];
-    group.forEach(m => {
-      const msgs = m.messages && m.messages.length ? m.messages : [];
-      msgs.forEach((msg, i) => {
-        turns.push({
-          msg,
-          mail: m,
-          withAttachments: i === 0 && !!(m.attachments && m.attachments.length),
-        });
-      });
-    });
-    return turns;
+  function mailTurns(mail) {
+    const msgs = mail && mail.messages && mail.messages.length ? mail.messages : [];
+    return msgs.map((msg, i) => ({
+      msg,
+      mail,
+      withAttachments: i === 0 && !!(mail.attachments && mail.attachments.length),
+    }));
   }
 
   function msgHTML(msg, index, mail, withAttachments, depth) {
@@ -5050,7 +5021,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
   }
 
   function buildThread(mail) {
-    const turns = conversationTurns(mail);
+    const turns = mailTurns(mail);
     let html = '';
     if (mail.draft) {
       html += '<div class="draft-note"><span class="icon-wrap">' + icon('draft') + '</span>' +
@@ -5065,9 +5036,9 @@ html[data-theme="dark"] .icon-moon { display: none; }
     const options = opts || {};
     els.readingEmpty.hidden = true;
     els.mailView.hidden = false;
-    const turns = conversationTurns(mail);
+    const turns = mailTurns(mail);
     els.mailView.dataset.convo = turns.length > 1 ? '1' : '0';
-    els.subject.textContent = stripReplyPrefix(mail.subject) || mail.subject;
+    els.subject.textContent = mail.subject || '';
     els.metaAvatar.className = 'avatar sm tone-' + mailTone(mail);
     els.metaAvatar.textContent = mail.avatar;
     els.metaName.textContent = mail.name;
@@ -5552,7 +5523,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       .then(() => syncMailboxRemote())
       .then(() => {
         const fresh = MAILS.find(m => m.id === mail.id) || mail;
-        const seen = conversationTurns(fresh).some(t =>
+        const seen = mailTurns(fresh).some(t =>
           Array.isArray(t.msg.text) && t.msg.text.indexOf(text) !== -1
         );
         if (!seen) fresh.messages.push(meMsg('刚刚', [text], { to: fresh.name }));

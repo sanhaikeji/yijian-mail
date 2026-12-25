@@ -27,7 +27,7 @@ const OPTIONS = {
     p: ["class", "style", "align"],
     "*": ["class", "style", "id"],
   },
-  allowedSchemes: ["http", "https", "mailto", "data"],
+  allowedSchemes: ["http", "https", "mailto", "data", "cid"],
   allowProtocolRelative: false,
   disallowedTagsMode: "discard",
   textFilter(text, tagName) {

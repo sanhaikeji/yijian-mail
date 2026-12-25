@@ -21,7 +21,7 @@
     if (!raw) return '';
     const tpl = document.createElement('template');
     tpl.innerHTML = raw;
-    tpl.content.querySelectorAll(REMOVE_TAGS).forEach((n) => n.remove());
+    tpl.content.querySelectorAll([...REMOVE_TAGS].join(',')).forEach((n) => n.remove());
     tpl.content.querySelectorAll('style').forEach((el) => {
       el.textContent = Css.sanitizeStyleBlock(el.textContent || '');
     });
