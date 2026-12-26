@@ -4,6 +4,25 @@ import { simpleParser } from "mailparser";
 import { getAccountById, getActiveAccountId, listAccounts, loadAccount } from "./config.js";
 import { parseEmailList } from "./email-address.js";
 import { mapMessageToUi } from "./mapper.js";
+
+function imapClient(account) {
+  return new ImapFlow({
+    host: account.imap.host,
+    port: account.imap.port,
+    secure: account.imap.secure !== false,
+    auth: { user: account.email, pass: account.password },
+    logger: false,
+    connectionTimeout: 20_000,
+    greetingTimeout: 15_000,
+    socketTimeout: 60_000,
+  });
+}
+
+function mailBodyLoaded(mail) {
+  return (mail?.messages || []).some(
+    (m) => m.html || (Array.isArray(m.text) && m.text.length && !m.htmlHeld),
+  );
+}
 import { getViewerId } from "./viewer-context.js";
 import { matchMailbox, imapFetchRanges } from "./folder-match.js";
 import { syncPerFolderLimit, IMAP_FETCH_CHUNK } from "./sync-limit.js";
@@ -39,13 +58,7 @@ async function withClient(fn) {
 }
 
 async function withClientForAccount(account, fn) {
-  const client = new ImapFlow({
-    host: account.imap.host,
-    port: account.imap.port,
-    secure: account.imap.secure !== false,
-    auth: { user: account.email, pass: account.password },
-    logger: false,
-  });
+  const client = imapClient(account);
   await client.connect();
   try {
     return await fn(client, account);
@@ -77,13 +90,12 @@ async function resolveMailbox(client, folderKey, accountId) {
   return path;
 }
 
-async function fetchFolder(client, folderKey, accountId, limit = syncPerFolderLimit()) {
+async function fetchFolder(client, folderKey, accountId, previousById, limit = syncPerFolderLimit()) {
   const path = await resolveMailbox(client, folderKey, accountId);
   if (!path) return { mails: [], total: 0, synced: 0 };
   const lock = await client.getMailboxLock(path);
   try {
-    const status = await client.status(path, { messages: true, unseen: true });
-    const total = status.messages || 0;
+    const total = client.mailbox?.exists || 0;
     const ranges = imapFetchRanges(total, limit, IMAP_FETCH_CHUNK);
     if (!ranges.length) return { mails: [], total, synced: 0 };
     const out = [];
@@ -92,17 +104,39 @@ async function fetchFolder(client, folderKey, accountId, limit = syncPerFolderLi
       for await (const msg of client.fetch(range, {
         uid: true,
         envelope: true,
-        source: true,
         flags: true,
+        headers: true,
+        bodyStructure: true,
       })) {
         rank += 1;
-        if (!msg.source) continue;
-        const parsed = await simpleParser(msg.source);
         const id = `${folderKey}:${msg.uid}`;
+        const fullId = `${accountId}|${id}`;
         const flagSet = msg.flags instanceof Set ? msg.flags : new Set(msg.flags || []);
         const starred = flagSet.has("\\Flagged");
         const unread = !flagSet.has("\\Seen");
         const draft = flagSet.has("\\Draft");
+        const cached = previousById.get(fullId);
+        if (cached && mailBodyLoaded(cached)) {
+          out.push({
+            ...cached,
+            rank,
+            unread,
+            starred,
+            draft,
+            mailbox: path,
+            folder: folderKey,
+            uid: msg.uid,
+          });
+          continue;
+        }
+        let parsed = null;
+        if (msg.headers) {
+          try {
+            parsed = await simpleParser(msg.headers);
+          } catch {
+            parsed = null;
+          }
+        }
         out.push(
           mapMessageToUi({
             id,
@@ -115,6 +149,8 @@ async function fetchFolder(client, folderKey, accountId, limit = syncPerFolderLi
             uid: msg.uid,
             mailbox: path,
             draft,
+            headersOnly: true,
+            bodyStructure: msg.bodyStructure,
           }),
         );
       }
@@ -126,13 +162,7 @@ async function fetchFolder(client, folderKey, accountId, limit = syncPerFolderLi
 }
 
 export async function testConnection(account) {
-  const client = new ImapFlow({
-    host: account.imap.host,
-    port: account.imap.port,
-    secure: account.imap.secure !== false,
-    auth: { user: account.email, pass: account.password },
-    logger: false,
-  });
+  const client = imapClient(account);
   await client.connect();
   await client.logout();
 }
@@ -145,6 +175,8 @@ export async function syncAll() {
     throw err;
   }
   const state = mailCache();
+  const previousMails = state.mails.slice();
+  const previousById = new Map(previousMails.map((m) => [m.id, m]));
   state.mailboxesByAccount = {};
   const keys = ["inbox", "sent", "drafts", "archive", "spam", "trash"];
   const folderStats = {};
@@ -154,18 +186,12 @@ export async function syncAll() {
   for (const summary of summaries) {
     const account = getAccountById(summary.id);
     if (!account) continue;
-    const client = new ImapFlow({
-      host: account.imap.host,
-      port: account.imap.port,
-      secure: account.imap.secure !== false,
-      auth: { user: account.email, pass: account.password },
-      logger: false,
-    });
+    const client = imapClient(account);
     try {
       await client.connect();
       const acFolders = {};
       for (const k of keys) {
-        const { mails, total, synced } = await fetchFolder(client, k, summary.id);
+        const { mails, total, synced } = await fetchFolder(client, k, summary.id, previousById);
         acFolders[k] = { total, synced, truncated: total > synced };
         if (total > synced) anyTruncated = true;
         for (const mail of mails) {
@@ -183,6 +209,11 @@ export async function syncAll() {
         email: summary.email,
         error: e.message || String(e),
       });
+      for (const mail of previousMails) {
+        if ((mail.accountId || "") === summary.id || String(mail.id || "").startsWith(summary.id + "|")) {
+          merged.push(mail);
+        }
+      }
       try {
         await client.logout();
       } catch {
@@ -210,6 +241,7 @@ function slimMailForList(mail) {
   return {
     ...mail,
     messages: (mail.messages || []).map((msg) => {
+      if (msg.htmlHeld) return { ...msg, html: undefined };
       if (!msg.html) return msg;
       const { html, ...rest } = msg;
       return { ...rest, htmlHeld: true };

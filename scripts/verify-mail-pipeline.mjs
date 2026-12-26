@@ -68,9 +68,11 @@ try {
     `inbox has plain mail, got ${inbox.map((m) => m.subject).join(" | ")}`,
   );
   const plain = inbox.find((m) => m.subject.includes("Hello from mock IMAP"));
+  assert(plain?.messages?.[0]?.htmlHeld, "list sync keeps headers only until open");
+  const plainDetail = await mail.getMailDetail(plain.id);
   assert(
-    (plain?.messages?.[0]?.text || []).join(" ").includes("mock inbox"),
-    "inbox plain body parsed",
+    (plainDetail?.messages?.[0]?.text || []).join(" ").includes("mock inbox"),
+    "inbox plain body parsed on open",
   );
 
   await mail.sendMail({
@@ -142,7 +144,7 @@ try {
       `HTTP inbox ${(listJson.mails || []).length}`,
     );
     const mailId = listJson.mails[0].id;
-    const slim = listJson.mails.find((m) => (m.messages || []).some((msg) => msg.htmlHeld));
+    const slim = listJson.mails.find((m) => (m.subject || "").includes("HTML newsletter"));
     if (slim) {
       const detail = await fetch(
         `http://127.0.0.1:${apiPort}/api/mail/${encodeURIComponent(slim.id)}`,

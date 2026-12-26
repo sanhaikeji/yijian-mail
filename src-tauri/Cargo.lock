@@ -4870,7 +4870,7 @@ dependencies = [
 
 [[package]]
 name = "yijian-mail"
-version = "1.3.0-rc.19"
+version = "1.3.0-rc.20"
 dependencies = [
  "base64 0.22.1",
  "chrono",

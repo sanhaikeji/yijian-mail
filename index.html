@@ -7161,7 +7161,17 @@ html[data-theme="dark"] .icon-moon { display: none; }
       mailLive.configured = !!st.configured;
       applyAccountChrome(st);
       if (st.configured) {
-        await syncMailboxRemote();
+        try {
+          await pullFullMailboxCache();
+        } catch (_) { /* 先画出上次缓存，同步失败再提示 */ }
+        renderList();
+        const cached = visibleMails();
+        if (cached.length) selectMail(cached[0].id, { markRead: false, animate: false });
+        try {
+          await syncMailboxRemote();
+        } catch (syncErr) {
+          toast(friendlyMailError(syncErr.message) || '同步失败', { tone: 'alert' });
+        }
       } else {
         openAccountOverlay(true);
       }

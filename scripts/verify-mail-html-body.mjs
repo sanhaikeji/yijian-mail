@@ -192,17 +192,22 @@ try {
     headers: { "Sec-Fetch-Site": "same-origin" },
   });
   const listJson = await list.json();
-  const htmlMails = (listJson.mails || []).filter((m) =>
-    (m.messages || []).some((msg) => msg.htmlHeld || msg.html),
-  );
-  assert(htmlMails.length >= 2, `inbox html mails ${htmlMails.length}`);
-  for (const mail of htmlMails) {
+  const listed = listJson.mails || [];
+  assert(listed.length >= 2, `inbox mails ${listed.length}`);
+  let htmlCount = 0;
+  for (const mail of listed) {
     const detail = await fetch(
       `http://127.0.0.1:${apiPort}/api/mail/${encodeURIComponent(mail.id)}`,
       { headers: { "Sec-Fetch-Site": "same-origin" } },
     );
     const detailJson = await detail.json();
     const html = detailJson.mail?.messages?.[0]?.html || "";
+    const text = (detailJson.mail?.messages?.[0]?.text || []).join(" ");
+    if (!html) {
+      assert(text.length > 8, `plain detail empty for ${mail.subject}`);
+      continue;
+    }
+    htmlCount += 1;
     assert(html.length > 20, `detail html empty for ${mail.subject}`);
     assert(!/<script/i.test(html), `detail still has script ${mail.subject}`);
     if (/账单|newsletter|Rich HTML|发票/i.test(mail.subject + html)) {
@@ -212,6 +217,7 @@ try {
       );
     }
   }
+  assert(htmlCount >= 2, `inbox html mails ${htmlCount}`);
 } finally {
   child.kill("SIGTERM");
   mock.close();

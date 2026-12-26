@@ -747,10 +747,27 @@ struct FolderFetch {
     synced: u32,
 }
 
+fn mail_body_loaded(mail: &UiMail) -> bool {
+    mail.messages.iter().any(|msg| {
+        if msg.html.as_ref().map(|h| !h.trim().is_empty()).unwrap_or(false) {
+            return true;
+        }
+        if msg.html_held {
+            return false;
+        }
+        msg.text
+            .as_ref()
+            .map(|t| !t.is_empty())
+            .unwrap_or(false)
+    })
+}
+
 fn fetch_folder(
     session: &mut Session<native_tls::TlsStream<TcpStream>>,
     folder_key: &str,
     mailbox: &str,
+    account_id: &str,
+    previous: &HashMap<String, UiMail>,
 ) -> Result<FolderFetch, String> {
     let mb = session
         .select(mailbox)
@@ -770,14 +787,39 @@ fn fetch_folder(
     for (start, end) in ranges {
         let seq = format!("{start}:{end}");
         let fetches = session
-            .fetch(&seq, "(UID FLAGS BODY.PEEK[])")
+            .fetch(&seq, "(UID FLAGS BODY.PEEK[HEADER])")
             .map_err(|e| e.to_string())?;
         for msg in fetches.iter() {
             let uid = msg.uid.ok_or("缺少 UID")?;
             rank += 1;
             let flags: Vec<Flag> = msg.flags().iter().cloned().collect();
-            let body = msg.body().ok_or("无法读取邮件正文")?;
-            out.push(parse_mail(folder_key, mailbox, uid, rank, body, &flags));
+            let unread = !flags.iter().any(|f| matches!(f, Flag::Seen));
+            let starred = flags.iter().any(|f| matches!(f, Flag::Flagged));
+            let draft = flags.iter().any(|f| matches!(f, Flag::Draft));
+            let full_id = format!("{account_id}|{folder_key}:{uid}");
+            if let Some(cached) = previous.get(&full_id) {
+                if mail_body_loaded(cached) {
+                    let mut kept = cached.clone();
+                    kept.rank = rank;
+                    kept.unread = unread;
+                    kept.starred = starred;
+                    kept.draft = draft;
+                    kept.mailbox = mailbox.to_string();
+                    kept.folder = folder_key.to_string();
+                    kept.uid = uid;
+                    out.push(kept);
+                    continue;
+                }
+            }
+            let header = msg.header().ok_or("无法读取邮件信头")?;
+            let mut mapped = parse_mail(folder_key, mailbox, uid, rank, header, &flags);
+            for item in mapped.messages.iter_mut() {
+                item.html = None;
+                item.text = None;
+                item.html_held = true;
+            }
+            mapped.attachments.clear();
+            out.push(mapped);
         }
     }
     out.reverse();
@@ -793,6 +835,7 @@ fn sync_one_account(
     account_id: &str,
     account: &Account,
     mailbox_cache: &mut HashMap<String, String>,
+    previous: &HashMap<String, UiMail>,
 ) -> Result<(Vec<UiMail>, serde_json::Map<String, Value>, bool), String> {
     let mut session = connect_imap(account)?;
     let paths = list_mailboxes(&mut session);
@@ -804,7 +847,7 @@ fn sync_one_account(
         let Some(mb) = resolve_mailbox(&paths, key, mailbox_cache) else {
             continue;
         };
-        let batch = fetch_folder(&mut session, key, &mb)?;
+        let batch = fetch_folder(&mut session, key, &mb, account_id, previous)?;
         let truncated = batch.total > batch.synced;
         any_truncated |= truncated;
         folder_stats.insert(
@@ -831,6 +874,11 @@ pub fn sync_all(state: &mut AppState) -> Result<Value, String> {
     if entries.is_empty() {
         return Err("尚未配置邮箱账户".into());
     }
+    let previous_mails = state.mails.clone();
+    let previous_by_id: HashMap<String, UiMail> = previous_mails
+        .iter()
+        .map(|m| (m.id.clone(), m.clone()))
+        .collect();
     state.mailbox_maps.clear();
     let mut merged = Vec::new();
     let mut per_account_stats = serde_json::Map::new();
@@ -838,7 +886,7 @@ pub fn sync_all(state: &mut AppState) -> Result<Value, String> {
     let mut any_truncated = false;
     for (account_id, account) in entries {
         let cache = state.mailbox_maps.entry(account_id.clone()).or_default();
-        match sync_one_account(&account_id, &account, cache) {
+        match sync_one_account(&account_id, &account, cache, &previous_by_id) {
             Ok((mails, folder_stats, truncated)) => {
                 any_truncated |= truncated;
                 per_account_stats.insert(
@@ -856,6 +904,13 @@ pub fn sync_all(state: &mut AppState) -> Result<Value, String> {
                     "email": account.email,
                     "error": e,
                 }));
+                for mail in &previous_mails {
+                    if mail.account_id == account_id
+                        || mail.id.starts_with(&format!("{account_id}|"))
+                    {
+                        merged.push(mail.clone());
+                    }
+                }
             }
         }
     }

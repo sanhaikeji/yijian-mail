@@ -42,6 +42,27 @@ function splitParagraphs(text) {
     .filter(Boolean);
 }
 
+export function attachmentsFromBodyStructure(node, out = []) {
+  if (!node || typeof node !== "object") return out;
+  const filename =
+    node.dispositionParameters?.filename ||
+    node.parameters?.name ||
+    node.parameters?.filename ||
+    "";
+  const disp = String(node.disposition || "").toLowerCase();
+  if (filename && (disp === "attachment" || (node.type && node.type !== "text" && node.type !== "multipart"))) {
+    const bytes = Number(node.size) || 0;
+    out.push({
+      name: filename,
+      size: bytes ? `${Math.max(1, Math.round(bytes / 1024))} KB` : "",
+      kind: (String(filename).split(".").pop() || "FILE").toUpperCase().slice(0, 4),
+      tone: "info",
+    });
+  }
+  for (const child of node.childNodes || []) attachmentsFromBodyStructure(child, out);
+  return out;
+}
+
 export function mapMessageToUi({
   id,
   folder,
@@ -53,6 +74,8 @@ export function mapMessageToUi({
   uid,
   mailbox,
   draft,
+  headersOnly = false,
+  bodyStructure = null,
 }) {
   const from = envelope?.from?.[0] || parsed?.from?.value?.[0] || parsed?.from;
   const name =
@@ -72,14 +95,16 @@ export function mapMessageToUi({
   const snippet = (text || subject).replace(/\s+/g, " ").trim().slice(0, 120);
   const toAddr = envelope?.to?.[0]?.address || parsed?.to?.value?.[0]?.address || "";
 
-  const attachments = (parsed?.attachments || [])
-    .filter((a) => a.filename)
-    .map((a) => ({
-      name: a.filename,
-      size: a.size ? `${Math.max(1, Math.round(a.size / 1024))} KB` : "",
-      kind: (a.filename.split(".").pop() || "FILE").toUpperCase().slice(0, 4),
-      tone: "info",
-    }));
+  const attachments = headersOnly
+    ? attachmentsFromBodyStructure(bodyStructure)
+    : (parsed?.attachments || [])
+        .filter((a) => a.filename)
+        .map((a) => ({
+          name: a.filename,
+          size: a.size ? `${Math.max(1, Math.round(a.size / 1024))} KB` : "",
+          kind: (a.filename.split(".").pop() || "FILE").toUpperCase().slice(0, 4),
+          tone: "info",
+        }));
 
   const bodyParagraphs = splitParagraphs(text);
   const msg = {
@@ -89,13 +114,16 @@ export function mapMessageToUi({
     tone: "system",
     time: formatDateLabel(date),
     to: toAddr.includes("@") ? toAddr.split("@")[0] : toAddr || "我",
-    text: html
+    text: headersOnly
       ? null
-      : bodyParagraphs.length
-        ? bodyParagraphs
-        : [snippet || "(空正文)"],
+      : html
+        ? null
+        : bodyParagraphs.length
+          ? bodyParagraphs
+          : [snippet || "(空正文)"],
   };
-  if (html) msg.html = sanitizeMailHtml(html);
+  if (headersOnly) msg.htmlHeld = true;
+  else if (html) msg.html = sanitizeMailHtml(html);
 
   return {
     id,

@@ -1,6 +1,6 @@
 const buckets = new Map();
 
-export function allowSync(viewerId, intervalMs = 30_000) {
+export function allowSync(viewerId, intervalMs = 2_000) {
   const key = viewerId || "anon";
   const now = Date.now();
   const last = buckets.get(key) || 0;
