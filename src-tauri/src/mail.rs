@@ -796,8 +796,9 @@ fn fetch_folder(
             let unread = !flags.iter().any(|f| matches!(f, Flag::Seen));
             let starred = flags.iter().any(|f| matches!(f, Flag::Flagged));
             let draft = flags.iter().any(|f| matches!(f, Flag::Draft));
-            let full_id = format!("{account_id}|{folder_key}:{uid}");
-            if let Some(cached) = previous.get(&full_id) {
+            let local_id = format!("{folder_key}:{uid}");
+            let full_id = format!("{account_id}|{local_id}");
+            if let Some(cached) = previous.get(&full_id).or_else(|| previous.get(&local_id)) {
                 if mail_body_loaded(cached) {
                     let mut kept = cached.clone();
                     kept.rank = rank;
@@ -859,7 +860,11 @@ fn sync_one_account(
             }),
         );
         for mut m in batch.mails {
-            let local_id = m.id;
+            let local_id = if m.uid > 0 && !m.folder.is_empty() {
+                format!("{}:{}", m.folder, m.uid)
+            } else {
+                m.id.rsplit('|').next().unwrap_or(&m.id).to_string()
+            };
             m.account_id = account_id.to_string();
             m.id = format!("{account_id}|{local_id}");
             merged.push(m);
@@ -875,10 +880,17 @@ pub fn sync_all(state: &mut AppState) -> Result<Value, String> {
         return Err("尚未配置邮箱账户".into());
     }
     let previous_mails = state.mails.clone();
-    let previous_by_id: HashMap<String, UiMail> = previous_mails
-        .iter()
-        .map(|m| (m.id.clone(), m.clone()))
-        .collect();
+    let mut previous_by_id: HashMap<String, UiMail> = HashMap::new();
+    for mail in &previous_mails {
+        previous_by_id.insert(mail.id.clone(), mail.clone());
+        if mail.uid > 0 && !mail.folder.is_empty() {
+            let local = format!("{}:{}", mail.folder, mail.uid);
+            previous_by_id.insert(local.clone(), mail.clone());
+            if !mail.account_id.is_empty() {
+                previous_by_id.insert(format!("{}|{local}", mail.account_id), mail.clone());
+            }
+        }
+    }
     state.mailbox_maps.clear();
     let mut merged = Vec::new();
     let mut per_account_stats = serde_json::Map::new();
@@ -1107,14 +1119,31 @@ fn find_mail_mut<'a>(state: &'a mut AppState, id: &str) -> Option<&'a mut UiMail
     state.mails.iter_mut().find(|m| m.id == id)
 }
 
+fn imap_pool() -> &'static Mutex<HashMap<String, Session<native_tls::TlsStream<TcpStream>>>> {
+    static POOL: std::sync::OnceLock<Mutex<HashMap<String, Session<native_tls::TlsStream<TcpStream>>>>> =
+        std::sync::OnceLock::new();
+    POOL.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
 fn with_imap<F, T>(account: &Account, f: F) -> Result<T, String>
 where
     F: FnOnce(&mut Session<native_tls::TlsStream<TcpStream>>) -> Result<T, String>,
 {
-    let mut session = connect_imap(account)?;
-    let out = f(&mut session)?;
-    let _ = session.logout();
-    Ok(out)
+    let key = account.email.clone();
+    let mut pool = imap_pool().lock().map_err(|e| e.to_string())?;
+    if !pool.contains_key(&key) {
+        pool.insert(key.clone(), connect_imap(account)?);
+    }
+    let session = pool.get_mut(&key).ok_or("IMAP 连接丢失")?;
+    match f(session) {
+        Ok(out) => Ok(out),
+        Err(err) => {
+            if let Some(mut dead) = pool.remove(&key) {
+                let _ = dead.logout();
+            }
+            Err(err)
+        }
+    }
 }
 
 pub fn purge_mail(state: &mut AppState, id: &str) -> Result<(), String> {

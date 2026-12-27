@@ -23,6 +23,30 @@ function mailBodyLoaded(mail) {
     (m) => m.html || (Array.isArray(m.text) && m.text.length && !m.htmlHeld),
   );
 }
+
+function localMailKey(mail) {
+  if (mail?.folder && mail?.uid) return `${mail.folder}:${mail.uid}`;
+  const id = String(mail?.id || "");
+  const cut = id.lastIndexOf("|");
+  return cut >= 0 ? id.slice(cut + 1) : id;
+}
+
+function assignAccountMailId(mail, accountId) {
+  mail.accountId = accountId;
+  mail.id = `${accountId}|${localMailKey(mail)}`;
+  return mail;
+}
+
+function indexPreviousMails(mails) {
+  const map = new Map();
+  for (const mail of mails || []) {
+    if (mail?.id) map.set(mail.id, mail);
+    const local = localMailKey(mail);
+    if (local) map.set(local, mail);
+    if (mail?.accountId && local) map.set(`${mail.accountId}|${local}`, mail);
+  }
+  return map;
+}
 import { getViewerId } from "./viewer-context.js";
 import { matchMailbox, imapFetchRanges } from "./folder-match.js";
 import { syncPerFolderLimit, IMAP_FETCH_CHUNK } from "./sync-limit.js";
@@ -40,6 +64,11 @@ function mailCache() {
 export function resetMailCache() {
   const id = getViewerId();
   caches.set(id, { syncedAt: null, mailboxesByAccount: {}, mails: [] });
+  for (const [key, entry] of liveClients) {
+    if (!key.startsWith(id + "|")) continue;
+    liveClients.delete(key);
+    entry.client.logout().catch(() => {});
+  }
 }
 
 function accountOrThrow() {
@@ -57,13 +86,81 @@ async function withClient(fn) {
   return withClientForAccount(account, fn);
 }
 
-async function withClientForAccount(account, fn) {
+const liveClients = new Map();
+
+function liveClientKey(account) {
+  return `${getViewerId()}|${account.id || account.email}`;
+}
+
+async function borrowClient(account) {
+  const key = liveClientKey(account);
+  let entry = liveClients.get(key);
+  if (entry?.client?.usable) return entry;
+  if (entry) {
+    try {
+      await entry.client.logout();
+    } catch {
+      /* ignore */
+    }
+    liveClients.delete(key);
+  }
   const client = imapClient(account);
   await client.connect();
+  entry = { client, chain: Promise.resolve() };
+  liveClients.set(key, entry);
+  return entry;
+}
+
+async function dropClient(account) {
+  const key = liveClientKey(account);
+  const entry = liveClients.get(key);
+  liveClients.delete(key);
+  if (!entry) return;
+  if (entry.idleTimer) clearTimeout(entry.idleTimer);
   try {
-    return await fn(client, account);
-  } finally {
-    await client.logout();
+    await entry.client.logout();
+  } catch {
+    /* ignore */
+  }
+}
+
+function scheduleIdleLogout(account, entry) {
+  if (entry.idleTimer) clearTimeout(entry.idleTimer);
+  entry.idleTimer = setTimeout(() => {
+    dropClient(account).catch(() => {});
+  }, 45_000);
+  if (typeof entry.idleTimer.unref === "function") entry.idleTimer.unref();
+}
+
+export async function closeMailClients() {
+  const accounts = [...liveClients.keys()];
+  for (const key of accounts) {
+    const entry = liveClients.get(key);
+    liveClients.delete(key);
+    if (!entry) continue;
+    if (entry.idleTimer) clearTimeout(entry.idleTimer);
+    try {
+      await entry.client.logout();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+async function withClientForAccount(account, fn) {
+  const entry = await borrowClient(account);
+  const run = entry.chain.then(() => fn(entry.client, account));
+  entry.chain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  try {
+    const out = await run;
+    scheduleIdleLogout(account, entry);
+    return out;
+  } catch (err) {
+    await dropClient(account);
+    throw err;
   }
 }
 
@@ -111,11 +208,11 @@ async function fetchFolder(client, folderKey, accountId, previousById, limit = s
         rank += 1;
         const id = `${folderKey}:${msg.uid}`;
         const fullId = `${accountId}|${id}`;
+        const cached = previousById.get(fullId) || previousById.get(id);
         const flagSet = msg.flags instanceof Set ? msg.flags : new Set(msg.flags || []);
         const starred = flagSet.has("\\Flagged");
         const unread = !flagSet.has("\\Seen");
         const draft = flagSet.has("\\Draft");
-        const cached = previousById.get(fullId);
         if (cached && mailBodyLoaded(cached)) {
           out.push({
             ...cached,
@@ -176,7 +273,7 @@ export async function syncAll() {
   }
   const state = mailCache();
   const previousMails = state.mails.slice();
-  const previousById = new Map(previousMails.map((m) => [m.id, m]));
+  const previousById = indexPreviousMails(previousMails);
   state.mailboxesByAccount = {};
   const keys = ["inbox", "sent", "drafts", "archive", "spam", "trash"];
   const folderStats = {};
@@ -195,10 +292,7 @@ export async function syncAll() {
         acFolders[k] = { total, synced, truncated: total > synced };
         if (total > synced) anyTruncated = true;
         for (const mail of mails) {
-          const localId = mail.id;
-          mail.accountId = summary.id;
-          mail.id = `${summary.id}|${localId}`;
-          merged.push(mail);
+          merged.push(assignAccountMailId(mail, summary.id));
         }
       }
       folderStats[summary.id] = { email: account.email, folders: acFolders };

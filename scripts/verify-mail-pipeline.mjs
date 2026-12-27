@@ -187,6 +187,7 @@ try {
   );
 } finally {
   mock.close();
+  await mail.closeMailClients();
 }
 
 if (failures.length) {

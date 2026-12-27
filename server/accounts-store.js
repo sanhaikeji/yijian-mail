@@ -133,7 +133,7 @@ function activeEntry(store) {
 function accountFromEntry(entry) {
   const password = decryptSecret(entry);
   if (!entry?.email || !password) return null;
-  const { id, passwordEnc, password: _p, ...rest } = entry;
+  const { passwordEnc, password: _p, ...rest } = entry;
   return { ...rest, password };
 }
 

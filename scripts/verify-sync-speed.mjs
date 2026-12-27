@@ -83,8 +83,19 @@ assert(
   (opened?.messages?.[0]?.text || []).join(" ").includes("正文 82"),
   "open fetches bulky body",
 );
+const idBefore = bulky.id;
+await mail.syncAll();
+const after = mail.getMails({ folder: "inbox" }).find((m) => m.uid === bulky.uid);
+assert(after && after.id === idBefore, `mail id stable after resync ${after && after.id}`);
+const reopened = await mail.getMailDetail(idBefore);
+assert(reopened, "detail still found after resync");
+assert(
+  (reopened?.messages?.[0]?.text || []).join(" ").includes("正文 82"),
+  "cached body kept after resync",
+);
 
 mock.close();
+await mail.closeMailClients();
 
 if (failures.length) {
   console.error("FAIL");
