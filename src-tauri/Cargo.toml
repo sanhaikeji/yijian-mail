@@ -1,6 +1,6 @@
 [package]
 name = "yijian-mail"
-version = "1.3.0-rc.20"
+version = "1.3.0-rc.21"
 description = "驿简 Mail — Linux IMAP/SMTP 邮件客户端"
 authors = ["sanhaikeji"]
 edition = "2021"
@@ -23,8 +23,9 @@ mailparse = "0.15"
 chrono = { version = "0.4", features = ["serde"] }
 dirs = "6"
 base64 = "0.22"
-# `native-tls` alone does not enable HTTPS on AgentBuilder — need `tls` (rustls) or manual tls_connector.
-ureq = { version = "2.12", default-features = false, features = ["tls", "native-certs", "json"] }
+# rustls (`tls`) is ureq's default HTTPS backend. `native-tls` only works if we also
+# call AgentBuilder::tls_connector (SChannel on Windows). Keep both.
+ureq = { version = "2.12", default-features = false, features = ["tls", "native-certs", "native-tls", "json", "proxy-from-env"] }
 getrandom = "0.2"
 sha2 = "0.10"
 open = "5"

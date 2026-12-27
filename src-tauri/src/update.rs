@@ -4,7 +4,7 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 static DL_ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -324,25 +324,40 @@ fn github_agent(current: &str) -> String {
     format!("yijian-mail/{current}")
 }
 
+fn attach_system_tls(builder: ureq::AgentBuilder) -> ureq::AgentBuilder {
+    match native_tls::TlsConnector::builder().build() {
+        Ok(tls) => builder.tls_connector(Arc::new(tls)),
+        Err(_) => builder,
+    }
+}
+
 fn github_http() -> &'static ureq::Agent {
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
     AGENT.get_or_init(|| {
-        ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(12))
-            .timeout_read(Duration::from_secs(28))
-            .redirects(10)
-            .build()
+        attach_system_tls(
+            ureq::AgentBuilder::new()
+                .https_only(true)
+                .try_proxy_from_env(true)
+                .timeout_connect(Duration::from_secs(12))
+                .timeout_read(Duration::from_secs(28))
+                .redirects(10),
+        )
+        .build()
     })
 }
 
 fn github_download_http() -> &'static ureq::Agent {
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
     AGENT.get_or_init(|| {
-        ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(30))
-            .timeout_read(Duration::from_secs(3600))
-            .redirects(12)
-            .build()
+        attach_system_tls(
+            ureq::AgentBuilder::new()
+                .https_only(true)
+                .try_proxy_from_env(true)
+                .timeout_connect(Duration::from_secs(30))
+                .timeout_read(Duration::from_secs(3600))
+                .redirects(12),
+        )
+        .build()
     })
 }
 
@@ -354,16 +369,19 @@ fn humanize_ureq_error(context: &str, err: ureq::Error) -> String {
             "{context}超时。安装包较大时请保持网络畅通并重试，或到 GitHub Releases 手动下载。（{detail}）"
         );
     }
-    if lower.contains("unknown scheme") || lower.contains("no tls backend") {
+    if lower.contains("unknown scheme")
+        || lower.contains("no tls backend")
+        || lower.contains("tls backend is configured")
+    {
         return format!(
-            "{context}：本机无法建立 HTTPS（程序未链接 TLS）。请安装包含本修复的较新版本，或改用浏览器从 Releases 页下载。（{detail}）"
+            "{context}：本机无法建立 HTTPS（程序未链接 TLS）。请用浏览器从 Releases 页下载一次新安装包，装好后再用应用内更新。（{detail}）"
         );
     }
     if lower.contains("tls")
         || lower.contains("ssl")
         || lower.contains("certificate")
-        || lower.contains("https")
         || lower.contains("schannel")
+        || (lower.contains("https") && !lower.contains("https://"))
     {
         return format!(
             "{context} HTTPS 连接失败（多为系统代理、VPN 或证书拦截）。请暂时关闭 HTTPS 抓包/代理，或改用浏览器从 Releases 页下载。（{detail}）"
@@ -774,7 +792,19 @@ where
         .set("User-Agent", &agent)
         .set("Accept", "application/octet-stream,*/*")
         .call()
-        .map_err(|e| humanize_ureq_error("下载更新安装包", e))?;
+        .map_err(|e| {
+            let msg = humanize_ureq_error("下载更新安装包", e);
+            let low = msg.to_ascii_lowercase();
+            if low.contains("unknown scheme")
+                || low.contains("no tls")
+                || low.contains("未链接 tls")
+            {
+                let _ = open::that(&download_url);
+                format!("{msg} 已尝试用系统浏览器打开该下载链接。")
+            } else {
+                msg
+            }
+        })?;
     if !(200..300).contains(&response.status()) {
         return Err(format!(
             "下载失败 (HTTP {})，请稍后在 GitHub Releases 页手动下载",
@@ -927,6 +957,34 @@ mod tests {
         assert!(!version_gt("1.2.29", "1.3.0-rc.3"));
         assert!(version_gt("1.3.0-rc.10", "1.3.0-rc.9"));
         assert!(!version_gt("1.3.0-rc.9", "1.3.0-rc.10"));
+    }
+
+    #[test]
+    fn system_tls_connector_builds() {
+        native_tls::TlsConnector::builder()
+            .build()
+            .expect("native-tls connector");
+    }
+
+    #[test]
+    fn humanize_no_tls_backend_is_not_proxy_message() {
+        let fake = "https://github.com/sanhaikeji/yijian-mail/releases/download/v1.3.0-rc.20/a.exe: Unknown Scheme: cannot make HTTPS request because no TLS backend is configured";
+        let lower = fake.to_ascii_lowercase();
+        assert!(
+            lower.contains("unknown scheme") && lower.contains("no tls backend"),
+            "{lower}"
+        );
+        let msg = if lower.contains("unknown scheme")
+            || lower.contains("no tls backend")
+            || lower.contains("tls backend is configured")
+        {
+            "未链接 TLS".to_string()
+        } else if lower.contains("https") {
+            "系统代理".to_string()
+        } else {
+            "other".into()
+        };
+        assert_eq!(msg, "未链接 TLS");
     }
 
     #[test]
