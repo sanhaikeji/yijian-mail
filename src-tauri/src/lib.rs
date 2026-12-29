@@ -498,6 +498,7 @@ async fn api_request(
                 "folderStats": sync["folderStats"],
                 "syncLimitPerFolder": sync["syncLimitPerFolder"],
                 "truncated": sync["truncated"],
+                "accountErrors": sync["accountErrors"],
             }))
         })
         .await;

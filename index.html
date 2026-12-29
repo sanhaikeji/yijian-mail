@@ -3826,6 +3826,11 @@ html[data-theme="dark"] .icon-moon { display: none; }
     setMailboxSyncing(true);
     try {
       const data = await apiJson('/sync', { method: 'POST', body: '{}' });
+      const accountErrors = (data && data.accountErrors) || [];
+      if (accountErrors.length && !(data.count > 0)) {
+        const first = accountErrors[0] || {};
+        throw new Error(first.error || '同步失败');
+      }
       await pullFullMailboxCache();
       if (data.syncedAt || (data.status && data.status.syncedAt)) {
         const raw = data.syncedAt || data.status.syncedAt;
@@ -3834,6 +3839,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
         if (!Number.isNaN(t.getTime())) {
           els.syncLabel.textContent = pad(t.getHours()) + ':' + pad(t.getMinutes()) + ' 同步';
         }
+      }
+      if (accountErrors.length) {
+        const first = accountErrors[0] || {};
+        toast(friendlyMailError(first.error) || '部分邮箱同步失败', { tone: 'alert' });
       }
       return data;
     } finally {
@@ -5440,7 +5449,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       .catch(err => {
         state.preview = 'error';
         syncPreviewUI();
-        toast(friendlyMailError(err.message) || '同步失败', { tone: 'alert' });
+        toast(friendlyMailError(err && (err.message || err)) || '同步失败', { tone: 'alert' });
       })
       .finally(() => {
         if (useStrokeLoop) IS.settle(glyph, 'refresh');
@@ -7171,7 +7180,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
         try {
           await syncMailboxRemote();
         } catch (syncErr) {
-          toast(friendlyMailError(syncErr.message) || '同步失败', { tone: 'alert' });
+          toast(friendlyMailError(syncErr && (syncErr.message || syncErr)) || '同步失败', { tone: 'alert' });
         }
       } else {
         openAccountOverlay(true);
