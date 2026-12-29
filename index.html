@@ -3796,7 +3796,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
       }
     } catch (err) {
       console.warn('ensureMailBodies', err);
-      toast((err && err.message) || '加载邮件正文失败', { tone: 'alert' });
+      const msg = (err && (err.message || err.error || err)) || '加载邮件正文失败';
+      toast(String(msg), { tone: 'alert' });
     }
     return mail;
   }

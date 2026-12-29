@@ -113,11 +113,15 @@ fn migrate_legacy_account_store() -> AccountsStore {
     if let Ok(raw) = fs::read_to_string(&legacy) {
         if let Ok(account) = serde_json::from_str::<Account>(&raw) {
             let id = new_account_id();
-            return AccountsStore {
+            let store = AccountsStore {
                 version: 2,
                 active_id: id.clone(),
                 accounts: vec![AccountEntry { id, account }],
             };
+            // Persist immediately. A fresh id on every load made sync succeed
+            // and the next body fetch fail with 「找不到该邮箱账户」.
+            let _ = save_accounts_store(&store);
+            return store;
         }
     }
     AccountsStore {

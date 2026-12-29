@@ -90,7 +90,9 @@ impl Default for AppState {
 
 pub fn account_for_mail(state: &AppState, mail: &UiMail) -> Result<Account, String> {
     if !mail.account_id.is_empty() {
-        return account_by_id(&mail.account_id);
+        if let Ok(account) = account_by_id(&mail.account_id) {
+            return Ok(account);
+        }
     }
     if let Some(id) = active_account_id() {
         return account_by_id(&id);
