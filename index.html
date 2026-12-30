@@ -855,28 +855,79 @@ kbd {
   filter: invert(1) hue-rotate(180deg);
 }
 .otp-capsule {
-  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px 6px;
-  width: fit-content; max-width: 100%; margin-top: 10px;
-  padding: 3px 8px 3px 10px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--seed-violet) 28%, var(--line));
-  background: color-mix(in srgb, var(--seed-violet) 6%, var(--surface));
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px 10px;
+  width: fit-content; max-width: 100%; margin-top: 12px;
+  padding: 5px 6px 5px 12px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--seed-violet) 24%, var(--line));
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--seed-violet) 10%, var(--surface)),
+      color-mix(in srgb, var(--seed-violet) 5%, var(--surface))
+    );
+  box-shadow: var(--shadow-sm);
 }
 .otp-capsule[hidden] { display: none !important; }
 .otp-capsule-label {
-  font-size: 10px; font-weight: 650; color: var(--fg-3);
-  letter-spacing: 0.04em; text-transform: uppercase; flex: none;
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; font-weight: 650; color: color-mix(in srgb, var(--seed-violet) 78%, var(--fg-2));
+  letter-spacing: 0.02em; flex: none;
 }
-.otp-capsule-codes { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.otp-capsule-label .ic { width: 13px; height: 13px; stroke-width: 1.8; }
+.otp-capsule-codes { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; min-width: 0; }
 .otp-chip {
-  display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; font-weight: 650;
-  letter-spacing: 0.1em; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent);
-  background: var(--surface); color: var(--fg); cursor: pointer; line-height: 1.35;
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 28px; padding: 0 5px 0 12px;
+  font-family: var(--font-mono); font-size: 14px; font-weight: 650;
+  font-variant-numeric: tabular-nums; letter-spacing: 0.06em;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
+  background: color-mix(in srgb, var(--fg) 3.5%, var(--surface));
+  color: var(--fg); cursor: pointer; line-height: 1;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--seed-shadow) 5%, transparent);
+  transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
-.otp-chip:hover { border-color: var(--line-strong); background: var(--surface-2); }
-.otp-chip.is-primary { border-color: color-mix(in srgb, var(--seed-violet) 35%, var(--line)); }
-.otp-chip small { font-size: 9px; font-weight: 600; letter-spacing: 0; color: var(--fg-3); }
+.otp-chip-code { padding-right: 1px; }
+.otp-chip:hover {
+  border-color: color-mix(in srgb, var(--seed-violet) 48%, var(--line));
+  background: color-mix(in srgb, var(--seed-violet) 14%, var(--surface));
+}
+.otp-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.otp-chip.is-primary {
+  border-color: color-mix(in srgb, var(--seed-violet) 38%, var(--line));
+  background: color-mix(in srgb, var(--seed-violet) 10%, var(--surface));
+}
+.otp-chip small {
+  font-family: var(--font-ui); font-size: 10.5px; font-weight: 650; letter-spacing: 0.02em;
+  color: var(--fg-2); padding: 4px 7px; border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+.otp-chip:hover small { color: var(--fg); }
+[data-theme="dark"] .otp-chip {
+  background: color-mix(in srgb, var(--fg) 7%, var(--surface));
+  border-color: color-mix(in srgb, var(--fg) 14%, transparent);
+}
+[data-theme="dark"] .otp-chip.is-primary {
+  background: color-mix(in srgb, var(--seed-violet) 16%, var(--surface));
+}
+[data-theme="dark"] .otp-chip small {
+  color: var(--fg-2);
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+.otp-chip.is-copied {
+  border-color: color-mix(in srgb, var(--seed-info) 42%, var(--line));
+  background: color-mix(in srgb, var(--seed-info) 8%, var(--surface));
+}
+.otp-chip.is-copied small {
+  color: var(--info);
+  background: color-mix(in srgb, var(--seed-info) 14%, transparent);
+}
+.otp-chip:disabled {
+  cursor: default; opacity: 0.78; letter-spacing: 0;
+  font-family: var(--font-ui); font-size: 12px; font-weight: 600;
+  padding: 0 12px; box-shadow: none;
+}
 
 /* nested reply — depth comes from --depth on each turn */
 .mail-view[data-convo="1"] .mail-meta { display: none; }
@@ -1642,6 +1693,8 @@ kbd {
   .back-btn { display: inline-grid; }
   .mail-head { padding-top: calc(var(--sp-3) + env(safe-area-inset-top, 0px)); }
   .mail-subject { font-size: 17px; line-height: 1.35; }
+  .otp-capsule { margin-top: 10px; padding: 5px 5px 5px 10px; }
+  .otp-chip { min-height: 30px; font-size: 13.5px; }
 
   .mobile-tabbar {
     display: flex;
@@ -1905,7 +1958,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
           <time class="meta-time" id="metaTime"></time>
         </div>
         <div class="otp-capsule" id="otpStrip" hidden>
-          <span class="otp-capsule-label">验证码</span>
+          <span class="otp-capsule-label">
+            <svg class="ic" aria-hidden="true"><use href="#i-shield"></use></svg>
+            验证码
+          </span>
           <span class="otp-capsule-codes" id="otpStripCodes"></span>
         </div>
       </header>
@@ -4339,7 +4395,13 @@ html[data-theme="dark"] .icon-moon { display: none; }
       btn.className = 'otp-chip' + (i === 0 ? ' is-primary' : '');
       btn.dataset.copyOtp = hit.code;
       btn.title = sourceLabel ? ('点击复制（' + sourceLabel + '）') : '点击复制验证码';
-      btn.textContent = hit.code;
+      btn.setAttribute('aria-label', '复制验证码 ' + hit.code);
+      const codeEl = document.createElement('span');
+      codeEl.className = 'otp-chip-code';
+      codeEl.textContent = hit.code;
+      const hint = document.createElement('small');
+      hint.textContent = '复制';
+      btn.append(codeEl, hint);
       host.appendChild(btn);
     });
     strip.hidden = false;
@@ -4379,7 +4441,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
       return;
     }
 
-    host.innerHTML = '<button type="button" class="otp-chip" disabled>AI 识别中…</button>';
+    host.innerHTML = '<button type="button" class="otp-chip" disabled>识别中…</button>';
     strip.hidden = false;
     try {
       const aiHits = await extractOtpWithAi(mail);
@@ -6672,9 +6734,25 @@ html[data-theme="dark"] .icon-moon { display: none; }
       const otpChip = e.target.closest('[data-copy-otp]');
       if (!otpChip) return;
       const code = otpChip.dataset.copyOtp || '';
+      const markCopied = () => {
+        const hint = otpChip.querySelector('small');
+        otpChip.classList.add('is-copied');
+        if (hint) hint.textContent = '已复制';
+        clearTimeout(otpChip._copiedTimer);
+        otpChip._copiedTimer = setTimeout(() => {
+          otpChip.classList.remove('is-copied');
+          if (hint) hint.textContent = '复制';
+        }, 1400);
+      };
       if (code && navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(code).then(() => toast('已复制验证码 ' + code)).catch(() => toast('复制失败', { tone: 'alert' }));
-      } else if (code) toast('验证码：' + code);
+        navigator.clipboard.writeText(code).then(() => {
+          markCopied();
+          toast('已复制验证码 ' + code);
+        }).catch(() => toast('复制失败', { tone: 'alert' }));
+      } else if (code) {
+        markCopied();
+        toast('验证码：' + code);
+      }
     });
     els.folderList.addEventListener('click', e => {
       const btn = e.target.closest('[data-folder]');

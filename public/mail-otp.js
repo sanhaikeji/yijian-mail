@@ -7,7 +7,7 @@
     /验证码|校验码|动态码|确认码|安全码|登录码|激活码|一次性|有效期限|分钟内|请勿告知|verification\s*code|one[-\s]?time|(?:auth(?:entication)?|security)\s*code|passcode|pin\b|otp\b|your\s+code|code\s+is|enter\s+(?:the\s+)?code|确认号码|授权码|口令/i;
 
   const ENGLISH_NOISE =
-    /^(please|thanks|thank|verify|click|email|login|secure|button|microsoft|google|apple|account|support|service|hello|dear|unsubscribe|copyright|privacy|policy|address|mobile|phone|www|http|href|style|class|span|table|tbody|width|height|center|strong|ffffff|ffffff)$/i;
+    /^(please|thanks|thank|verify|click|email|login|secure|button|microsoft|google|apple|account|support|service|hello|dear|unsubscribe|copyright|privacy|policy|address|mobile|phone|www|http|href|style|class|span|table|tbody|width|height|center|strong|ffffff|mail|html|rich)$/i;
 
   /** @type {RegExp[]} */
   const TOKEN_PATTERNS = [
@@ -48,9 +48,9 @@
     if (hasDigit && !hasLetter) return core.length >= 4 && core.length <= 8;
 
     if (hasLetter && !hasDigit) {
+      if (!keyword) return false;
       if (core.length > 8) return false;
-      if (core.length >= 5 && !keyword && !isolated) return false;
-      if (/^[a-z]+$/i.test(core) && !keyword && !isolated) return false;
+      if (/^[a-z]+$/i.test(core) && core.length >= 5 && !extras.isolated) return false;
       return true;
     }
     return keyword || isolated;
@@ -201,9 +201,12 @@
       const prev = best.get(key);
       if (!prev || item.score > prev.score) best.set(key, item);
     });
-    return [...best.values()]
-      .map(({ code, score, reason }) => ({ code, score, reason }))
+    const ranked = [...best.values()]
+      .map(({ code, core, score, reason }) => ({ code, core, score, reason }))
       .sort((a, b) => b.score - a.score);
+    return ranked
+      .filter((item) => !ranked.some((other) => other.core.length > item.core.length && other.core.toLowerCase().startsWith(item.core.toLowerCase())))
+      .map(({ code, score, reason }) => ({ code, score, reason }));
   }
 
   function subjectHints(subject) {
