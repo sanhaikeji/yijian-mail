@@ -372,8 +372,12 @@ function unlinkIfPresent(file) {
 }
 
 export function clearAllAccounts(viewerId) {
-  const store = readStore(viewerId);
-  const ids = store.accounts.map((entry) => entry.id);
+  let ids = [];
+  try {
+    ids = readStore(viewerId).accounts.map((entry) => entry.id);
+  } catch {
+    /* unreadable store can still be deleted so the user can reconnect */
+  }
   const accountsGone = unlinkIfPresent(accountsPath(viewerId));
   const legacyGone = unlinkIfPresent(legacyAccountPath(viewerId));
   if (!accountsGone || !legacyGone) return;

@@ -336,6 +336,10 @@ fn remove_private_json(path: &PathBuf) {
     let _ = fs::remove_file(path.with_extension("json.tmp"));
 }
 
+fn private_json_leftover(path: &PathBuf) -> bool {
+    path.exists() || backup_path(path).exists() || path.with_extension("json.tmp").exists()
+}
+
 fn load_accounts_store_raw() -> AccountsStore {
     let path = accounts_store_path();
     recover_private_json(&path);
@@ -499,6 +503,9 @@ pub fn remove_account(id: &str) -> Result<(), String> {
         write_legacy_account_file(&active.id, &active.account)?;
     } else {
         remove_private_json(&config_path());
+        if private_json_leftover(&config_path()) {
+            return Err("无法删除已保存的账户文件".into());
+        }
     }
     crate::credentials::delete_secret(id, "password");
     crate::credentials::delete_secret(id, "refresh_token");
@@ -512,7 +519,7 @@ pub fn clear_account() -> Result<(), String> {
         .collect();
     remove_private_json(&accounts_store_path());
     remove_private_json(&config_path());
-    if accounts_store_path().exists() || config_path().exists() {
+    if private_json_leftover(&accounts_store_path()) || private_json_leftover(&config_path()) {
         return Err("无法删除已保存的账户文件".into());
     }
     for id in ids {

@@ -44,13 +44,21 @@ function asViewer(handler) {
   return (req, res, next) => {
     const id = req.yijianViewerId || "dev-local";
     runWithViewer(id, () => {
-      Promise.resolve(handler(req, res, next)).catch(next);
+      try {
+        Promise.resolve(handler(req, res, next)).catch(next);
+      } catch (err) {
+        next(err);
+      }
     });
   };
 }
 
 api.get("/account/status", asViewer((_req, res) => {
-  res.json(mail.status());
+  try {
+    res.json(mail.status());
+  } catch (err) {
+    res.status(500).json({ error: err.message || "无法读取账户" });
+  }
 }));
 
 api.post("/account", asViewer(async (req, res) => {
@@ -94,13 +102,21 @@ api.post("/account", asViewer(async (req, res) => {
 }));
 
 api.delete("/account", asViewer((_req, res) => {
-  clearAccount();
-  mail.resetMailCache();
-  res.json({ ok: true, configured: false });
+  try {
+    clearAccount();
+    mail.resetMailCache();
+    res.json({ ok: true, configured: false });
+  } catch (err) {
+    res.status(500).json({ error: err.message || "断开失败" });
+  }
 }));
 
 api.get("/accounts", asViewer((_req, res) => {
-  res.json({ accounts: listAccounts() });
+  try {
+    res.json({ accounts: listAccounts() });
+  } catch (err) {
+    res.status(500).json({ error: err.message || "无法读取账户" });
+  }
 }));
 
 api.post("/accounts/switch", asViewer(async (req, res) => {
@@ -146,8 +162,13 @@ api.post("/sync", asViewer(async (_req, res) => {
 }));
 
 api.get("/mail", asViewer((req, res) => {
-  if (!loadAccount()) {
-    res.status(401).json({ error: "尚未配置邮箱", mails: [] });
+  try {
+    if (!loadAccount()) {
+      res.status(401).json({ error: "尚未配置邮箱", mails: [] });
+      return;
+    }
+  } catch (err) {
+    res.status(500).json({ error: err.message || "无法读取账户", mails: [] });
     return;
   }
   const list = mail.getMails({
@@ -321,6 +342,10 @@ api.patch("/mail/:id", asViewer(async (req, res) => {
 }));
 
 app.use("/api", api);
+app.use("/api", (err, _req, res, _next) => {
+  const message = err?.message || "请求失败";
+  if (!res.headersSent) res.status(500).json({ error: message });
+});
 
 const isProd = process.env.NODE_ENV === "production";
 if (isProd) {

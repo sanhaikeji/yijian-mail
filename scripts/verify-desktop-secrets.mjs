@@ -198,6 +198,8 @@ try {
 }
 assert(corruptBlocked, "corrupt multi-account file is not treated as a legacy migration");
 assert(fs.readFileSync(corruptMulti, "utf8") === "{not-json", "corrupt multi-account file is left unchanged");
+clearAccount();
+assert(!fs.existsSync(corruptMulti), "disconnect can delete an unreadable multi-account file");
 
 const encDir = fs.mkdtempSync(path.join(os.tmpdir(), "yijian-enc-"));
 process.env.XDG_CONFIG_HOME = encDir;
