@@ -173,6 +173,9 @@ fn mailbox_secret(account: &Account) -> Result<(String, bool), String> {
         let token = crate::oauth::refresh_access_token(&account.preset, &account.refresh_token)?;
         return Ok((token, true));
     }
+    if account.password.trim().is_empty() {
+        return Err("无法读取已保存的邮箱密码。请重新填写授权码；若系统密钥环已锁定，请先解锁后再打开应用。".into());
+    }
     Ok((account.password.clone(), false))
 }
 

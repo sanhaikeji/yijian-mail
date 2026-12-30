@@ -13,6 +13,12 @@ fn memory_enabled() -> bool {
     std::env::var("YIJIAN_KEYRING_BACKEND").ok().as_deref() == Some("memory")
 }
 
+#[cfg(test)]
+pub(crate) fn test_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn keyring_disabled() -> bool {
     std::env::var("YIJIAN_KEYRING").ok().as_deref() == Some("off")
 }
@@ -69,6 +75,7 @@ mod tests {
 
     #[test]
     fn memory_backend_roundtrip() {
+        let _guard = test_lock();
         std::env::set_var("YIJIAN_KEYRING_BACKEND", "memory");
         std::env::remove_var("YIJIAN_KEYRING");
         assert!(set_secret("acc-test", "password", "s3cret"));
@@ -76,6 +83,16 @@ mod tests {
         delete_secret("acc-test", "password");
         assert_eq!(get_secret("acc-test", "password"), None);
     }
+}
+
+pub fn available() -> bool {
+    if keyring_disabled() {
+        return false;
+    }
+    if memory_enabled() {
+        return true;
+    }
+    keyring::Entry::new(SERVICE, "probe").is_ok()
 }
 
 pub fn delete_secret(account_id: &str, field: &str) {

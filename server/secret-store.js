@@ -96,6 +96,16 @@ export function keyringDelete(accountId, field) {
   }
 }
 
+export function keyringAvailable() {
+  if (!isDesktopRuntime() || keyringDisabled()) return false;
+  if (useMemory()) return true;
+  try {
+    return Boolean(openEntry("__probe__", "password"));
+  } catch {
+    return false;
+  }
+}
+
 export function clearMemoryKeyring() {
   memory.clear();
 }

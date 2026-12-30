@@ -1,6 +1,18 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
+use std::collections::HashSet;
+use std::sync::Mutex;
+
+static SECRET_MIGRATION_TRIED: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);
+
+fn secret_migration_already_tried(path: &PathBuf) -> bool {
+    let mut guard = SECRET_MIGRATION_TRIED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let tried = guard.get_or_insert_with(HashSet::new);
+    !tried.insert(path.clone())
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ServerConfig {
@@ -18,6 +30,7 @@ fn default_true() -> bool {
 pub struct Account {
     pub preset: String,
     pub email: String,
+    #[serde(default)]
     pub password: String,
     #[serde(default)]
     pub display_name: String,
@@ -27,7 +40,8 @@ pub struct Account {
     #[serde(default)]
     pub refresh_token: String,
     /// `keyring` when password / refresh token live in the OS keyring.
-    #[serde(default)]
+    /// Electron writes `secretStore`; accept that name so the shared account file stays readable.
+    #[serde(default, alias = "secretStore")]
     pub secret_store: String,
     pub imap: ServerConfig,
     pub smtp: ServerConfig,
@@ -93,13 +107,38 @@ fn write_private_json(path: &PathBuf, value: &impl Serialize) -> Result<(), Stri
         ensure_private_dir(&parent.to_path_buf())?;
     }
     let json = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    fs::write(path, json).map_err(|e| e.to_string())?;
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
+    }
+    if path.exists() {
+        let _ = fs::remove_file(path);
+    }
+    fs::rename(&tmp, path).map_err(|e| e.to_string())?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
     }
     Ok(())
+}
+
+#[derive(Debug, Deserialize)]
+struct LegacyAccountFile {
+    #[serde(default)]
+    id: String,
+    #[serde(flatten)]
+    account: Account,
+}
+
+#[derive(Serialize)]
+struct LegacyAccountOut<'a> {
+    id: &'a str,
+    #[serde(flatten)]
+    account: &'a Account,
 }
 
 fn new_account_id() -> String {
@@ -114,8 +153,14 @@ fn new_account_id() -> String {
 fn migrate_legacy_account_store() -> AccountsStore {
     let legacy = config_path();
     if let Ok(raw) = fs::read_to_string(&legacy) {
-        if let Ok(account) = serde_json::from_str::<Account>(&raw) {
-            let id = new_account_id();
+        if let Ok(file) = serde_json::from_str::<LegacyAccountFile>(&raw) {
+            let id = if file.id.is_empty() {
+                new_account_id()
+            } else {
+                file.id
+            };
+            let mut account = file.account;
+            hydrate_account(&id, &mut account);
             let store = AccountsStore {
                 version: 2,
                 active_id: id.clone(),
@@ -124,6 +169,9 @@ fn migrate_legacy_account_store() -> AccountsStore {
             // Persist immediately. A fresh id on every load made sync succeed
             // and the next body fetch fail with 「找不到该邮箱账户」.
             let _ = save_accounts_store(&store);
+            if let Some(active) = active_entry(&store) {
+                let _ = write_legacy_account_file(&store.active_id, &active.account);
+            }
             return store;
         }
     }
@@ -170,6 +218,15 @@ fn disk_account(account_id: &str, account: &Account) -> Account {
         disk.password.clear();
         disk.refresh_token.clear();
         disk.secret_store = "keyring".into();
+    } else if account.secret_store == "keyring"
+        && account.password.is_empty()
+        && account.refresh_token.is_empty()
+    {
+        // Keyring is locked or unreadable. Keep the marker so a later unlock
+        // can still recover the secret instead of rewriting an empty password.
+        disk.password.clear();
+        disk.refresh_token.clear();
+        disk.secret_store = "keyring".into();
     } else {
         disk.secret_store.clear();
     }
@@ -212,8 +269,14 @@ fn load_accounts_store_raw() -> AccountsStore {
                 store.version = 2;
             }
             hydrate_store(&mut store);
-            if needs_secret_migration(&store) {
+            if needs_secret_migration(&store)
+                && crate::credentials::available()
+                && !secret_migration_already_tried(&path)
+            {
                 let _ = save_accounts_store(&store);
+                if let Some(active) = active_entry(&store) {
+                    let _ = write_legacy_account_file(&store.active_id, &active.account);
+                }
             }
             return store;
         }
@@ -303,9 +366,15 @@ pub fn upsert_account(account: Account) -> Result<String, String> {
     Ok(id)
 }
 
+fn write_legacy_account_file(id: &str, account: &Account) -> Result<(), String> {
+    let disk = disk_account(id, account);
+    let payload = LegacyAccountOut { id, account: &disk };
+    write_private_json(&config_path(), &payload)
+}
+
 fn sync_legacy_account_file(account: &Account) -> Result<(), String> {
     let id = active_account_id().unwrap_or_else(|| "legacy".into());
-    write_private_json(&config_path(), &disk_account(&id, account))
+    write_legacy_account_file(&id, account)
 }
 
 pub fn switch_active_account(id: &str) -> Result<Account, String> {
@@ -329,8 +398,6 @@ pub fn remove_account(id: &str) -> Result<(), String> {
     if store.accounts.len() == before {
         return Err("找不到该邮箱账户".into());
     }
-    crate::credentials::delete_secret(id, "password");
-    crate::credentials::delete_secret(id, "refresh_token");
     if store.active_id == id {
         store.active_id = store
             .accounts
@@ -340,25 +407,31 @@ pub fn remove_account(id: &str) -> Result<(), String> {
     }
     save_accounts_store(&store)?;
     if let Some(active) = active_entry(&store) {
-        sync_legacy_account_file(&active.account)?;
+        write_legacy_account_file(&active.id, &active.account)?;
     } else if config_path().exists() {
         let _ = fs::remove_file(config_path());
     }
+    crate::credentials::delete_secret(id, "password");
+    crate::credentials::delete_secret(id, "refresh_token");
     Ok(())
 }
 
 pub fn clear_account() -> Result<(), String> {
-    for (id, _) in list_all_account_entries() {
-        crate::credentials::delete_secret(&id, "password");
-        crate::credentials::delete_secret(&id, "refresh_token");
-    }
+    let ids: Vec<String> = list_all_account_entries()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
     let path = accounts_store_path();
     if path.exists() {
-        fs::remove_file(path).map_err(|e| e.to_string())?;
+        fs::remove_file(&path).map_err(|e| e.to_string())?;
     }
     let legacy = config_path();
     if legacy.exists() {
-        fs::remove_file(legacy).map_err(|e| e.to_string())?;
+        fs::remove_file(&legacy).map_err(|e| e.to_string())?;
+    }
+    for id in ids {
+        crate::credentials::delete_secret(&id, "password");
+        crate::credentials::delete_secret(&id, "refresh_token");
     }
     Ok(())
 }
@@ -425,5 +498,156 @@ pub fn preset_servers(preset: &str) -> (ServerConfig, ServerConfig) {
                 secure: true,
             },
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn sample_account(password: &str) -> Account {
+        Account {
+            preset: "custom".into(),
+            email: "desk@example.com".into(),
+            password: password.into(),
+            display_name: "桌面".into(),
+            auth_kind: String::new(),
+            refresh_token: String::new(),
+            secret_store: String::new(),
+            imap: ServerConfig {
+                host: "imap.example.com".into(),
+                port: 993,
+                secure: true,
+            },
+            smtp: ServerConfig {
+                host: "smtp.example.com".into(),
+                port: 465,
+                secure: true,
+            },
+        }
+    }
+
+    fn isolate() -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("yijian-config-{nanos}"));
+        let _ = fs::create_dir_all(&dir);
+        std::env::set_var("XDG_CONFIG_HOME", &dir);
+        std::env::set_var("YIJIAN_KEYRING_BACKEND", "memory");
+        std::env::remove_var("YIJIAN_KEYRING");
+        dir
+    }
+
+    #[test]
+    fn legacy_recovery_keeps_keyring_secret() {
+        let _guard = crate::credentials::test_lock();
+        let dir = isolate();
+        let id = upsert_account(sample_account("legacy-secret")).unwrap();
+        let _ = fs::remove_file(accounts_store_path());
+        let loaded = load_account().expect("legacy account");
+        assert_eq!(loaded.password, "legacy-secret");
+        let raw = fs::read_to_string(config_path()).unwrap();
+        assert!(raw.contains(&id));
+        assert!(!raw.contains("legacy-secret"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn locked_keyring_does_not_erase_marker() {
+        let _guard = crate::credentials::test_lock();
+        let dir = isolate();
+        let id = upsert_account(sample_account("keep-secret")).unwrap();
+        std::env::set_var("YIJIAN_KEYRING", "off");
+        let loaded = load_account().expect("account still listed");
+        assert!(loaded.password.is_empty());
+        switch_active_account(&id).unwrap();
+        let raw = fs::read_to_string(accounts_store_path()).unwrap();
+        assert!(raw.contains("keyring"));
+        assert!(!raw.contains("keep-secret"));
+        std::env::remove_var("YIJIAN_KEYRING");
+        let restored = load_account().expect("account");
+        assert_eq!(restored.password, "keep-secret");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn migration_scrubs_legacy_plaintext() {
+        let _guard = crate::credentials::test_lock();
+        let dir = isolate();
+        ensure_private_dir(&config_dir()).unwrap();
+        let account = sample_account("plain-secret");
+        write_private_json(
+            &accounts_store_path(),
+            &AccountsStore {
+                version: 2,
+                active_id: "acc-plain".into(),
+                accounts: vec![AccountEntry {
+                    id: "acc-plain".into(),
+                    account: account.clone(),
+                }],
+            },
+        )
+        .unwrap();
+        write_private_json(&config_path(), &account).unwrap();
+        let loaded = load_account().expect("migrated");
+        assert_eq!(loaded.password, "plain-secret");
+        let legacy = fs::read_to_string(config_path()).unwrap();
+        let store = fs::read_to_string(accounts_store_path()).unwrap();
+        assert!(!legacy.contains("plain-secret"));
+        assert!(!store.contains("plain-secret"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn unavailable_keyring_does_not_rewrite_every_load() {
+        let _guard = crate::credentials::test_lock();
+        let dir = isolate();
+        std::env::set_var("YIJIAN_KEYRING", "off");
+        upsert_account(sample_account("file-secret")).unwrap();
+        let before = fs::metadata(accounts_store_path()).unwrap().modified().unwrap();
+        let _ = load_account();
+        let _ = list_account_summaries();
+        let after = fs::metadata(accounts_store_path()).unwrap().modified().unwrap();
+        assert_eq!(before, after);
+        let raw = fs::read_to_string(accounts_store_path()).unwrap();
+        assert!(raw.contains("file-secret"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn electron_secret_store_marker_is_readable() {
+        let _guard = crate::credentials::test_lock();
+        let dir = isolate();
+        ensure_private_dir(&config_dir()).unwrap();
+        crate::credentials::set_secret("acc-electron", "password", "from-electron");
+        fs::write(
+            config_path(),
+            r#"{
+              "id": "acc-electron",
+              "preset": "custom",
+              "email": "desk@example.com",
+              "secretStore": "keyring",
+              "imap": { "host": "imap.example.com", "port": 993, "secure": true },
+              "smtp": { "host": "smtp.example.com", "port": 465, "secure": true }
+            }"#,
+        )
+        .unwrap();
+        let loaded = load_account().expect("shared account");
+        assert_eq!(loaded.password, "from-electron");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn remove_account_deletes_secret_after_save() {
+        let _guard = crate::credentials::test_lock();
+        let dir = isolate();
+        let id = upsert_account(sample_account("gone-secret")).unwrap();
+        remove_account(&id).unwrap();
+        assert!(crate::credentials::get_secret(&id, "password").is_none());
+        assert!(load_account().is_none());
+        let _ = fs::remove_dir_all(dir);
     }
 }

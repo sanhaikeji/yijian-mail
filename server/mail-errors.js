@@ -17,7 +17,10 @@ export function humanizeMailError(err) {
   if (/auth|login|password|credential|535|authentication|AUTHORIZATIONFAILED|授权|密码/i.test(raw)) {
     return "登录失败：请确认邮箱地址正确，并使用邮箱服务商提供的客户端授权码（不是网页登录密码）。";
   }
-  if (/certificate|tls|ssl|handshake/i.test(raw)) {
+  if (/ClosedAfterConnectTLS|ECONNRESET|socket hang up|connection closed|disconnected/i.test(raw)) {
+    return "邮件服务器断开了连接，请稍后重试。";
+  }
+  if (/certificate|handshake|unable to verify|self[- ]signed|\bssl\b|\btls\b/i.test(raw)) {
     return "安全连接失败：请检查 IMAP/SMTP 主机名与端口（QQ/163 需开启 SSL）。";
   }
   if (/timeout|timed out|ETIMEDOUT|ECONNREFUSED|ENOTFOUND|EAI_AGAIN/i.test(raw)) {

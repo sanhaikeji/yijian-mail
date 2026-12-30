@@ -3,7 +3,7 @@ import path from "path";
 import os from "os";
 import crypto from "node:crypto";
 import { isDesktopRuntime } from "./runtime.js";
-import { keyringDelete, keyringGet, keyringSet } from "./secret-store.js";
+import { keyringAvailable, keyringDelete, keyringGet, keyringSet } from "./secret-store.js";
 
 function baseConfigDir() {
   const base = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
@@ -75,13 +75,25 @@ function emptyStore() {
   return { version: 2, activeId: "", accounts: [] };
 }
 
+function secretMarker(entry) {
+  return entry?.secretStore || entry?.secret_store || "";
+}
+
 function resolvePassword(entry) {
   const fromFile = decryptSecret(entry);
   if (fromFile) return fromFile;
-  if (entry?.secretStore === "keyring" && entry?.id) {
+  if (secretMarker(entry) === "keyring" && entry?.id) {
     return keyringGet(entry.id, "password");
   }
   return null;
+}
+
+function writePrivateFile(file, contents) {
+  const dir = path.dirname(file);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, contents, { mode: 0o600 });
+  fs.renameSync(tmp, file);
 }
 
 function migrateLegacy(viewerId) {
@@ -89,13 +101,13 @@ function migrateLegacy(viewerId) {
   try {
     const raw = fs.readFileSync(legacy, "utf8");
     const data = JSON.parse(raw);
-    const password = resolvePassword(data);
-    if (!data?.email || !password) return emptyStore();
+    if (!data?.email) return emptyStore();
+    const password = resolvePassword(data) || "";
     const id = data.id || `acc-${Date.now().toString(16)}`;
     const store = hydrateStoreAccounts({
       version: 2,
       activeId: id,
-      accounts: [{ id, ...data, password }],
+      accounts: [{ ...data, id, password, secretStore: secretMarker(data) }],
     });
     persistMigratedStore(viewerId, store);
     return store;
@@ -106,20 +118,50 @@ function migrateLegacy(viewerId) {
 
 function hydrateStoreAccounts(store) {
   store.accounts = store.accounts.map((entry) => {
-    const password = resolvePassword(entry) || entry.password;
-    return { ...entry, password };
+    const password = resolvePassword(entry) || entry.password || "";
+    return { ...entry, password, secretStore: secretMarker(entry) };
   });
   return store;
 }
 
+const migrationAttempted = new Set();
+
+function legacyHasFileSecret(viewerId) {
+  try {
+    const data = JSON.parse(fs.readFileSync(legacyAccountPath(viewerId), "utf8"));
+    return Boolean(
+      (typeof data.password === "string" && data.password) ||
+        data.passwordEnc ||
+        (typeof data.refresh_token === "string" && data.refresh_token) ||
+        (typeof data.refreshToken === "string" && data.refreshToken),
+    );
+  } catch {
+    return false;
+  }
+}
+
 function persistMigratedStore(viewerId, store) {
   if (!isDesktopRuntime()) return;
+  const attemptKey = accountsPath(viewerId);
+  if (migrationAttempted.has(attemptKey)) return;
   const needsMove = store.accounts.some(
-    (entry) => entry.password && entry.secretStore !== "keyring",
+    (entry) => entry.password && secretMarker(entry) !== "keyring",
   );
-  if (!needsMove) return;
+  const needsLegacyScrub =
+    legacyHasFileSecret(viewerId) && store.accounts.some((entry) => entry.password);
+  if (!needsMove && !needsLegacyScrub) return;
+  if (!keyringAvailable()) {
+    migrationAttempted.add(attemptKey);
+    return;
+  }
+  migrationAttempted.add(attemptKey);
   try {
     writeStore(viewerId, store);
+    const active = activeEntry(store);
+    const account = accountFromEntry(active);
+    if (account?.password && active?.id) {
+      syncLegacyFile(viewerId, { ...account, id: active.id });
+    }
   } catch {
     /* keep the in-memory accounts even if rewrite fails */
   }
@@ -151,21 +193,29 @@ function fileSecret(password) {
   return encryptSecret(password);
 }
 
+function diskSecret(entry) {
+  if (entry.password) {
+    const kept = storeSecret(entry.id, entry.password);
+    if (kept) return { ...kept, secret_store: "keyring" };
+    return fileSecret(entry.password);
+  }
+  if (secretMarker(entry) === "keyring") {
+    return { secretStore: "keyring", secret_store: "keyring" };
+  }
+  return fileSecret(entry.password);
+}
+
 function writeStore(viewerId, store) {
   const file = accountsPath(viewerId);
-  const dir = path.dirname(file);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const sanitized = {
     version: 2,
     activeId: store.activeId,
     accounts: store.accounts.map((entry) => {
-      const { password, passwordEnc, secretStore, ...rest } = entry;
-      const kept = storeSecret(entry.id, password);
-      if (kept) return { ...rest, id: entry.id, ...kept };
-      return { ...rest, id: entry.id, ...fileSecret(password) };
+      const { password, passwordEnc, secretStore, secret_store, ...rest } = entry;
+      return { ...rest, id: entry.id, ...diskSecret(entry) };
     }),
   };
-  fs.writeFileSync(file, JSON.stringify(sanitized, null, 2), { mode: 0o600 });
+  writePrivateFile(file, JSON.stringify(sanitized, null, 2));
 }
 
 function activeEntry(store) {
@@ -175,8 +225,13 @@ function activeEntry(store) {
 function accountFromEntry(entry) {
   if (!entry?.email) return null;
   const password = resolvePassword(entry) || "";
-  const { passwordEnc, password: _p, secretStore, ...rest } = entry;
-  return { ...rest, password, secretMissing: !password };
+  const { passwordEnc, password: _p, secretStore, secret_store, ...rest } = entry;
+  return {
+    ...rest,
+    password,
+    secretStore: secretMarker(entry),
+    secretMissing: !password,
+  };
 }
 
 export function accountById(viewerId, id) {
@@ -228,14 +283,9 @@ export function upsertAccount(viewerId, account) {
 
 function syncLegacyFile(viewerId, account) {
   const legacy = legacyAccountPath(viewerId);
-  const dir = path.dirname(legacy);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const { password, passwordEnc, secretStore, ...rest } = account;
-  const kept = storeSecret(account.id, password);
-  const payload = kept
-    ? { ...rest, id: account.id, ...kept }
-    : { ...rest, id: account.id, ...fileSecret(password) };
-  fs.writeFileSync(legacy, JSON.stringify(payload, null, 2), { mode: 0o600 });
+  const { password, passwordEnc, secretStore, secret_store, ...rest } = account;
+  const payload = { ...rest, id: account.id, ...diskSecret(account) };
+  writePrivateFile(legacy, JSON.stringify(payload, null, 2));
 }
 
 export function switchActiveAccount(viewerId, id) {
@@ -255,13 +305,12 @@ export function removeAccount(viewerId, id) {
   const before = store.accounts.length;
   store.accounts = store.accounts.filter((a) => a.id !== id);
   if (store.accounts.length === before) throw new Error("找不到该邮箱账户");
-  keyringDelete(id, "password");
   if (store.activeId === id) {
     store.activeId = store.accounts[0]?.id || "";
   }
   writeStore(viewerId, store);
   const active = accountFromEntry(activeEntry(store));
-  if (active) syncLegacyFile(viewerId, active);
+  if (active) syncLegacyFile(viewerId, { ...active, id: store.activeId });
   else {
     try {
       fs.unlinkSync(legacyAccountPath(viewerId));
@@ -269,21 +318,25 @@ export function removeAccount(viewerId, id) {
       /* ignore */
     }
   }
+  keyringDelete(id, "password");
+}
+
+function unlinkIfPresent(file) {
+  try {
+    fs.unlinkSync(file);
+    return true;
+  } catch (err) {
+    return err?.code === "ENOENT";
+  }
 }
 
 export function clearAllAccounts(viewerId) {
   const store = readStore(viewerId);
-  for (const entry of store.accounts) {
-    keyringDelete(entry.id, "password");
-  }
-  try {
-    fs.unlinkSync(accountsPath(viewerId));
-  } catch {
-    /* ignore */
-  }
-  try {
-    fs.unlinkSync(legacyAccountPath(viewerId));
-  } catch {
-    /* ignore */
+  const ids = store.accounts.map((entry) => entry.id);
+  const accountsGone = unlinkIfPresent(accountsPath(viewerId));
+  const legacyGone = unlinkIfPresent(legacyAccountPath(viewerId));
+  if (!accountsGone || !legacyGone) return;
+  for (const id of ids) {
+    keyringDelete(id, "password");
   }
 }

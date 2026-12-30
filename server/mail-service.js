@@ -646,6 +646,9 @@ function smtpTransportFor(account) {
 }
 
 async function sendWithAccount(account, { to, cc, bcc, subject, body, attachments }) {
+  if (!account?.password) {
+    throw new Error("无法读取已保存的邮箱密码。请重新填写授权码；若系统密钥环已锁定，请先解锁后再打开应用。");
+  }
   const transporter = smtpTransportFor(account);
   const nodemailerAttachments = mapNodemailerAttachments(attachments);
   const toList = parseEmailList(to);

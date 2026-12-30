@@ -18,9 +18,11 @@ process.env.YIJIAN_KEYRING_BACKEND = "memory";
 delete process.env.YIJIAN_KEYRING;
 delete process.env.YIJIAN_CREDENTIAL_KEY;
 
-const { saveAccount, loadAccount, clearAccount } = await import("../server/config.js");
+const { saveAccount, loadAccount, clearAccount, switchAccount, getActiveAccountId, listAccounts } =
+  await import("../server/config.js");
 const { applyHostedMailPolicy } = await import("../server/mail-host-policy.js");
-const { clearMemoryKeyring } = await import("../server/secret-store.js");
+const { clearMemoryKeyring, keyringSet } = await import("../server/secret-store.js");
+const { humanizeMailError } = await import("../server/mail-errors.js");
 
 const account = {
   preset: "custom",
@@ -74,6 +76,84 @@ const desktop = applyHostedMailPolicy({
   smtp: { host: "smtp.example.com", port: 465 },
 });
 assert(desktop.imap.host === "imap.example.com", "desktop production keeps custom IMAP host");
+
+delete process.env.NODE_ENV;
+process.env.YIJIAN_DESKTOP = "1";
+delete process.env.YIJIAN_KEYRING;
+process.env.YIJIAN_KEYRING_BACKEND = "memory";
+
+const lockedDir = fs.mkdtempSync(path.join(os.tmpdir(), "yijian-locked-"));
+process.env.XDG_CONFIG_HOME = lockedDir;
+saveAccount(account);
+const lockedId = getActiveAccountId();
+process.env.YIJIAN_KEYRING = "off";
+const lockedLoad = loadAccount();
+assert(!lockedLoad?.password, "locked keyring does not invent a password");
+switchAccount(lockedId);
+const lockedRaw = fs.readFileSync(path.join(lockedDir, "yijian-mail", "account.json"), "utf8");
+assert(lockedRaw.includes("keyring"), "locked keyring keeps the keyring marker after switch");
+assert(!lockedRaw.includes("keyring-secret"), "locked keyring does not write the secret back in plaintext");
+delete process.env.YIJIAN_KEYRING;
+const unlocked = loadAccount();
+assert(unlocked?.password === "keyring-secret", "unlocking the keyring restores the password");
+clearAccount();
+
+const shareDir = fs.mkdtempSync(path.join(os.tmpdir(), "yijian-share-"));
+process.env.XDG_CONFIG_HOME = shareDir;
+const shareId = "acc-shared";
+keyringSet(shareId, "password", "shared-secret");
+fs.mkdirSync(path.join(shareDir, "yijian-mail"), { recursive: true });
+fs.writeFileSync(
+  path.join(shareDir, "yijian-mail", "account.json"),
+  JSON.stringify({
+    id: shareId,
+    preset: "custom",
+    email: "share@example.com",
+    secret_store: "keyring",
+    imap: { host: "imap.example.com", port: 993, secure: true },
+    smtp: { host: "smtp.example.com", port: 465, secure: true },
+  }),
+);
+const shared = loadAccount();
+assert(shared?.password === "shared-secret", "snake_case keyring marker still loads the shared secret");
+assert(listAccounts().some((item) => item.email === "share@example.com"), "legacy keyring account stays listed");
+
+const hiddenDir = fs.mkdtempSync(path.join(os.tmpdir(), "yijian-hidden-"));
+process.env.XDG_CONFIG_HOME = hiddenDir;
+fs.mkdirSync(path.join(hiddenDir, "yijian-mail"), { recursive: true });
+fs.writeFileSync(
+  path.join(hiddenDir, "yijian-mail", "account.json"),
+  JSON.stringify({
+    id: "acc-hidden",
+    email: "hidden@example.com",
+    secretStore: "keyring",
+    imap: { host: "imap.example.com", port: 993, secure: true },
+    smtp: { host: "smtp.example.com", port: 465, secure: true },
+  }),
+);
+process.env.YIJIAN_KEYRING = "off";
+assert(
+  listAccounts().some((item) => item.email === "hidden@example.com"),
+  "locked keyring still lists the legacy desktop account",
+);
+delete process.env.YIJIAN_KEYRING;
+
+const rewriteDir = fs.mkdtempSync(path.join(os.tmpdir(), "yijian-rewrite-"));
+process.env.XDG_CONFIG_HOME = rewriteDir;
+process.env.YIJIAN_KEYRING = "off";
+saveAccount({ ...account, password: "file-secret" });
+const rewriteFile = path.join(rewriteDir, "yijian-mail", "account.json");
+const rewriteBefore = fs.statSync(rewriteFile).mtimeMs;
+loadAccount();
+listAccounts();
+const rewriteAfter = fs.statSync(rewriteFile).mtimeMs;
+assert(rewriteBefore === rewriteAfter, "unavailable keyring does not rewrite the account file on every load");
+delete process.env.YIJIAN_KEYRING;
+
+const closed = humanizeMailError({ code: "ClosedAfterConnectTLS", message: "Connection closed" });
+assert(!/安全连接失败/.test(closed), "post-TLS disconnect is not reported as a certificate failure");
+const cert = humanizeMailError({ message: "certificate has expired" });
+assert(/安全连接失败/.test(cert), "certificate errors stay classified as TLS failures");
 
 if (failures.length) {
   console.error(failures.join("\n"));
