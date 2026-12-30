@@ -150,6 +150,26 @@ const rewriteAfter = fs.statSync(rewriteFile).mtimeMs;
 assert(rewriteBefore === rewriteAfter, "unavailable keyring does not rewrite the account file on every load");
 delete process.env.YIJIAN_KEYRING;
 
+const idDir = fs.mkdtempSync(path.join(os.tmpdir(), "yijian-legacy-id-"));
+process.env.XDG_CONFIG_HOME = idDir;
+process.env.YIJIAN_KEYRING = "off";
+fs.mkdirSync(path.join(idDir, "yijian-mail"), { recursive: true });
+fs.writeFileSync(
+  path.join(idDir, "yijian-mail", "account.json"),
+  JSON.stringify({
+    email: "legacy-id@example.com",
+    password: "legacy-pass",
+    preset: "custom",
+    imap: { host: "imap.example.com", port: 993, secure: true },
+    smtp: { host: "smtp.example.com", port: 465, secure: true },
+  }),
+);
+const firstId = listAccounts()[0]?.id;
+const secondId = listAccounts()[0]?.id;
+assert(firstId && firstId === secondId, "legacy account id stays the same across loads");
+assert(loadAccount()?.password === "legacy-pass", "legacy account without id still loads its password");
+delete process.env.YIJIAN_KEYRING;
+
 const closed = humanizeMailError({ code: "ClosedAfterConnectTLS", message: "Connection closed" });
 assert(!/安全连接失败/.test(closed), "post-TLS disconnect is not reported as a certificate failure");
 const cert = humanizeMailError({ message: "certificate has expired" });

@@ -114,16 +114,67 @@ fn write_private_json(path: &PathBuf, value: &impl Serialize) -> Result<(), Stri
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
     }
-    if path.exists() {
-        let _ = fs::remove_file(path);
-    }
-    fs::rename(&tmp, path).map_err(|e| e.to_string())?;
+    replace_private_file(&tmp, path)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
     }
     Ok(())
+}
+
+fn backup_path(path: &PathBuf) -> PathBuf {
+    path.with_extension("json.bak")
+}
+
+fn recover_private_json(path: &PathBuf) {
+    if path.exists() {
+        return;
+    }
+    let backup = backup_path(path);
+    if backup.exists() {
+        let _ = fs::rename(&backup, path);
+    }
+}
+
+fn replace_private_file(tmp: &PathBuf, path: &PathBuf) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        fs::rename(tmp, path).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    #[cfg(not(unix))]
+    {
+        let backup = backup_path(path);
+        if path.exists() {
+            if backup.exists() {
+                let _ = fs::remove_file(&backup);
+            }
+            fs::rename(path, &backup).map_err(|e| e.to_string())?;
+        }
+        match fs::rename(tmp, path) {
+            Ok(()) => {
+                let _ = fs::remove_file(&backup);
+                Ok(())
+            }
+            Err(err) => {
+                if backup.exists() {
+                    let _ = fs::rename(&backup, path);
+                }
+                Err(err.to_string())
+            }
+        }
+    }
+}
+
+fn stable_legacy_id(email: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(email.trim().to_lowercase().as_bytes());
+    format!("acc-{}", hex_prefix(&digest))
+}
+
+fn hex_prefix(bytes: &[u8]) -> String {
+    bytes.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
 #[derive(Debug, Deserialize)]
@@ -155,7 +206,7 @@ fn migrate_legacy_account_store() -> AccountsStore {
     if let Ok(raw) = fs::read_to_string(&legacy) {
         if let Ok(file) = serde_json::from_str::<LegacyAccountFile>(&raw) {
             let id = if file.id.is_empty() {
-                new_account_id()
+                stable_legacy_id(&file.account.email)
             } else {
                 file.id
             };
@@ -263,6 +314,8 @@ fn needs_secret_migration(store: &AccountsStore) -> bool {
 
 fn load_accounts_store_raw() -> AccountsStore {
     let path = accounts_store_path();
+    recover_private_json(&path);
+    recover_private_json(&config_path());
     if let Ok(raw) = fs::read_to_string(&path) {
         if let Ok(mut store) = serde_json::from_str::<AccountsStore>(&raw) {
             if store.version == 0 {
@@ -637,6 +690,33 @@ mod tests {
         .unwrap();
         let loaded = load_account().expect("shared account");
         assert_eq!(loaded.password, "from-electron");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn rewrite_keeps_existing_account_file() {
+        let _guard = crate::credentials::test_lock();
+        let dir = isolate();
+        upsert_account(sample_account("rewrite-secret")).unwrap();
+        upsert_account(sample_account("rewrite-secret-2")).unwrap();
+        assert!(accounts_store_path().exists());
+        assert!(config_path().exists());
+        let raw = fs::read_to_string(accounts_store_path()).unwrap();
+        assert!(raw.contains("keyring"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn missing_legacy_id_stays_stable() {
+        let _guard = crate::credentials::test_lock();
+        let dir = isolate();
+        ensure_private_dir(&config_dir()).unwrap();
+        std::env::set_var("YIJIAN_KEYRING", "off");
+        write_private_json(&config_path(), &sample_account("legacy-pass")).unwrap();
+        let first = active_account_id().expect("first id");
+        let _ = fs::remove_file(accounts_store_path());
+        let second = active_account_id().expect("second id");
+        assert_eq!(first, second);
         let _ = fs::remove_dir_all(dir);
     }
 

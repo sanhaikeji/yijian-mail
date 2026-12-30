@@ -96,6 +96,34 @@ function writePrivateFile(file, contents) {
   fs.renameSync(tmp, file);
 }
 
+function stableLegacyId(data) {
+  if (data?.id) return String(data.id);
+  const email = String(data?.email || "").trim().toLowerCase();
+  const hash = crypto.createHash("sha256").update(email).digest("hex").slice(0, 16);
+  return `acc-${hash}`;
+}
+
+function rememberLegacyId(viewerId, data, id) {
+  if (data?.id === id) return;
+  try {
+    writePrivateFile(legacyAccountPath(viewerId), JSON.stringify({ ...data, id }, null, 2));
+  } catch {
+    /* the in-memory id is still stable even if this write fails */
+  }
+}
+
+function persistLegacyMigration(viewerId, store) {
+  try {
+    writeStore(viewerId, store);
+    const active = activeEntry(store);
+    if (!active) return;
+    const account = accountFromEntry(active);
+    if (account) syncLegacyFile(viewerId, { ...account, id: active.id });
+  } catch {
+    /* keep the in-memory accounts even if rewrite fails */
+  }
+}
+
 function migrateLegacy(viewerId) {
   const legacy = legacyAccountPath(viewerId);
   try {
@@ -103,13 +131,14 @@ function migrateLegacy(viewerId) {
     const data = JSON.parse(raw);
     if (!data?.email) return emptyStore();
     const password = resolvePassword(data) || "";
-    const id = data.id || `acc-${Date.now().toString(16)}`;
+    const id = stableLegacyId(data);
+    rememberLegacyId(viewerId, data, id);
     const store = hydrateStoreAccounts({
       version: 2,
       activeId: id,
       accounts: [{ ...data, id, password, secretStore: secretMarker(data) }],
     });
-    persistMigratedStore(viewerId, store);
+    persistLegacyMigration(viewerId, store);
     return store;
   } catch {
     return emptyStore();
