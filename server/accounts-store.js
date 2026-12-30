@@ -234,11 +234,11 @@ function fileSecret(password) {
 function diskSecret(entry) {
   if (entry.password) {
     const kept = storeSecret(entry.id, entry.password);
-    if (kept) return { ...kept, secret_store: "keyring" };
+    if (kept) return kept;
     return fileSecret(entry.password);
   }
   if (secretMarker(entry) === "keyring") {
-    return { secretStore: "keyring", secret_store: "keyring" };
+    return { secretStore: "keyring" };
   }
   if (entry.passwordEnc) {
     return { passwordEnc: entry.passwordEnc };

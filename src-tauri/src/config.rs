@@ -204,7 +204,7 @@ fn new_account_id() -> String {
 fn migrate_legacy_account_store() -> AccountsStore {
     let legacy = config_path();
     if let Ok(raw) = fs::read_to_string(&legacy) {
-        if let Ok(file) = serde_json::from_str::<LegacyAccountFile>(&raw) {
+        if let Ok(file) = parse_account_json::<LegacyAccountFile>(&raw) {
             let id = if file.id.is_empty() {
                 stable_legacy_id(&file.account.email)
             } else {
@@ -318,7 +318,7 @@ fn accounts_store_unreadable() -> bool {
         return false;
     }
     match fs::read_to_string(&path) {
-        Ok(raw) => serde_json::from_str::<AccountsStore>(&raw).is_err(),
+        Ok(raw) => parse_account_json::<AccountsStore>(&raw).is_err(),
         Err(_) => true,
     }
 }
@@ -340,13 +340,40 @@ fn private_json_leftover(path: &PathBuf) -> bool {
     path.exists() || backup_path(path).exists() || path.with_extension("json.tmp").exists()
 }
 
+fn dedupe_secret_markers(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => {
+            if map.contains_key("secret_store") && map.contains_key("secretStore") {
+                map.remove("secretStore");
+            } else if let Some(marker) = map.remove("secretStore") {
+                map.insert("secret_store".into(), marker);
+            }
+            for child in map.values_mut() {
+                dedupe_secret_markers(child);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                dedupe_secret_markers(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn parse_account_json<T: serde::de::DeserializeOwned>(raw: &str) -> Result<T, serde_json::Error> {
+    let mut value: serde_json::Value = serde_json::from_str(raw)?;
+    dedupe_secret_markers(&mut value);
+    serde_json::from_value(value)
+}
+
 fn load_accounts_store_raw() -> AccountsStore {
     let path = accounts_store_path();
     recover_private_json(&path);
     recover_private_json(&config_path());
     if path.exists() {
         if let Ok(raw) = fs::read_to_string(&path) {
-            if let Ok(mut store) = serde_json::from_str::<AccountsStore>(&raw) {
+            if let Ok(mut store) = parse_account_json::<AccountsStore>(&raw) {
                 if store.version == 0 {
                     store.version = 2;
                 }
@@ -516,12 +543,12 @@ pub fn remove_account(id: &str) -> Result<(), String> {
 
 fn legacy_account_id() -> Option<String> {
     let raw = fs::read_to_string(config_path()).ok()?;
-    let file = serde_json::from_str::<LegacyAccountFile>(&raw).ok()?;
-    if file.id.is_empty() {
-        None
-    } else {
-        Some(file.id)
-    }
+    let value: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    value
+        .get("id")
+        .and_then(|id| id.as_str())
+        .filter(|id| !id.is_empty())
+        .map(|id| id.to_string())
 }
 
 pub fn clear_account() -> Result<(), String> {
@@ -740,6 +767,7 @@ mod tests {
               "preset": "custom",
               "email": "desk@example.com",
               "secretStore": "keyring",
+              "secret_store": "keyring",
               "imap": { "host": "imap.example.com", "port": 993, "secure": true },
               "smtp": { "host": "smtp.example.com", "port": 465, "secure": true }
             }"#,
@@ -747,6 +775,8 @@ mod tests {
         .unwrap();
         let loaded = load_account().expect("shared account");
         assert_eq!(loaded.password, "from-electron");
+        fs::write(accounts_store_path(), "{not-json").unwrap();
+        assert_eq!(legacy_account_id().as_deref(), Some("acc-electron"));
         let _ = fs::remove_dir_all(dir);
     }
 
