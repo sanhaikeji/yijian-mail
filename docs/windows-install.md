@@ -4,14 +4,16 @@
 
 ## 下载（GitHub Release）
 
-在 [Releases](https://github.com/sanhaikeji/yijian-mail/releases) 页面下载：
+在 [Releases](https://github.com/sanhaikeji/yijian-mail/releases) 打开要安装的版本，下载同一版本号的文件：
 
 | 文件 | 说明 |
 |------|------|
-| `yijian-mail_1.2.1_x64-setup.exe` | NSIS 安装程序（推荐，见 [v1.2.1](https://github.com/sanhaikeji/yijian-mail/releases/tag/v1.2.1)） |
-| `yijian-mail_1.1.1_amd64.deb` | Linux deb（勿在 Windows 使用） |
+| `yijian-mail_<版本>_x64-setup.exe` | NSIS 安装程序 |
+| `yijian-mail_<版本>_amd64.deb` | Linux 安装包，不要在 Windows 上使用 |
 
-若 Release 中尚未出现 `.exe`，说明 Windows 包正在 [Actions](https://github.com/sanhaikeji/yijian-mail/actions) 中构建；构建完成后会挂到对应 tag 的 Release。
+`/releases/latest` 只指向最新正式版。预发布请从 Releases 列表进入对应版本页。各系统对照见 [install.md](install.md)。
+
+若该版本页尚未出现 `.exe`，说明 Windows 包正在 [Actions](https://github.com/sanhaikeji/yijian-mail/actions) 中构建；构建完成后会挂到对应 tag 的 Release。
 
 ## 升级（不必去「设置」里手动卸载）
 
@@ -24,8 +26,8 @@
 ## 安装步骤
 
 1. 双击 `*-setup.exe`，按向导安装。
-2. 首次启动在「连接邮箱」中填写 IMAP/SMTP（与 Linux 版相同，配置保存在用户目录）。
-3. 左下角蓝色 **更新** 入口：启动时自动对照 [GitHub Releases](https://github.com/sanhaikeji/yijian-mail/releases) 检查新版本；有新版本会高亮，点按可下载安装包（在系统浏览器打开）。
+2. 首次启动在「连接邮箱」中填写 IMAP/SMTP（与 Linux 版相同）。密码保存在 Windows 凭据管理器；凭据管理器不可用时留在用户配置目录。
+3. 左下角蓝色 **更新** 入口：启动时自动对照 GitHub Releases 检查新版本。
 4. 若提示缺少 WebView2，按向导安装 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
 
 ## 自行打包（Windows 本机）

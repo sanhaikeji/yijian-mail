@@ -11,10 +11,15 @@
   },
   "compression": "maximum",
   "asar": true,
+  "asarUnpack": [
+    "**/*.node",
+    "node_modules/@napi-rs/**/*"
+  ],
   "files": [
     "dist/**/*",
     "server/**/*",
     "electron/**/*",
+    "cursor/**/*",
     "package.json",
     "!**/*.{md,markdown,map}",
     "!**/node_modules/**/{test,tests,__tests__,benchmark,benchmarks,example,examples,docs,.github}/**"

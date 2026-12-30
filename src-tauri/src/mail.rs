@@ -1561,6 +1561,7 @@ pub fn save_account_from_json(body: &Value, state: &mut AppState) -> Result<Valu
         display_name: body["displayName"].as_str().unwrap_or("").trim().to_string(),
         auth_kind,
         refresh_token,
+        secret_store: String::new(),
         imap,
         smtp,
     };

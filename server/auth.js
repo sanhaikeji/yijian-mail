@@ -1,9 +1,15 @@
-import { getIdentity } from "../cursor/identity.js";
+import { isDesktopRuntime } from "./runtime.js";
 import { runWithViewer } from "./viewer-context.js";
 
-/** Cursor 登录态：每位访问者独立的邮箱配置与缓存 */
+/** Cursor 登录态：每位访问者独立的邮箱配置与缓存。桌面版是本机单用户，不走在线登录。 */
 export async function requireApiViewer(req, res, next) {
   try {
+    if (isDesktopRuntime()) {
+      req.yijianViewerId = "dev-local";
+      runWithViewer("dev-local", () => next());
+      return;
+    }
+    const { getIdentity } = await import("../cursor/identity.js");
     const identity = await getIdentity(req);
     let viewerId;
     if (identity.verified) {

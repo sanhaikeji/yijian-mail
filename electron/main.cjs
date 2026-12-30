@@ -15,6 +15,7 @@ function startProductionServer() {
     env: {
       ...process.env,
       NODE_ENV: "production",
+      YIJIAN_DESKTOP: "1",
       PORT: API_PORT,
       HOST: "127.0.0.1",
       ELECTRON_RUN_AS_NODE: "1",

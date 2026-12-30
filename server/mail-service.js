@@ -4,6 +4,7 @@ import { simpleParser } from "mailparser";
 import { getAccountById, getActiveAccountId, listAccounts, loadAccount } from "./config.js";
 import { parseEmailList } from "./email-address.js";
 import { mapMessageToUi } from "./mapper.js";
+import { humanizeMailError } from "./mail-errors.js";
 
 function imapClient(account) {
   return new ImapFlow({
@@ -103,6 +104,10 @@ async function borrowClient(account) {
       /* ignore */
     }
     liveClients.delete(key);
+  }
+  if (!account?.password) {
+    const err = new Error("无法读取已保存的邮箱密码。请重新填写授权码；若系统密钥环已锁定，请先解锁后再打开应用。");
+    throw err;
   }
   const client = imapClient(account);
   await client.connect();
@@ -259,9 +264,16 @@ async function fetchFolder(client, folderKey, accountId, previousById, limit = s
 }
 
 export async function testConnection(account) {
+  if (!account?.password) {
+    throw new Error("无法读取已保存的邮箱密码。请重新填写授权码；若系统密钥环已锁定，请先解锁后再打开应用。");
+  }
   const client = imapClient(account);
-  await client.connect();
-  await client.logout();
+  try {
+    await client.connect();
+    await client.logout();
+  } catch (err) {
+    throw new Error(humanizeMailError(err));
+  }
 }
 
 export async function syncAll() {
@@ -283,6 +295,14 @@ export async function syncAll() {
   for (const summary of summaries) {
     const account = getAccountById(summary.id);
     if (!account) continue;
+    if (!account.password) {
+      accountErrors.push({
+        accountId: summary.id,
+        email: summary.email,
+        error: "无法读取已保存的邮箱密码。请重新填写授权码；若系统密钥环已锁定，请先解锁后再打开应用。",
+      });
+      continue;
+    }
     const client = imapClient(account);
     try {
       await client.connect();
@@ -301,7 +321,7 @@ export async function syncAll() {
       accountErrors.push({
         accountId: summary.id,
         email: summary.email,
-        error: e.message || String(e),
+        error: humanizeMailError(e),
       });
       for (const mail of previousMails) {
         if ((mail.accountId || "") === summary.id || String(mail.id || "").startsWith(summary.id + "|")) {

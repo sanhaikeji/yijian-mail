@@ -1,6 +1,13 @@
 # 发行包
 
-Linux **deb** 与 Windows **setup.exe** 挂在 [GitHub Releases](https://github.com/sanhaikeji/yijian-mail/releases)（每个 tag **只应有一个** `yijian-mail_<同版本>_amd64.deb`）。
+Linux **deb** 与 Windows **setup.exe** 挂在 [GitHub Releases](https://github.com/sanhaikeji/yijian-mail/releases)。每个 tag 应同时有：
+
+- `yijian-mail_<版本>_amd64.deb`（Ubuntu 24.04 及更新）
+- `yijian-mail_<版本>_amd64_ubuntu22.deb`（Ubuntu 22.04 / Debian 12）
+- `yijian-mail_<版本>_amd64_focal.deb`（Ubuntu 20.04）
+- `yijian-mail_<版本>_x64-setup.exe`（Windows）
+
+对照表见 [docs/install.md](../docs/install.md)。
 
 本地 `npm run build:deb` 会生成 `releases/yijian-mail_<package.json版本>_amd64.deb`（已加入 `.gitignore`，不再提交进 git，避免发版时把历史包一并上传）。
 

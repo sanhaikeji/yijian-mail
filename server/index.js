@@ -13,6 +13,7 @@ import {
 import { rejectUntrustedWrite } from "./security.js";
 import { requireApiViewer } from "./auth.js";
 import { applyHostedMailPolicy, validateMailEndpoints } from "./mail-host-policy.js";
+import { humanizeMailError } from "./mail-errors.js";
 import { allowSync } from "./rate-limit.js";
 import { getViewerId, runWithViewer } from "./viewer-context.js";
 import * as mail from "./mail-service.js";
@@ -88,7 +89,7 @@ api.post("/account", asViewer(async (req, res) => {
     const sync = await mail.syncAll();
     res.json({ ok: true, ...mail.status(), sync });
   } catch (err) {
-    res.status(400).json({ error: err.message || "连接失败" });
+    res.status(400).json({ error: humanizeMailError(err) || "连接失败" });
   }
 }));
 
@@ -140,7 +141,7 @@ api.post("/sync", asViewer(async (_req, res) => {
     res.json({ ok: true, ...sync, status: mail.status() });
   } catch (err) {
     const code = err.code === "NO_ACCOUNT" ? 401 : 502;
-    res.status(code).json({ error: err.message || "同步失败" });
+    res.status(code).json({ error: humanizeMailError(err) || "同步失败" });
   }
 }));
 

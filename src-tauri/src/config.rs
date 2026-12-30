@@ -26,6 +26,9 @@ pub struct Account {
     pub auth_kind: String,
     #[serde(default)]
     pub refresh_token: String,
+    /// `keyring` when password / refresh token live in the OS keyring.
+    #[serde(default)]
+    pub secret_store: String,
     pub imap: ServerConfig,
     pub smtp: ServerConfig,
 }
@@ -131,12 +134,86 @@ fn migrate_legacy_account_store() -> AccountsStore {
     }
 }
 
+fn hydrate_account(account_id: &str, account: &mut Account) {
+    if account.password.is_empty() && account.secret_store == "keyring" {
+        if let Some(secret) = crate::credentials::get_secret(account_id, "password") {
+            account.password = secret;
+        }
+    }
+    if account.refresh_token.is_empty() && account.secret_store == "keyring" {
+        if let Some(secret) = crate::credentials::get_secret(account_id, "refresh_token") {
+            account.refresh_token = secret;
+        }
+    }
+}
+
+fn store_account_secrets(account_id: &str, account: &Account) -> bool {
+    let mut stored_any = false;
+    if !account.password.is_empty() {
+        if !crate::credentials::set_secret(account_id, "password", &account.password) {
+            return false;
+        }
+        stored_any = true;
+    }
+    if !account.refresh_token.is_empty() {
+        if !crate::credentials::set_secret(account_id, "refresh_token", &account.refresh_token) {
+            return false;
+        }
+        stored_any = true;
+    }
+    stored_any
+}
+
+fn disk_account(account_id: &str, account: &Account) -> Account {
+    let mut disk = account.clone();
+    if store_account_secrets(account_id, account) {
+        disk.password.clear();
+        disk.refresh_token.clear();
+        disk.secret_store = "keyring".into();
+    } else {
+        disk.secret_store.clear();
+    }
+    disk
+}
+
+fn hydrate_store(store: &mut AccountsStore) {
+    for entry in &mut store.accounts {
+        hydrate_account(&entry.id, &mut entry.account);
+    }
+}
+
+fn disk_store(store: &AccountsStore) -> AccountsStore {
+    AccountsStore {
+        version: store.version,
+        active_id: store.active_id.clone(),
+        accounts: store
+            .accounts
+            .iter()
+            .map(|entry| AccountEntry {
+                id: entry.id.clone(),
+                account: disk_account(&entry.id, &entry.account),
+            })
+            .collect(),
+    }
+}
+
+fn needs_secret_migration(store: &AccountsStore) -> bool {
+    store.accounts.iter().any(|entry| {
+        entry.account.secret_store != "keyring"
+            && (!entry.account.password.is_empty() || !entry.account.refresh_token.is_empty())
+    })
+}
+
 fn load_accounts_store_raw() -> AccountsStore {
     let path = accounts_store_path();
     if let Ok(raw) = fs::read_to_string(&path) {
         if let Ok(mut store) = serde_json::from_str::<AccountsStore>(&raw) {
             if store.version == 0 {
                 store.version = 2;
+            }
+            hydrate_store(&mut store);
+            if needs_secret_migration(&store) {
+                let _ = save_accounts_store(&store);
             }
             return store;
         }
@@ -145,7 +222,7 @@ fn load_accounts_store_raw() -> AccountsStore {
 }
 
 fn save_accounts_store(store: &AccountsStore) -> Result<(), String> {
-    write_private_json(&accounts_store_path(), store)
+    write_private_json(&accounts_store_path(), &disk_store(store))
 }
 
 fn active_entry(store: &AccountsStore) -> Option<&AccountEntry> {
@@ -227,7 +304,8 @@ pub fn upsert_account(account: Account) -> Result<String, String> {
 }
 
 fn sync_legacy_account_file(account: &Account) -> Result<(), String> {
-    write_private_json(&config_path(), account)
+    let id = active_account_id().unwrap_or_else(|| "legacy".into());
+    write_private_json(&config_path(), &disk_account(&id, account))
 }
 
 pub fn switch_active_account(id: &str) -> Result<Account, String> {
@@ -251,6 +329,8 @@ pub fn remove_account(id: &str) -> Result<(), String> {
     if store.accounts.len() == before {
         return Err("找不到该邮箱账户".into());
     }
+    crate::credentials::delete_secret(id, "password");
+    crate::credentials::delete_secret(id, "refresh_token");
     if store.active_id == id {
         store.active_id = store
             .accounts
@@ -268,6 +348,10 @@ pub fn remove_account(id: &str) -> Result<(), String> {
 }
 
 pub fn clear_account() -> Result<(), String> {
+    for (id, _) in list_all_account_entries() {
+        crate::credentials::delete_secret(&id, "password");
+        crate::credentials::delete_secret(&id, "refresh_token");
+    }
     let path = accounts_store_path();
     if path.exists() {
         fs::remove_file(path).map_err(|e| e.to_string())?;

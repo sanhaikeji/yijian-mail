@@ -1,6 +1,7 @@
 import dns from "node:dns/promises";
 import net from "node:net";
 import { PRESETS } from "./config.js";
+import { isDesktopRuntime } from "./runtime.js";
 
 const BLOCKED_HOSTNAMES = new Set([
   "localhost",
@@ -28,39 +29,47 @@ function isBlockedIp(ip) {
   return false;
 }
 
+function hostedProduction() {
+  return process.env.NODE_ENV === "production" && !isDesktopRuntime();
+}
+
 async function assertHostResolvable(host) {
   const h = String(host || "").trim().toLowerCase();
   if (!h || h.length > 253) throw new Error("无效的服务器地址");
-  if (BLOCKED_HOSTNAMES.has(h) || h.endsWith(".local") || h.endsWith(".internal")) {
+  if (h === "metadata.google.internal" || h === "metadata.goog") {
+    throw new Error("不允许使用该服务器地址");
+  }
+  if (!hostedProduction()) {
+    if (h === "localhost" || h === "127.0.0.1" || h === "::1") return;
+  } else if (BLOCKED_HOSTNAMES.has(h) || h.endsWith(".local") || h.endsWith(".internal")) {
     throw new Error("不允许使用该服务器地址");
   }
   if (net.isIP(h) && isBlockedIp(h)) {
-    const allowLocal =
-      process.env.NODE_ENV !== "production" && (h === "127.0.0.1" || h === "::1");
-    if (!allowLocal) throw new Error("不允许连接内网或本地地址");
+    if (!hostedProduction() && (h === "127.0.0.1" || h === "::1")) return;
+    if (hostedProduction()) throw new Error("不允许连接内网或本地地址");
   }
-  if (process.env.NODE_ENV !== "production" && (h === "127.0.0.1" || h === "localhost" || h === "::1")) {
+  if (!hostedProduction() && (h === "127.0.0.1" || h === "localhost" || h === "::1")) {
     return;
   }
   const records = await dns.lookup(h, { all: true, verbatim: true });
   for (const rec of records) {
-    if (isBlockedIp(rec.address)) {
+    if (hostedProduction() && isBlockedIp(rec.address)) {
       throw new Error("邮件服务器解析到了不允许的地址");
     }
   }
 }
 
 function assertPort(port) {
-  if (process.env.NODE_ENV !== "production") return;
+  if (!hostedProduction()) return;
   const p = Number(port);
   if (!ALLOWED_PORTS.has(p)) {
     throw new Error("不支持的邮件端口");
   }
 }
 
-/** 生产托管：仅允许预设邮箱，忽略客户端改 host */
+/** 生产托管：仅允许预设邮箱，忽略客户端改 host。桌面版保留自定义 IMAP/SMTP。 */
 export function applyHostedMailPolicy(account) {
-  if (process.env.NODE_ENV !== "production") return account;
+  if (!hostedProduction()) return account;
   if (account.preset === "custom" || !PRESETS[account.preset]) {
     throw new Error("在线版请选用 QQ、163、Gmail 或 Outlook 预设类型");
   }
