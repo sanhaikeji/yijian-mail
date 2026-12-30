@@ -312,27 +312,60 @@ fn needs_secret_migration(store: &AccountsStore) -> bool {
     })
 }
 
+fn accounts_store_unreadable() -> bool {
+    let path = accounts_store_path();
+    if !path.exists() {
+        return false;
+    }
+    match fs::read_to_string(&path) {
+        Ok(raw) => serde_json::from_str::<AccountsStore>(&raw).is_err(),
+        Err(_) => true,
+    }
+}
+
+fn ensure_accounts_store_readable() -> Result<(), String> {
+    if accounts_store_unreadable() {
+        return Err("账户文件无法读取，已停止操作以免覆盖已保存的邮箱。".into());
+    }
+    Ok(())
+}
+
+fn remove_private_json(path: &PathBuf) {
+    let _ = fs::remove_file(path);
+    let _ = fs::remove_file(backup_path(path));
+    let _ = fs::remove_file(path.with_extension("json.tmp"));
+}
+
 fn load_accounts_store_raw() -> AccountsStore {
     let path = accounts_store_path();
     recover_private_json(&path);
     recover_private_json(&config_path());
-    if let Ok(raw) = fs::read_to_string(&path) {
-        if let Ok(mut store) = serde_json::from_str::<AccountsStore>(&raw) {
-            if store.version == 0 {
-                store.version = 2;
-            }
-            hydrate_store(&mut store);
-            if needs_secret_migration(&store)
-                && crate::credentials::available()
-                && !secret_migration_already_tried(&path)
-            {
-                let _ = save_accounts_store(&store);
-                if let Some(active) = active_entry(&store) {
-                    let _ = write_legacy_account_file(&store.active_id, &active.account);
+    if path.exists() {
+        if let Ok(raw) = fs::read_to_string(&path) {
+            if let Ok(mut store) = serde_json::from_str::<AccountsStore>(&raw) {
+                if store.version == 0 {
+                    store.version = 2;
                 }
+                hydrate_store(&mut store);
+                if needs_secret_migration(&store)
+                    && crate::credentials::available()
+                    && !secret_migration_already_tried(&path)
+                {
+                    let _ = save_accounts_store(&store);
+                    if let Some(active) = active_entry(&store) {
+                        let _ = write_legacy_account_file(&store.active_id, &active.account);
+                    }
+                }
+                return store;
             }
-            return store;
         }
+        // The multi-account file is present but unreadable. Do not replace it
+        // with the single legacy account.json entry.
+        return AccountsStore {
+            version: 2,
+            active_id: String::new(),
+            accounts: Vec::new(),
+        };
     }
     migrate_legacy_account_store()
 }
@@ -394,6 +427,7 @@ pub fn account_by_id(id: &str) -> Result<Account, String> {
 }
 
 pub fn upsert_account(account: Account) -> Result<String, String> {
+    ensure_accounts_store_readable()?;
     let mut store = load_accounts_store_raw();
     let email_key = account.email.trim().to_lowercase();
     if let Some(existing) = store
@@ -431,6 +465,7 @@ fn sync_legacy_account_file(account: &Account) -> Result<(), String> {
 }
 
 pub fn switch_active_account(id: &str) -> Result<Account, String> {
+    ensure_accounts_store_readable()?;
     let mut store = load_accounts_store_raw();
     let entry = store
         .accounts
@@ -445,6 +480,7 @@ pub fn switch_active_account(id: &str) -> Result<Account, String> {
 }
 
 pub fn remove_account(id: &str) -> Result<(), String> {
+    ensure_accounts_store_readable()?;
     let mut store = load_accounts_store_raw();
     let before = store.accounts.len();
     store.accounts.retain(|e| e.id != id);
@@ -461,8 +497,8 @@ pub fn remove_account(id: &str) -> Result<(), String> {
     save_accounts_store(&store)?;
     if let Some(active) = active_entry(&store) {
         write_legacy_account_file(&active.id, &active.account)?;
-    } else if config_path().exists() {
-        let _ = fs::remove_file(config_path());
+    } else {
+        remove_private_json(&config_path());
     }
     crate::credentials::delete_secret(id, "password");
     crate::credentials::delete_secret(id, "refresh_token");
@@ -474,13 +510,10 @@ pub fn clear_account() -> Result<(), String> {
         .into_iter()
         .map(|(id, _)| id)
         .collect();
-    let path = accounts_store_path();
-    if path.exists() {
-        fs::remove_file(&path).map_err(|e| e.to_string())?;
-    }
-    let legacy = config_path();
-    if legacy.exists() {
-        fs::remove_file(&legacy).map_err(|e| e.to_string())?;
+    remove_private_json(&accounts_store_path());
+    remove_private_json(&config_path());
+    if accounts_store_path().exists() || config_path().exists() {
+        return Err("无法删除已保存的账户文件".into());
     }
     for id in ids {
         crate::credentials::delete_secret(&id, "password");
@@ -717,6 +750,36 @@ mod tests {
         let _ = fs::remove_file(accounts_store_path());
         let second = active_account_id().expect("second id");
         assert_eq!(first, second);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn corrupt_store_is_not_replaced_by_legacy_account() {
+        let _guard = crate::credentials::test_lock();
+        let dir = isolate();
+        ensure_private_dir(&config_dir()).unwrap();
+        write_private_json(&config_path(), &sample_account("legacy-pass")).unwrap();
+        fs::write(accounts_store_path(), "{not-json").unwrap();
+        assert!(load_account().is_none());
+        assert_eq!(fs::read_to_string(accounts_store_path()).unwrap(), "{not-json");
+        assert!(upsert_account(sample_account("new-pass")).is_err());
+        assert_eq!(fs::read_to_string(accounts_store_path()).unwrap(), "{not-json");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn clear_account_removes_backup_files() {
+        let _guard = crate::credentials::test_lock();
+        let dir = isolate();
+        upsert_account(sample_account("backup-secret")).unwrap();
+        fs::write(backup_path(&accounts_store_path()), "{\"stale\":true}").unwrap();
+        fs::write(backup_path(&config_path()), "{\"stale\":true}").unwrap();
+        clear_account().unwrap();
+        assert!(!accounts_store_path().exists());
+        assert!(!config_path().exists());
+        assert!(!backup_path(&accounts_store_path()).exists());
+        assert!(!backup_path(&config_path()).exists());
+        assert!(load_account().is_none());
         let _ = fs::remove_dir_all(dir);
     }
 

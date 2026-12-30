@@ -117,8 +117,7 @@ function persistLegacyMigration(viewerId, store) {
     writeStore(viewerId, store);
     const active = activeEntry(store);
     if (!active) return;
-    const account = accountFromEntry(active);
-    if (account) syncLegacyFile(viewerId, { ...account, id: active.id });
+    syncLegacyFile(viewerId, active);
   } catch {
     /* keep the in-memory accounts even if rewrite fails */
   }
@@ -187,27 +186,37 @@ function persistMigratedStore(viewerId, store) {
   try {
     writeStore(viewerId, store);
     const active = activeEntry(store);
-    const account = accountFromEntry(active);
-    if (account?.password && active?.id) {
-      syncLegacyFile(viewerId, { ...account, id: active.id });
+    if (active?.id && (active.password || active.passwordEnc)) {
+      syncLegacyFile(viewerId, active);
     }
   } catch {
     /* keep the in-memory accounts even if rewrite fails */
   }
 }
 
+function unreadableStoreError() {
+  return new Error("账户文件无法读取，已停止操作以免覆盖已保存的邮箱。");
+}
+
 function readStore(viewerId) {
   const file = accountsPath(viewerId);
+  let raw;
   try {
-    const raw = fs.readFileSync(file, "utf8");
-    const store = JSON.parse(raw);
-    if (!Array.isArray(store?.accounts)) return migrateLegacy(viewerId);
-    const hydrated = hydrateStoreAccounts(store);
-    persistMigratedStore(viewerId, hydrated);
-    return hydrated;
-  } catch {
-    return migrateLegacy(viewerId);
+    raw = fs.readFileSync(file, "utf8");
+  } catch (err) {
+    if (err?.code === "ENOENT") return migrateLegacy(viewerId);
+    throw unreadableStoreError();
   }
+  let store;
+  try {
+    store = JSON.parse(raw);
+  } catch {
+    throw unreadableStoreError();
+  }
+  if (!Array.isArray(store?.accounts)) throw unreadableStoreError();
+  const hydrated = hydrateStoreAccounts(store);
+  persistMigratedStore(viewerId, hydrated);
+  return hydrated;
 }
 
 function storeSecret(accountId, password) {
@@ -230,6 +239,9 @@ function diskSecret(entry) {
   }
   if (secretMarker(entry) === "keyring") {
     return { secretStore: "keyring", secret_store: "keyring" };
+  }
+  if (entry.passwordEnc) {
+    return { passwordEnc: entry.passwordEnc };
   }
   return fileSecret(entry.password);
 }
@@ -325,7 +337,7 @@ export function switchActiveAccount(viewerId, id) {
   writeStore(viewerId, store);
   const account = accountFromEntry(entry);
   if (!account) throw new Error("账户数据不完整");
-  syncLegacyFile(viewerId, { ...account, id });
+  syncLegacyFile(viewerId, entry);
   return account;
 }
 
@@ -338,8 +350,8 @@ export function removeAccount(viewerId, id) {
     store.activeId = store.accounts[0]?.id || "";
   }
   writeStore(viewerId, store);
-  const active = accountFromEntry(activeEntry(store));
-  if (active) syncLegacyFile(viewerId, { ...active, id: store.activeId });
+  const active = activeEntry(store);
+  if (active) syncLegacyFile(viewerId, active);
   else {
     try {
       fs.unlinkSync(legacyAccountPath(viewerId));

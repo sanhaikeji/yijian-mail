@@ -170,6 +170,69 @@ assert(firstId && firstId === secondId, "legacy account id stays the same across
 assert(loadAccount()?.password === "legacy-pass", "legacy account without id still loads its password");
 delete process.env.YIJIAN_KEYRING;
 
+const corruptDir = fs.mkdtempSync(path.join(os.tmpdir(), "yijian-corrupt-"));
+process.env.XDG_CONFIG_HOME = corruptDir;
+process.env.YIJIAN_DESKTOP = "1";
+const corruptAccountsDir = path.join(corruptDir, "yijian-mail", "accounts");
+fs.mkdirSync(corruptAccountsDir, { recursive: true });
+const viewerHash = (await import("node:crypto")).createHash("sha256").update("dev-local").digest("hex").slice(0, 32);
+const corruptMulti = path.join(corruptAccountsDir, `${viewerHash}-multi.json`);
+fs.writeFileSync(
+  corruptMulti,
+  JSON.stringify({
+    version: 2,
+    activeId: "acc-keep",
+    accounts: [
+      { id: "acc-keep", email: "keep@example.com", password: "keep-pass" },
+      { id: "acc-other", email: "other@example.com", password: "other-pass" },
+    ],
+  }),
+);
+fs.writeFileSync(path.join(corruptDir, "yijian-mail", "account.json"), JSON.stringify({ email: "legacy@example.com", password: "legacy-pass" }));
+fs.writeFileSync(corruptMulti, "{not-json");
+let corruptBlocked = false;
+try {
+  listAccounts();
+} catch (err) {
+  corruptBlocked = /无法读取/.test(String(err.message || err));
+}
+assert(corruptBlocked, "corrupt multi-account file is not treated as a legacy migration");
+assert(fs.readFileSync(corruptMulti, "utf8") === "{not-json", "corrupt multi-account file is left unchanged");
+
+const encDir = fs.mkdtempSync(path.join(os.tmpdir(), "yijian-enc-"));
+process.env.XDG_CONFIG_HOME = encDir;
+process.env.YIJIAN_KEYRING = "off";
+const credKey = "unit-test-credential-key";
+const encIv = (await import("node:crypto")).randomBytes(12);
+const encCipher = (await import("node:crypto")).createCipheriv(
+  "aes-256-gcm",
+  (await import("node:crypto")).createHash("sha256").update(credKey, "utf8").digest(),
+  encIv,
+);
+const encData = Buffer.concat([encCipher.update("enc-secret", "utf8"), encCipher.final()]);
+fs.mkdirSync(path.join(encDir, "yijian-mail"), { recursive: true });
+const encAccount = {
+  email: "enc@example.com",
+  preset: "custom",
+  passwordEnc: {
+    v: 1,
+    iv: encIv.toString("base64"),
+    tag: encCipher.getAuthTag().toString("base64"),
+    data: encData.toString("base64"),
+  },
+  imap: { host: "imap.example.com", port: 993, secure: true },
+  smtp: { host: "smtp.example.com", port: 465, secure: true },
+};
+fs.writeFileSync(path.join(encDir, "yijian-mail", "account.json"), JSON.stringify(encAccount, null, 2));
+delete process.env.YIJIAN_CREDENTIAL_KEY;
+assert(!loadAccount()?.password, "missing credential key does not invent a password");
+const encAfter = fs.readFileSync(path.join(encDir, "yijian-mail", "account.json"), "utf8");
+assert(encAfter.includes("passwordEnc"), "unreadable encrypted password stays in the account file");
+process.env.YIJIAN_CREDENTIAL_KEY = credKey;
+assert(loadAccount()?.password === "enc-secret", "restoring the credential key recovers the encrypted password");
+delete process.env.YIJIAN_CREDENTIAL_KEY;
+delete process.env.YIJIAN_KEYRING;
+
 const closed = humanizeMailError({ code: "ClosedAfterConnectTLS", message: "Connection closed" });
 assert(!/安全连接失败/.test(closed), "post-TLS disconnect is not reported as a certificate failure");
 const cert = humanizeMailError({ message: "certificate has expired" });
