@@ -342,9 +342,15 @@ api.patch("/mail/:id", asViewer(async (req, res) => {
 }));
 
 app.use("/api", api);
-app.use("/api", (err, _req, res, _next) => {
+app.use("/api", (err, _req, res, next) => {
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+  const rawStatus = Number(err?.status || err?.statusCode);
+  const status = rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500;
   const message = err?.message || "请求失败";
-  if (!res.headersSent) res.status(500).json({ error: message });
+  res.status(status).json({ error: message });
 });
 
 const isProd = process.env.NODE_ENV === "production";

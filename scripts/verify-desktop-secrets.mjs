@@ -21,7 +21,7 @@ delete process.env.YIJIAN_CREDENTIAL_KEY;
 const { saveAccount, loadAccount, clearAccount, switchAccount, getActiveAccountId, listAccounts } =
   await import("../server/config.js");
 const { applyHostedMailPolicy } = await import("../server/mail-host-policy.js");
-const { clearMemoryKeyring, keyringSet } = await import("../server/secret-store.js");
+const { clearMemoryKeyring, keyringGet, keyringSet } = await import("../server/secret-store.js");
 const { humanizeMailError } = await import("../server/mail-errors.js");
 
 const account = {
@@ -198,8 +198,16 @@ try {
 }
 assert(corruptBlocked, "corrupt multi-account file is not treated as a legacy migration");
 assert(fs.readFileSync(corruptMulti, "utf8") === "{not-json", "corrupt multi-account file is left unchanged");
+const corruptLegacyId = "acc-corrupt-legacy";
+keyringSet(corruptLegacyId, "password", "corrupt-secret");
+fs.writeFileSync(
+  path.join(corruptDir, "yijian-mail", "account.json"),
+  JSON.stringify({ id: corruptLegacyId, email: "legacy@example.com", secretStore: "keyring" }),
+);
 clearAccount();
 assert(!fs.existsSync(corruptMulti), "disconnect can delete an unreadable multi-account file");
+assert(!fs.existsSync(path.join(corruptDir, "yijian-mail", "account.json")), "disconnect also deletes the legacy account file");
+assert(!keyringGet(corruptLegacyId, "password"), "disconnect removes the keyring secret named by account.json");
 
 const encDir = fs.mkdtempSync(path.join(os.tmpdir(), "yijian-enc-"));
 process.env.XDG_CONFIG_HOME = encDir;

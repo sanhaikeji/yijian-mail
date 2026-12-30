@@ -371,16 +371,27 @@ function unlinkIfPresent(file) {
   }
 }
 
+function legacyAccountId(viewerId) {
+  try {
+    const data = JSON.parse(fs.readFileSync(legacyAccountPath(viewerId), "utf8"));
+    return data?.id ? [String(data.id)] : [];
+  } catch {
+    return [];
+  }
+}
+
 export function clearAllAccounts(viewerId) {
   let ids = [];
   try {
     ids = readStore(viewerId).accounts.map((entry) => entry.id);
   } catch {
-    /* unreadable store can still be deleted so the user can reconnect */
+    ids = legacyAccountId(viewerId);
   }
   const accountsGone = unlinkIfPresent(accountsPath(viewerId));
   const legacyGone = unlinkIfPresent(legacyAccountPath(viewerId));
-  if (!accountsGone || !legacyGone) return;
+  if (!accountsGone || !legacyGone) {
+    throw new Error("无法删除已保存的账户文件");
+  }
   for (const id of ids) {
     keyringDelete(id, "password");
   }

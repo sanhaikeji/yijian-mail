@@ -499,24 +499,41 @@ pub fn remove_account(id: &str) -> Result<(), String> {
             .unwrap_or_default();
     }
     save_accounts_store(&store)?;
-    if let Some(active) = active_entry(&store) {
+    let leftover = if let Some(active) = active_entry(&store) {
         write_legacy_account_file(&active.id, &active.account)?;
+        false
     } else {
         remove_private_json(&config_path());
-        if private_json_leftover(&config_path()) {
-            return Err("无法删除已保存的账户文件".into());
-        }
-    }
+        private_json_leftover(&config_path())
+    };
     crate::credentials::delete_secret(id, "password");
     crate::credentials::delete_secret(id, "refresh_token");
+    if leftover {
+        return Err("无法删除已保存的账户文件".into());
+    }
     Ok(())
 }
 
+fn legacy_account_id() -> Option<String> {
+    let raw = fs::read_to_string(config_path()).ok()?;
+    let file = serde_json::from_str::<LegacyAccountFile>(&raw).ok()?;
+    if file.id.is_empty() {
+        None
+    } else {
+        Some(file.id)
+    }
+}
+
 pub fn clear_account() -> Result<(), String> {
-    let ids: Vec<String> = list_all_account_entries()
+    let mut ids: Vec<String> = list_all_account_entries()
         .into_iter()
         .map(|(id, _)| id)
         .collect();
+    if ids.is_empty() {
+        if let Some(id) = legacy_account_id() {
+            ids.push(id);
+        }
+    }
     remove_private_json(&accounts_store_path());
     remove_private_json(&config_path());
     if private_json_leftover(&accounts_store_path()) || private_json_leftover(&config_path()) {
