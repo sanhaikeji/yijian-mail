@@ -5,7 +5,7 @@
 ```bash
 git clone --depth 1 https://github.com/sanhaikeji/yijian-mail.git
 cd yijian-mail
-sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
+# 安装包请从 GitHub Release 下载，见 docs/install.md
 ```
 
 尚未推到 GitHub 时，维护者在本机执行 [github-sync.md](./github-sync.md) 里的 `git push github main`。
@@ -22,7 +22,7 @@ Origin 在国外，国内 `origin repo clone` 常因 **curl 过旧** 或 **多�
 cd yijian-mail
 origin auth login
 bash scripts/download-deb.sh
-sudo dpkg -i yijian-mail_1.1.1_amd64.deb
+# 安装包请从 GitHub Release 下载，见 docs/install.md
 sudo apt-get install -f
 ```
 

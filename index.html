@@ -6012,6 +6012,9 @@ html[data-theme="dark"] .icon-moon { display: none; }
   function friendlyMailError(message) {
     const s = String(message || '').trim();
     if (!s) return '连接失败，请稍后重试。';
+    if (/command failed/i.test(s)) {
+      return '邮件服务器拒绝了连接或登录，请检查授权码和 IMAP/SMTP 设置。';
+    }
     if (/auth|login|password|credential|535|authentication|授权|密码/i.test(s)) {
       return '登录失败：请确认邮箱地址正确，并使用邮箱服务商提供的客户端授权码（不是网页登录密码）。';
     }

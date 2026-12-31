@@ -13,6 +13,7 @@ import {
 import { rejectUntrustedWrite } from "./security.js";
 import { requireApiViewer } from "./auth.js";
 import { applyHostedMailPolicy, validateMailEndpoints } from "./mail-host-policy.js";
+import { humanizeMailError } from "./mail-errors.js";
 import { allowSync } from "./rate-limit.js";
 import { getViewerId, runWithViewer } from "./viewer-context.js";
 import * as mail from "./mail-service.js";
@@ -43,13 +44,21 @@ function asViewer(handler) {
   return (req, res, next) => {
     const id = req.yijianViewerId || "dev-local";
     runWithViewer(id, () => {
-      Promise.resolve(handler(req, res, next)).catch(next);
+      try {
+        Promise.resolve(handler(req, res, next)).catch(next);
+      } catch (err) {
+        next(err);
+      }
     });
   };
 }
 
 api.get("/account/status", asViewer((_req, res) => {
-  res.json(mail.status());
+  try {
+    res.json(mail.status());
+  } catch (err) {
+    res.status(500).json({ error: err.message || "无法读取账户" });
+  }
 }));
 
 api.post("/account", asViewer(async (req, res) => {
@@ -88,18 +97,26 @@ api.post("/account", asViewer(async (req, res) => {
     const sync = await mail.syncAll();
     res.json({ ok: true, ...mail.status(), sync });
   } catch (err) {
-    res.status(400).json({ error: err.message || "连接失败" });
+    res.status(400).json({ error: humanizeMailError(err) || "连接失败" });
   }
 }));
 
 api.delete("/account", asViewer((_req, res) => {
-  clearAccount();
-  mail.resetMailCache();
-  res.json({ ok: true, configured: false });
+  try {
+    clearAccount();
+    mail.resetMailCache();
+    res.json({ ok: true, configured: false });
+  } catch (err) {
+    res.status(500).json({ error: err.message || "断开失败" });
+  }
 }));
 
 api.get("/accounts", asViewer((_req, res) => {
-  res.json({ accounts: listAccounts() });
+  try {
+    res.json({ accounts: listAccounts() });
+  } catch (err) {
+    res.status(500).json({ error: err.message || "无法读取账户" });
+  }
 }));
 
 api.post("/accounts/switch", asViewer(async (req, res) => {
@@ -140,13 +157,18 @@ api.post("/sync", asViewer(async (_req, res) => {
     res.json({ ok: true, ...sync, status: mail.status() });
   } catch (err) {
     const code = err.code === "NO_ACCOUNT" ? 401 : 502;
-    res.status(code).json({ error: err.message || "同步失败" });
+    res.status(code).json({ error: humanizeMailError(err) || "同步失败" });
   }
 }));
 
 api.get("/mail", asViewer((req, res) => {
-  if (!loadAccount()) {
-    res.status(401).json({ error: "尚未配置邮箱", mails: [] });
+  try {
+    if (!loadAccount()) {
+      res.status(401).json({ error: "尚未配置邮箱", mails: [] });
+      return;
+    }
+  } catch (err) {
+    res.status(500).json({ error: err.message || "无法读取账户", mails: [] });
     return;
   }
   const list = mail.getMails({
@@ -320,6 +342,16 @@ api.patch("/mail/:id", asViewer(async (req, res) => {
 }));
 
 app.use("/api", api);
+app.use("/api", (err, _req, res, next) => {
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+  const rawStatus = Number(err?.status || err?.statusCode);
+  const status = rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500;
+  const message = err?.message || "请求失败";
+  res.status(status).json({ error: message });
+});
 
 const isProd = process.env.NODE_ENV === "production";
 if (isProd) {

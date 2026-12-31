@@ -1,28 +1,29 @@
 # Ubuntu 20.04（focal）桌面版：Electron + 内置 Chromium，不依赖 WebKitGTK 4.1。
+# GitHub 已下线 ubuntu-20.04 runner。Electron 官方 Linux 二进制按 20.04 构建，
+# 因此在 ubuntu-22.04 上打包，再在 ubuntu:20.04 容器里做安装和启动检查。
 name: Linux Release (Ubuntu 20.04 focal / Electron)
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Semver（对应 git tag vX.Y.Z，如 1.2.29）"
+        description: "Semver（对应 git tag vX.Y.Z，如 1.3.0-rc.26）"
         required: true
-        default: "1.2.29"
+        default: "1.3.0-rc.26"
       upload_release:
         description: "上传到 GitHub Release（同版本 tag）"
         type: boolean
         default: true
   push:
-    branches: [main]
-    paths:
-      - ".github/build-request/focal.json"
+    tags:
+      - "v*"
 
 permissions:
   contents: write
 
 jobs:
   build-focal-electron-deb:
-    runs-on: ubuntu-20.04
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,25 +36,13 @@ jobs:
             echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
             echo "upload=${{ inputs.upload_release }}" >> "$GITHUB_OUTPUT"
           else
-            echo "version=$(jq -r .version .github/build-request/focal.json)" >> "$GITHUB_OUTPUT"
-            echo "upload=$(jq -r '.uploadRelease // true' .github/build-request/focal.json)" >> "$GITHUB_OUTPUT"
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+            echo "upload=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Checkout release tag
+        if: github.event_name == 'workflow_dispatch'
         run: git checkout --force "refs/tags/v${{ steps.meta.outputs.version }}"
-
-      - name: Overlay Electron focal packaging from main
-        run: |
-          git fetch origin main --depth=1
-          for f in \
-            electron-builder.focal.json \
-            scripts/stage-electron-deb.js \
-            scripts/install-linux-electron-build-deps.sh \
-            electron/main.cjs
-          do
-            git show "origin/main:$f" > "$f"
-          done
-          chmod +x scripts/install-linux-electron-build-deps.sh
 
       - name: Verify package version
         run: |
@@ -87,6 +76,14 @@ jobs:
           echo "Binary: $bin"
           strings "$bin" 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -6 || true
 
+      - name: Smoke test on Ubuntu 20.04
+        run: |
+          deb="releases/yijian-mail_${{ steps.meta.outputs.version }}_amd64_focal.deb"
+          docker run --rm --shm-size=1g \
+            -v "$PWD/$deb:/pkg/yijian-mail.deb:ro" \
+            -v "$PWD/scripts/smoke-focal-deb.sh:/smoke.sh:ro" \
+            ubuntu:20.04 bash /smoke.sh /pkg/yijian-mail.deb
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -105,7 +102,7 @@ jobs:
           append_body: true
           body: |
             ### Ubuntu 20.04（focal）桌面版
-            - \`yijian-mail_${{ steps.meta.outputs.version }}_amd64_focal.deb\` — **Electron** 打包，内置 Chromium，**不需要** \`libwebkit2gtk-4.1-0\`。适用于 **Ubuntu 20.04** 及同代 glibc 环境。
+            - \`yijian-mail_${{ steps.meta.outputs.version }}_amd64_focal.deb\` — **Electron** 打包，内置 Chromium，**不需要** \`libwebkit2gtk-4.1-0\`。适用于 **Ubuntu 20.04**。
             - Gmail 请使用**应用专用密码**（本包非 Tauri 版，暂不支持浏览器 OAuth 一键登录）。
             - 菜单启动 **驿简 Mail** 或命令 \`yijian-mail\`。
         env:

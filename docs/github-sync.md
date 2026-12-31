@@ -26,22 +26,14 @@ git remote add github git@github.com:sanhaikeji/yijian-mail.git
 git push -u github main
 ```
 
-推送成功后，GitHub 上会有完整源码和 `releases/yijian-mail_1.1.1_amd64.deb`。
+推送成功后，GitHub 上会有完整源码。安装包在对应版本的 Release 页面，不在仓库的 `releases/` 目录里。
 
 ## 日常：从 GitHub 拉取 / 安装（推荐给国内用户）
 
 ```bash
 git clone --depth 1 https://github.com/sanhaikeji/yijian-mail.git
 cd yijian-mail
-sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
-sudo apt-get install -f
-```
-
-只下载 deb（浏览器或 wget，需先完成上面的推送）：
-
-```bash
-wget https://github.com/sanhaikeji/yijian-mail/raw/main/releases/yijian-mail_1.1.1_amd64.deb
-sudo dpkg -i yijian-mail_1.1.1_amd64.deb
+# 从 Release 下载与系统匹配的安装包后再安装，见 docs/install.md
 ```
 
 ## GitHub Release

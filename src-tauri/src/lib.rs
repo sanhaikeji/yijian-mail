@@ -1,4 +1,5 @@
 mod config;
+mod credentials;
 mod mail;
 mod oauth;
 mod mail_host;

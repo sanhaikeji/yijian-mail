@@ -10,7 +10,7 @@
 bash scripts/install-linux-deps.sh
 
 # 2. 再装 deb
-sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
+sudo dpkg -i yijian-mail_<版本>_amd64.deb
 # 若仍有缺包提示：
 sudo apt-get install -f
 ```
@@ -36,7 +36,7 @@ sudo apt-get install -y libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0 \
 然后：
 
 ```bash
-sudo dpkg -i ~/下载/yijian-mail_1.1.1_amd64.deb
+sudo dpkg -i ~/下载/yijian-mail_<版本>_amd64.deb
 ```
 
 ## `GLIBC_2.39 not found` / 较旧 Ubuntu（22.04）
@@ -66,10 +66,12 @@ DEB_LEGACY_SUFFIX=_ubuntu22 npm run build:deb
 
 ```bash
 sudo apt-get install -y libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0
-sudo apt install ./yijian-mail_1.2.29_amd64_focal.deb
+sudo apt install ./yijian-mail_<版本>_amd64_focal.deb
 ```
 
-该包在 GitHub Actions **`ubuntu-20.04`** 上构建，自带 Chromium，从应用菜单打开「驿简 Mail」即可。
+该包在仍受支持的 GitHub runner 上构建，并在 Ubuntu 20.04 容器里做启动检查。包内自带 Chromium，从应用菜单打开「驿简 Mail」即可。
+
+已发布的 `v1.2.29` focal 包无法启动邮件服务。请使用包含本次修复之后的 Release 所附 `_focal.deb`。各系统该下哪个文件，见 [install.md](install.md)。
 
 说明：
 

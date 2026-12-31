@@ -30,6 +30,7 @@ getrandom = "0.2"
 sha2 = "0.10"
 open = "5"
 urlencoding = "2"
+keyring = { version = "3.6.3", default-features = false, features = ["sync-secret-service", "windows-native"] }
 
 [profile.release]
 # tauri build 用这个 profile。体积优先：当前 CLI 不接受 --profile。

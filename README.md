@@ -1,6 +1,8 @@
 # 驿简 Mail
 
-Linux 邮件客户端，界面参照 `index.html` 三栏设计，支持 **IMAP 收信** 与 **SMTP 发信**。
+Linux 与 Windows 邮件客户端，界面参照 `index.html` 三栏设计，支持 **IMAP 收信** 与 **SMTP 发信**。
+
+![连接邮箱](docs/screenshots/connect-mailbox.png)
 
 ## 能力
 
@@ -10,9 +12,30 @@ Linux 邮件客户端，界面参照 `index.html` 三栏设计，支持 **IMAP �
 - **桌面版无感更新**：启动时静默检查 GitHub Release，后台下载安装包；关闭应用后再次打开时自动安装（Windows 静默 NSIS；Linux 通过 `pkexec dpkg`，可能需输入一次系统密码）。可在「外观设置」关闭。
 - 命令面板、主题与外观、键盘快捷键（与 UI 稿一致）
 
-账户密码保存在本机 `~/.config/yijian-mail/account.json`（权限 600），不会写入仓库或上传。
+桌面版把邮箱密码和登录令牌放进系统密钥环（Linux Secret Service、Windows 凭据管理器）。密钥环不可用时，账户仍保存在本机配置目录，权限 600，不会写入仓库或上传。在线托管版继续按访问者隔离，不使用本机密钥环。
 
 版本变更见 [CHANGELOG.md](CHANGELOG.md)；发版说明同步写在 `releases/notes/` 并会作为 GitHub Release 正文发布。
+
+## 下载安装
+
+按系统选择安装包，完整对照见 [docs/install.md](docs/install.md)。
+
+| 系统 | 安装包 |
+|------|--------|
+| Ubuntu 24.04 及更新 | `yijian-mail_<版本>_amd64.deb` |
+| Ubuntu 22.04 / Debian 12 | `yijian-mail_<版本>_amd64_ubuntu22.deb` |
+| Ubuntu 20.04 | `yijian-mail_<版本>_amd64_focal.deb` |
+| Windows 10/11 | `yijian-mail_<版本>_x64-setup.exe` |
+
+请到 [GitHub Releases](https://github.com/sanhaikeji/yijian-mail/releases) 打开对应版本页面下载。`/releases/latest` 只指向最新正式版，预发布不会出现在那里。
+
+Ubuntu 20.04 请使用 `_focal.deb`。已发布的 `v1.2.29` focal 包无法启动邮件服务；可用的 20.04 包会随下一次 tag 发布出现。Linux 安装细节见 [docs/debian-install.md](docs/debian-install.md)，Windows 见 [docs/windows-install.md](docs/windows-install.md)。
+
+```bash
+# Ubuntu 22.04+ 示例：先装运行依赖，再安装对应版本的 deb
+sudo apt-get install -y libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1
+sudo apt install ./yijian-mail_<版本>_amd64_ubuntu22.deb
+```
 
 ## 仓库镜像
 
@@ -20,34 +43,6 @@ Linux 邮件客户端，界面参照 `index.html` 三栏设计，支持 **IMAP �
 |------|------|
 | **GitHub（国内推荐）** | https://github.com/sanhaikeji/yijian-mail |
 | Origin / Grok Build | https://cursor.com/codebase/sanhaikeji/yijian-mail |
-
-GitHub 若还是空仓库，请在本机执行一次推送，见 [docs/github-sync.md](docs/github-sync.md)。
-
-### 国内安装 deb（优先走 GitHub）
-
-桌面 deb 依赖 **WebKitGTK 4.1**（`libwebkit2gtk-4.1-0`）。若 `dpkg` 报该包无法安装，见 [docs/debian-install.md](docs/debian-install.md)。
-
-**Ubuntu 20.04** 请使用 Electron 专包（文件名 `*_amd64_focal.deb`，无需 WebKit 4.1）：在 **Actions → Linux Release (Ubuntu 20.04 focal / Electron)** 打出，或于 focal 机器执行 `npm run build:electron:focal`。
-
-```bash
-git clone --depth 1 https://github.com/sanhaikeji/yijian-mail.git
-cd yijian-mail
-bash scripts/install-linux-deps.sh
-sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
-sudo apt-get install -f
-```
-
-或只下安装包（需先克隆仓库以运行依赖脚本，或按文档手动 `apt install libwebkit2gtk-4.1-0`）：
-
-```bash
-wget https://github.com/sanhaikeji/yijian-mail/raw/main/releases/yijian-mail_1.1.1_amd64.deb
-# Ubuntu 22.04+ 示例：
-sudo add-apt-repository universe && sudo apt update
-sudo apt-get install -y libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1
-sudo dpkg -i yijian-mail_1.1.1_amd64.deb
-```
-
-打 deb / CI 编译加速说明见 [docs/build-performance.md](docs/build-performance.md)。
 
 ## 快速开始（开发）
 
@@ -79,11 +74,11 @@ npm run build
 npm start
 ```
 
-同一进程在 `http://127.0.0.1:4317` 提供 API 与静态页面。
+同一进程在 `http://127.0.0.1:4317` 提供 API 与静态页面。这是在线服务模式，自定义 IMAP 仍受托管策略限制。桌面安装包不受这条限制。
 
 ## Windows 桌面
 
-从 GitHub [Releases](https://github.com/sanhaikeji/yijian-mail/releases) 下载 `*-setup.exe`（由 CI 构建）。说明见 [docs/windows-install.md](docs/windows-install.md)。
+从对应版本的 GitHub Release 下载 `*-setup.exe`。说明见 [docs/windows-install.md](docs/windows-install.md)。
 
 ```powershell
 npm run build:win   # 在 Windows 本机打包 NSIS
@@ -93,12 +88,11 @@ npm run build:win   # 在 Windows 本机打包 NSIS
 
 同一套界面在宽度 **≤600px** 时切换为底栏导航 + 侧滑抽屉 + 全屏阅读，设计说明见 [docs/mobile-ui.md](docs/mobile-ui.md)。开发时 `npm run dev` 后用浏览器设备模式预览。
 
-## Linux 桌面（Rust / Tauri，推荐）
+## Linux 桌面（Rust / Tauri，22.04 及更新）
 
 邮件引擎由 **Rust**（`imap` + `lettre`）实现，打包为原生 **deb**：
 
 ```bash
-# 构建依赖（Ubuntu/Debian）
 sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev \
   libayatana-appindicator3-dev librsvg2-dev libssl-dev pkg-config
 
@@ -106,32 +100,7 @@ npm install
 npm run build:deb
 ```
 
-仓库内已附带当前版本的 deb：`releases/yijian-mail_1.1.1_amd64.deb`
-
-**不要整仓 `origin repo clone`。** 安装包只有约 2.8MB，用浅克隆 + 稀疏检出只拉 `releases/`：
-
-```bash
-origin auth login   # 已登录可跳过
-
-# 浅克隆即可（约数 MB）。不要加 --sparse：部分 Git 会把 URL 当成目录而失败。
-git clone --depth 1 https://origin.cursor.com/sanhaikeji/yijian-mail.git yijian-mail
-cd yijian-mail
-sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
-# 缺依赖时：
-sudo apt-get install -f
-```
-
-克隆卡在 `Downloading pack: 0%` 时，见 [docs/clone-troubleshooting.md](docs/clone-troubleshooting.md)（先升级 curl，再单连接浅克隆）。
-
-若提示无法访问该地址，改用已登录的 Origin CLI：
-
-```bash
-origin repo clone sanhaikeji/yijian-mail
-cd yijian-mail
-sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
-```
-
-本地重新打包后，安装包在 `releases/`（构建产物在 `src-tauri/target/release/bundle/deb/`）。
+安装包发布在 GitHub Release，不再放进 git 仓库。
 
 开发：
 
@@ -139,11 +108,11 @@ sudo dpkg -i releases/yijian-mail_1.1.1_amd64.deb
 npm run tauri:dev   # Rust 后端 + Vite 前端
 ```
 
-## Linux 桌面（Electron，可选）
+## Linux 桌面（Electron，Ubuntu 20.04）
 
 ```bash
 npm run electron:dev
-npm run electron:pack
+npm run build:electron:focal
 ```
 
 ## 界面与深色模式
@@ -155,7 +124,8 @@ npm run electron:pack
 | 路径 | 说明 |
 |------|------|
 | `index.html` | UI 与前端逻辑 |
-| `server/` | Express API、`imapflow`、`nodemailer` |
+| `src-tauri/` | 22.04+ 与 Windows 桌面后端 |
+| `server/` | 开发、在线服务与 Ubuntu 20.04 Electron 后端 |
 | `vite.config.js` | 开发时把 `/api` 代理到 `127.0.0.1:4319` |
 
 开发模式会同时启动 **API（4319）** 与 **Vite（4317）**；请始终通过 Vite 地址访问，以便前端调用 `/api`。
