@@ -1305,6 +1305,82 @@ kbd {
 }
 .compose-foot { display: flex; align-items: center; gap: 6px; flex: none; padding: 9px var(--sp-4); border-top: 1px solid var(--line); }
 .compose-hint { margin-left: auto; font-size: 10px; color: var(--fg-3); white-space: nowrap; }
+.compose-back, .compose-send-head { display: none; }
+.compose-from { display: none; }
+.compose-from span {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12.5px; color: var(--fg-2);
+}
+.composer.is-full {
+  position: absolute; inset: 0; right: 0; left: 0; bottom: 0;
+  z-index: 8;
+  width: auto; height: auto;
+  border: 0; border-radius: 0; box-shadow: none;
+  background: var(--surface);
+  transform: none;
+}
+.composer.is-full .compose-head {
+  height: 58px;
+  padding: 0 18px 0 12px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(12px);
+}
+.composer.is-full .compose-back { display: inline-grid; }
+.composer.is-full .compose-head strong {
+  font-size: 18px; letter-spacing: 0.02em;
+}
+.composer.is-full .compose-send-head { display: inline-flex; height: 32px; padding: 0 14px; }
+.composer.is-full #composeMin,
+.composer.is-full #composeClose { display: none; }
+.composer.is-full .compose-fields,
+.composer.is-full .compose-body,
+.composer.is-full .compose-attachments,
+.composer.is-full .compose-foot {
+  width: min(760px, 100%);
+  margin-inline: auto;
+}
+.composer.is-full .compose-fields {
+  padding: 8px 8px 4px;
+  border-bottom: 0;
+}
+.composer.is-full .compose-field {
+  height: auto; min-height: 46px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.composer.is-full .compose-from { display: flex; }
+.composer.is-full .compose-field label {
+  width: 52px; font-size: 12.5px; color: var(--fg-3);
+}
+.composer.is-full .compose-field input,
+.composer.is-full .compose-field textarea,
+.composer.is-full .compose-from span { font-size: 14.5px; }
+.composer.is-full .compose-field.compose-field-multiline { padding: 10px 16px; }
+.composer.is-full #cmpSub {
+  font-family: var(--font-display); font-size: 22px; font-weight: 600; letter-spacing: 0.01em;
+}
+.composer.is-full .compose-body { padding: 6px 0 0; }
+.composer.is-full .compose-body textarea {
+  padding: 18px 16px 12px;
+  font-size: 15.5px; line-height: 1.85;
+  background: transparent;
+}
+.composer.is-full .compose-attachments { padding: 0 16px 10px; }
+.composer.is-full .compose-foot {
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.composer.is-full #composeSend { display: none; }
+.composer.is-full .compose-hint { font-size: 11px; }
+@media (max-width: 880px) {
+  .composer.is-full #composeExpand { display: none; }
+}
+@media (max-width: 640px) {
+  .composer.is-full .compose-head { padding-top: env(safe-area-inset-top, 0px); height: calc(58px + env(safe-area-inset-top, 0px)); }
+  .composer.is-full #cmpSub { font-size: 20px; }
+  .composer.is-full .compose-hint { display: none; }
+}
 
 /* ---------------------------------------------------------------
    9. Palette / overlay / settings
@@ -1613,7 +1689,7 @@ kbd {
   }
   .origin-toggle { margin-left: 0; }
   .list-head { padding: var(--sp-2); }
-  .composer { right: 0; left: 0; width: 100%; height: calc(100dvh - 16px); border-radius: 0; }
+  .composer { right: 0; left: 0; width: 100%; height: 100dvh; border-radius: 0; }
   .settings-stage { grid-column: 1 / -1; grid-template-columns: 1fr; }
   .settings-nav { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); }
   .settings-nav h2, .settings-nav .gl, .settings-nav-ind, .settings-back { display: none; }
@@ -1818,6 +1894,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
   <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.2l2.6 2.6 5-5.2"/></symbol>
   <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5"/><path d="M15 4h5v5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></symbol>
+  <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M4 9h5V4"/><path d="M20 9h-5V4"/><path d="M9 20v-5H4"/><path d="M15 20v-5h5"/></symbol>
 </svg>
 
 <div class="app" id="app" data-density="comfortable">
@@ -1992,6 +2070,55 @@ html[data-theme="dark"] .icon-moon { display: none; }
         </div>
       </div>
     </article>
+
+    <section class="composer" id="composer" role="dialog" aria-modal="true" aria-labelledby="composeTitle" hidden>
+      <header class="compose-head">
+        <button class="icon-btn compose-back" id="composeBack" type="button" aria-label="关闭写信"><svg class="ic" aria-hidden="true"><use href="#i-arrow-left"></use></svg></button>
+        <strong id="composeTitle">新邮件</strong>
+        <div class="compose-head-actions">
+          <button class="btn btn-primary compose-send-head" id="composeSendHead" type="button">发送</button>
+          <button class="icon-btn" id="composeExpand" type="button" aria-label="在内容区写信" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-expand"></use></svg></button>
+          <button class="icon-btn" id="composeMin" aria-label="最小化写信窗口"><svg class="ic" aria-hidden="true"><use href="#i-chevron-down"></use></svg></button>
+          <button class="icon-btn" id="composeClose" aria-label="关闭写信窗口"><svg class="ic" aria-hidden="true"><use href="#i-close"></use></svg></button>
+        </div>
+      </header>
+      <div class="compose-fields">
+        <div class="compose-field compose-from">
+          <label>发件人</label>
+          <span id="composeFrom">未绑定邮箱</span>
+        </div>
+        <div class="compose-field compose-field-multiline">
+          <label for="cmpTo">收件人</label>
+          <textarea id="cmpTo" rows="2" placeholder="邮箱地址，多个用逗号或换行分隔" autocomplete="off"></textarea>
+        </div>
+        <div id="composeCcBccFields" hidden>
+          <div class="compose-field compose-field-multiline">
+            <label for="cmpCc">抄送</label>
+            <textarea id="cmpCc" rows="1" placeholder="Cc，多个用逗号或换行分隔" autocomplete="off"></textarea>
+          </div>
+          <div class="compose-field compose-field-multiline">
+            <label for="cmpBcc">密送</label>
+            <textarea id="cmpBcc" rows="1" placeholder="Bcc，对方彼此不可见" autocomplete="off"></textarea>
+          </div>
+        </div>
+        <div class="compose-field">
+          <label for="cmpSub">主题</label>
+          <input id="cmpSub" type="text" placeholder="写一个清楚的主题" autocomplete="off">
+          <button type="button" class="btn-text compose-cc-toggle" id="composeToggleCc">抄送/密送</button>
+        </div>
+      </div>
+      <div class="compose-body"><textarea id="cmpBody" aria-label="邮件正文" placeholder="写点什么…"></textarea></div>
+      <div class="compose-attachments" id="composeAttachList" hidden aria-live="polite"></div>
+      <input type="file" id="composeFileInput" multiple hidden>
+      <footer class="compose-foot">
+        <button class="btn btn-primary" id="composeSend" type="button">发送</button>
+        <button class="btn btn-ghost" id="composeBulkToggle" type="button">邮箱路由</button>
+        <button class="icon-btn xs" id="composeAttach" aria-label="添加附件"><svg class="ic" aria-hidden="true"><use href="#i-paperclip"></use></svg></button>
+        <button class="icon-btn xs" id="composeLink" aria-label="插入链接"><svg class="ic" aria-hidden="true"><use href="#i-link"></use></svg></button>
+        <span class="compose-hint">Ctrl / ⌘ + Enter 发送</span>
+        <button class="btn-text" id="composeDraft" type="button">存草稿</button>
+      </footer>
+    </section>
   </main>
 <section class="settings-stage" id="settingsPop" hidden aria-label="设置">
   <nav class="settings-nav" id="settingsNav">
@@ -2122,48 +2249,6 @@ html[data-theme="dark"] .icon-moon { display: none; }
     <svg class="ic" aria-hidden="true"><use href="#i-menu"></use></svg><span>更多</span>
   </button>
 </nav>
-
-<section class="composer" id="composer" role="dialog" aria-modal="true" aria-labelledby="composeTitle" hidden>
-  <header class="compose-head">
-    <strong id="composeTitle">新邮件</strong>
-    <div class="compose-head-actions">
-      <button class="icon-btn" id="composeMin" aria-label="最小化写信窗口"><svg class="ic" aria-hidden="true"><use href="#i-chevron-down"></use></svg></button>
-      <button class="icon-btn" id="composeClose" aria-label="关闭写信窗口"><svg class="ic" aria-hidden="true"><use href="#i-close"></use></svg></button>
-    </div>
-  </header>
-  <div class="compose-fields">
-    <div class="compose-field compose-field-multiline">
-      <label for="cmpTo">收件人</label>
-      <textarea id="cmpTo" rows="2" placeholder="邮箱地址，多个用逗号或换行分隔" autocomplete="off"></textarea>
-    </div>
-    <div id="composeCcBccFields" hidden>
-      <div class="compose-field compose-field-multiline">
-        <label for="cmpCc">抄送</label>
-        <textarea id="cmpCc" rows="1" placeholder="Cc，多个用逗号或换行分隔" autocomplete="off"></textarea>
-      </div>
-      <div class="compose-field compose-field-multiline">
-        <label for="cmpBcc">密送</label>
-        <textarea id="cmpBcc" rows="1" placeholder="Bcc，对方彼此不可见" autocomplete="off"></textarea>
-      </div>
-    </div>
-    <div class="compose-field">
-      <label for="cmpSub">主题</label>
-      <input id="cmpSub" type="text" placeholder="写一个清楚的主题" autocomplete="off">
-      <button type="button" class="btn-text compose-cc-toggle" id="composeToggleCc">抄送/密送</button>
-    </div>
-  </div>
-  <div class="compose-body"><textarea id="cmpBody" aria-label="邮件正文" placeholder="写点什么…"></textarea></div>
-  <div class="compose-attachments" id="composeAttachList" hidden aria-live="polite"></div>
-  <input type="file" id="composeFileInput" multiple hidden>
-  <footer class="compose-foot">
-    <button class="btn btn-primary" id="composeSend" type="button">发送</button>
-    <button class="btn btn-ghost" id="composeBulkToggle" type="button">邮箱路由</button>
-    <button class="icon-btn xs" id="composeAttach" aria-label="添加附件"><svg class="ic" aria-hidden="true"><use href="#i-paperclip"></use></svg></button>
-    <button class="icon-btn xs" id="composeLink" aria-label="插入链接"><svg class="ic" aria-hidden="true"><use href="#i-link"></use></svg></button>
-    <span class="compose-hint">Ctrl / ⌘ + Enter 发送</span>
-    <button class="btn-text" id="composeDraft" type="button">存草稿</button>
-  </footer>
-</section>
 
 <div class="overlay" id="mailRouteOverlay" hidden>
   <div class="mail-route-panel" role="dialog" aria-modal="true" aria-labelledby="mailRouteTitle">
@@ -3979,6 +4064,7 @@ html[data-theme="dark"] .icon-moon { display: none; }
     accounts: [],
     viewAccountId: 'all',
     composeCcOpen: false,
+    composeFull: false,
     mailRoute: { recipients: [], links: [], pickSender: null, nextRecipientId: 1 }
   };
 
@@ -4576,6 +4662,8 @@ html[data-theme="dark"] .icon-moon { display: none; }
   function strokeComposeChrome() {
     const box = els.composer;
     if (!box) return;
+    strokeOnce(box.querySelector('#composeBack svg'), 'arrow-left');
+    strokeOnce(box.querySelector('#composeExpand svg'), box.classList.contains('is-full') ? 'collapse' : 'expand');
     strokeOnce(box.querySelector('#composeMin svg'), 'chevron-down');
     strokeOnce(box.querySelector('#composeClose svg'), 'close');
     strokeStaggerIn(box.querySelector('.compose-foot'), 'svg.ic', 55, 4);
@@ -5614,6 +5702,48 @@ html[data-theme="dark"] .icon-moon { display: none; }
       });
   }
 
+  function composeSheetForced() {
+    return window.matchMedia('(max-width: 880px)').matches;
+  }
+
+  function paintComposeFrom() {
+    const el = $('#composeFrom');
+    if (!el) return;
+    const mail = ($('#railUserMail') && $('#railUserMail').textContent || '').trim();
+    const name = ($('#railUserName') && $('#railUserName').textContent || '').trim();
+    if (mailLive.configured && mail && mail !== '请绑定邮箱') {
+      el.textContent = name && name !== '未登录' ? (name + ' · ' + mail) : mail;
+    } else {
+      el.textContent = '未绑定邮箱';
+    }
+  }
+
+  function placeComposer(full) {
+    const reading = $('#reading');
+    if (!reading || !els.composer) return;
+    if (full) {
+      if (els.composer.parentElement !== reading) reading.appendChild(els.composer);
+    } else if (els.composer.parentElement !== document.body) {
+      document.body.appendChild(els.composer);
+    }
+  }
+
+  function setComposeFull(on) {
+    state.composeFull = !!on;
+    const full = state.composeFull || composeSheetForced();
+    placeComposer(full);
+    els.composer.classList.toggle('is-full', full);
+    if (full) els.composer.classList.remove('is-min');
+    const expand = $('#composeExpand');
+    if (expand) {
+      expand.setAttribute('aria-pressed', String(state.composeFull));
+      expand.setAttribute('aria-label', state.composeFull ? '回到小窗写信' : '在内容区写信');
+      const use = expand.querySelector('use');
+      if (use) use.setAttribute('href', state.composeFull ? '#i-collapse' : '#i-expand');
+    }
+    requestAnimationFrame(() => strokeComposeChrome());
+  }
+
   function openCompose(prefill) {
     const data = prefill || {};
     if (!prefill || (!data.to && !data.subject && !data.body)) {
@@ -5636,7 +5766,12 @@ html[data-theme="dark"] .icon-moon { display: none; }
     els.cmpSub.value = data.subject || '';
     els.cmpBody.value = data.body || '';
     els.composeTitle.textContent = data.title || '新邮件';
+    paintComposeFrom();
+    if (!els.settingsPop.hidden) closeSettings();
+    state.composeOpenedReading = els.app.classList.contains('reading-open');
+    if (isNarrow()) els.app.classList.add('reading-open');
     els.composer.classList.remove('is-min');
+    setComposeFull(state.composeFull);
     els.composer.hidden = false;
     requestAnimationFrame(() => els.composer.classList.add('is-open'));
     requestAnimationFrame(() => strokeComposeChrome());
@@ -5649,6 +5784,9 @@ html[data-theme="dark"] .icon-moon { display: none; }
   function closeCompose() {
     els.composer.classList.remove('is-open');
     setTimeout(() => { els.composer.hidden = true; }, reduceMotion() ? 0 : 240);
+    if (isNarrow() && !state.composeOpenedReading && !state.selectedId) {
+      els.app.classList.remove('reading-open');
+    }
   }
 
   function formatFileSize(bytes) {
@@ -5886,7 +6024,9 @@ html[data-theme="dark"] .icon-moon { display: none; }
     const payload = { to: toRaw, cc: ccRaw, bcc: bccRaw, subject, body, attachments };
     const path = '/mail/send';
     const sendBtn = $('#composeSend');
+    const sendHead = $('#composeSendHead');
     if (sendBtn) sendBtn.disabled = true;
+    if (sendHead) sendHead.disabled = true;
     apiJson(path, { method: 'POST', body: JSON.stringify(payload) })
       .then(res => syncMailboxRemote().then(() => res))
       .then((res) => {
@@ -5915,7 +6055,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
         }
       })
       .catch(err => toast(friendlyMailError(err.message || err) || '发送失败', { tone: 'alert' }))
-      .finally(() => { if (sendBtn) sendBtn.disabled = false; });
+      .finally(() => {
+        if (sendBtn) sendBtn.disabled = false;
+        if (sendHead) sendHead.disabled = false;
+      });
   }
 
   const ACCT_HINTS = {
@@ -6974,8 +7117,17 @@ html[data-theme="dark"] .icon-moon { display: none; }
     $('#composeBtn').addEventListener('click', () => openCompose());
 
     $('#composeClose').addEventListener('click', closeCompose);
+    $('#composeBack').addEventListener('click', closeCompose);
     $('#composeMin').addEventListener('click', () => els.composer.classList.toggle('is-min'));
+    $('#composeExpand').addEventListener('click', () => {
+      if (composeSheetForced()) return;
+      setComposeFull(!state.composeFull);
+    });
+    window.addEventListener('resize', () => {
+      if (!els.composer.hidden) setComposeFull(state.composeFull);
+    });
     $('#composeSend').addEventListener('click', sendCompose);
+    $('#composeSendHead').addEventListener('click', sendCompose);
     $('#composeToggleCc').addEventListener('click', () => setComposeCcOpen(!state.composeCcOpen));
     $('#composeBulkToggle').addEventListener('click', () => openMailRouteOverlay());
     const mailboxViewSel = $('#mailboxViewSelect');
