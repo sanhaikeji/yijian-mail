@@ -5350,6 +5350,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
   }
 
   function switchFolder(id) {
+    if (!els.settingsPop.hidden) {
+      closeSettings();
+      if (state.folder === id && !state.label && state.preview === null) return;
+    }
     if (state.folder === id && !state.label && state.preview === null) return;
     state.folder = id;
     state.label = null;
@@ -5369,6 +5373,10 @@ html[data-theme="dark"] .icon-moon { display: none; }
   }
 
   function switchLabel(label) {
+    if (!els.settingsPop.hidden) {
+      closeSettings();
+      if (state.label === label) return;
+    }
     if (state.label === label) return;
     state.label = label;
     state.query = '';
@@ -6913,8 +6921,27 @@ html[data-theme="dark"] .icon-moon { display: none; }
       const star = e.target.closest('.mi-star');
       if (star) { e.stopPropagation(); toggleStar(star.dataset.star); return; }
       const item = e.target.closest('.mail-item');
-      if (item) selectMail(item.dataset.id, {});
+      if (item) {
+        if (!els.settingsPop.hidden) closeSettings();
+        selectMail(item.dataset.id, {});
+      }
     });
+
+    const railNav = document.querySelector('.rail');
+    if (railNav) {
+      railNav.addEventListener('click', e => {
+        if (els.settingsPop.hidden) return;
+        if (e.target.closest('#settingsBtn, #userBtn')) return;
+        closeSettings();
+      });
+    }
+    const listCol = document.querySelector('.list-col');
+    if (listCol) {
+      listCol.addEventListener('click', e => {
+        if (els.settingsPop.hidden) return;
+        closeSettings();
+      });
+    }
 
     els.search.addEventListener('input', () => {
       state.query = els.search.value.trim();
